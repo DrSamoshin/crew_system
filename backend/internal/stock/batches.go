@@ -450,21 +450,19 @@ func Take(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decimal,
 }
 
 // madeOfTaken is what the goods taken really cost: those from own points at what they cost the point that made
-// them, the rest at their price. It is nil when none came from an own point, and when what a part of them cost
-// is not known: the whole then counts at the one price it has (#1313).
+// them, the rest at their price. Goods received before from an own point have one price and count at it beside the
+// others: the profit in it is taken off with their own shipment. It is nil when nothing taken has both prices
+// (#1313).
 func madeOfTaken(taken []Taken) *decimal.Decimal {
-	sum, fromPoint := decimal.Zero, false
+	sum, known := decimal.Zero, false
 	for _, t := range taken {
 		price := t.UnitPrice
-		if t.FromPoint {
-			if t.MadePrice == nil {
-				return nil
-			}
-			fromPoint, price = true, *t.MadePrice
+		if t.FromPoint && t.MadePrice != nil {
+			known, price = true, *t.MadePrice
 		}
 		sum = sum.Add(t.Quantity.Mul(price))
 	}
-	if !fromPoint {
+	if !known {
 		return nil
 	}
 	return &sum

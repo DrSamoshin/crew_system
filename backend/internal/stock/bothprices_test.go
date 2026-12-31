@@ -184,7 +184,7 @@ func TestACancellationPutsBothPricesBack(t *testing.T) {
 	}
 }
 
-// Goods received before the feature have one price: what takes them with others knows only that one.
+// Goods received before the feature have one price, and count at it when taken with others.
 func TestGoodsReceivedBeforeHaveOnePrice(t *testing.T) {
 	own, before, known := dec("0.002"), dec("0.005"), dec("0.003")
 	for _, c := range []struct {
@@ -198,7 +198,7 @@ func TestGoodsReceivedBeforeHaveOnePrice(t *testing.T) {
 		{"with own goods", []Taken{{Quantity: dec("10"), UnitPrice: own},
 			{Quantity: dec("10"), UnitPrice: before, FromPoint: true, MadePrice: &known}}, "0.05"},
 		{"with goods received before", []Taken{{Quantity: dec("10"), UnitPrice: before, FromPoint: true},
-			{Quantity: dec("10"), UnitPrice: before, FromPoint: true, MadePrice: &known}}, "-"},
+			{Quantity: dec("10"), UnitPrice: before, FromPoint: true, MadePrice: &known}}, "0.08"},
 	} {
 		got := "-"
 		if d := madeOfTaken(c.taken); d != nil {

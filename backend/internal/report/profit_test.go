@@ -2,6 +2,7 @@ package report
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -151,7 +152,7 @@ func TestTheProfitOfAMonth(t *testing.T) {
 	if got, want := linesText(v.Points[0].Lines), "0.00 0.00 0.00 0.00 58.00 36.00 0.00 0.00 - 0.00 0.00 - - - -"; got != want {
 		t.Errorf("A without payroll.view =\n%s, want\n%s", got, want)
 	}
-	if _, err := ReadProfit(ctx, pool, subject(t, pool, nobody), 2026, time.November, false); err != access.ErrNotFound {
+	if _, err := ReadProfit(ctx, pool, subject(t, pool, nobody), 2026, time.November, false); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without costs.view: %v, want not found", err)
 	}
 }
@@ -198,6 +199,118 @@ func TestTheProfitOfAReaderOfPoints(t *testing.T) {
 		}
 		if len(p.Categories) == 0 || p.Categories[0].Shared != nil {
 			t.Errorf("with %s by category = %+v", c.right, p.Categories)
+		}
+	}
+}
+
+// Pay with a tax of 10% on top: Kai, 600 at A, and Lea, 1000 in an organisation role. All of it stands in the
+// organisation's labour, and its common costs hold only the other costs; A, the only point working, carries Lea too.
+func TestPayInTheProfitOfAMonth(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	for _, e := range []struct {
+		name, level string
+		salary      int
+		point       any
+	}{{"Kai", "point", 600, pointA}, {"Lea", "org", 1000, nil}} {
+		if _, err := pool.Exec(ctx, `WITH r AS (INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+				VALUES (gen_random_uuid(), $1, $2, $3, now(), now()) RETURNING id),
+			e AS (INSERT INTO employees (id, org_id, display_name, created_at, updated_at)
+				VALUES (gen_random_uuid(), $2, $3, now(), now()) RETURNING id),
+			er AS (INSERT INTO employee_roles (id, employee_id, role_id, salary, starts_on, created_at, updated_at)
+				SELECT gen_random_uuid(), e.id, r.id, $4, '2025-01-01', now(), now() FROM e, r RETURNING id)
+			INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
+			SELECT gen_random_uuid(), er.id, $5::uuid, now() FROM er WHERE $5::uuid IS NOT NULL`,
+			e.level, orgID, e.name, e.salary, e.point); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `WITH l AS (INSERT INTO pay_tax_lists (id, org_id, starts_on, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, '2026-11-01', now(), now()) RETURNING id)
+		INSERT INTO pay_tax_rates (id, list_id, name, kind, percent, position)
+		SELECT gen_random_uuid(), id, 'Social fund', 'on_top', 10, 1 FROM l`, orgID); err != nil {
+		t.Fatal(err)
+	}
+	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, true)
+	if err != nil || p.Organisation == nil || len(p.Points) != 2 {
+		t.Fatalf("profit = %+v %v", p, err)
+	}
+	const sold = "0.00 0.00 0.00 0.00 "
+	if got, want := linesText(*p.Organisation),
+		sold+"- 0.00 - 0.00 1760.00 50.00 0.00 -1810.00 200.00 -2010.00 2010.00"; got != want {
+		t.Errorf("the organisation =\n%s, want\n%s", got, want)
+	}
+	for i, want := range []string{
+		sold + "0.00 0.00 0.00 0.00 660.00 0.00 0.00 -660.00 1300.00 -1960.00 -",
+		sold + "0.00 0.00 0.00 0.00 0.00 50.00 0.00 -50.00 0.00 -50.00 -",
+	} {
+		if got := linesText(p.Points[i].Lines); got != want {
+			t.Errorf("%s =\n%s, want\n%s", p.Points[i].Name, got, want)
+		}
+	}
+}
+
+// Counts, refunds and goods sent on: each point has them at the price they cost it, the organisation at what they
+// really cost, and nothing of what only moved between its points.
+func TestCountsRefundsAndGoodsSentOnInTheProfit(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	one := func(sql string, args ...any) string {
+		t.Helper()
+		var s string
+		if err := pool.QueryRow(ctx, sql, args...).Scan(&s); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		return s
+	}
+	croissant := one(`WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Bakery', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Croissant', 'pcs', true, now(), now() FROM c RETURNING id::text`, orgID)
+	cup := one(`INSERT INTO products (id, org_id, category_id, name, base_unit, is_consumable, created_at, updated_at)
+		SELECT gen_random_uuid(), org_id, category_id, 'Cup', 'pcs', true, now(), now() FROM products WHERE id = $1
+		RETURNING id::text`, croissant)
+	order := func(from, to string) string {
+		t.Helper()
+		return one(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, customer_point_id,
+			needed_on, total, completed_on, completed_at, created_by, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 1, '2026-11-02', 'shipment', 'point', 'completed', $2, '2026-11-02', 0,
+			'2026-11-02', now(), $3, now(), now()) RETURNING id::text`, from, to, owner)
+	}
+	move := func(point, product, kind, quantity, amount, internal string, made, order any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount,
+			internal_amount, made_amount, occurred_on, order_id, created_at) VALUES (gen_random_uuid(), $1, $2, $3,
+			$4::numeric, $5::numeric, $6::numeric, $7::numeric, '2026-11-10', $8, now())`, point, product, kind, quantity,
+			amount, internal, made, order); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// At B: goods of A found missing and brought back by a guest, its own found over, and goods of A sent back to A.
+	move(pointB, croissant, "inventory", "-2", "-4", "-4", "-2", nil)
+	move(pointB, croissant, "refund", "1", "2", "2", "1.2", nil)
+	move(pointB, croissant, "inventory", "1", "2", "0", nil, nil)
+	move(pointB, croissant, "transfer_out", "-5", "-10", "-10", "-6", order(pointB, pointA))
+	// Cups found missing stand in Consumables alone.
+	move(pointB, cup, "inventory", "-10", "-0.5", "0", nil, nil)
+	// At A: a croissant of an order to B that came back.
+	move(pointA, croissant, "refund", "1", "1.2", "0", nil, order(pointA, pointB))
+
+	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, false)
+	if err != nil || p.Organisation == nil || len(p.Points) != 2 {
+		t.Fatalf("profit = %+v %v", p, err)
+	}
+	goods := func(l Lines) string {
+		f := strings.Fields(linesText(l))
+		return strings.Join(f[5:8], " ")
+	}
+	for _, c := range []struct{ name, got, want string }{
+		{"the organisation", goods(*p.Organisation), "-1.20 - 0.50"},
+		{"A", goods(p.Points[0].Lines), "-1.20 0.00 0.00"},
+		{"B", goods(p.Points[1].Lines), "-2.00 12.00 0.50"},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s: goods = %s, want %s", c.name, c.got, c.want)
 		}
 	}
 }

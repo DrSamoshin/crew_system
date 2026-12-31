@@ -503,8 +503,12 @@ func (s *Server) GetProductCard(w http.ResponseWriter, r *http.Request, orgID ap
 	if params.Point != nil {
 		point = catalogueID(*params.Point)
 	}
+	var hourOptions []report.Option
+	if s.monthEconomics {
+		hourOptions = append(hourOptions, report.WithOpeningHours())
+	}
 	hourOf := func(ctx context.Context, pointID pgtype.UUID, year int, month time.Month) (decimal.Decimal, bool, error) {
-		return report.Hour(ctx, s.orgs.Pool, subject.OrgID, pointID, year, month, s.payTaxes)
+		return report.Hour(ctx, s.orgs.Pool, subject.OrgID, pointID, year, month, s.payTaxes, hourOptions...)
 	}
 	var options []catalogue.CardOption
 	if s.ordersToStock {

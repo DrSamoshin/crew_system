@@ -93,6 +93,7 @@ export interface Flags {
   limitsTabAndCard: boolean;
   selectOwnList: boolean;
   catalogueListScrolls: boolean;
+  monthEconomics: boolean;
   deleteEmployee: boolean;
 }
 
@@ -299,12 +300,18 @@ export function routes(flags: Flags): RouteObject[] {
                     <DesignPayroll
                       parts={flags.payrollParts}
                       taxes={flags.payTaxes}
+                      byHours={flags.monthEconomics}
                     />
                   ),
                 },
                 {
                   path: "me/payroll",
-                  element: <DesignMyPay taxes={flags.payTaxes} />,
+                  element: (
+                    <DesignMyPay
+                      taxes={flags.payTaxes}
+                      byHours={flags.monthEconomics}
+                    />
+                  ),
                 },
                 {
                   path: "staff/:employeeId/payroll",
@@ -312,6 +319,7 @@ export function routes(flags: Flags): RouteObject[] {
                     <DesignEmployeePay
                       parts={flags.payrollParts}
                       taxes={flags.payTaxes}
+                      byHours={flags.monthEconomics}
                     />
                   ),
                 },

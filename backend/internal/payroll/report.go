@@ -121,7 +121,7 @@ func span(year int, month time.Month) Period {
 // absence's averaging period — a partial period too, before a full month has passed — and the
 // points of their roles valid on its first day, for when there are no earnings. See docs/operations/staff/absence.md#which-point-carries-it.
 func weights(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, a Absence,
-	firstRoleDay time.Time, byCreation []string) (AbsenceWeights, error) {
+	firstRoleDay time.Time, points []WorkingPoint, byHours bool) (AbsenceWeights, error) {
 	var w AbsenceWeights
 	rows, _, _, err := read(ctx, q, orgID, employeeID, Period{First: a.StartsOn, Last: a.StartsOn})
 	if err != nil {
@@ -137,17 +137,21 @@ func weights(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, 
 		return w, err
 	}
 	var months []Month
+	var openings []Opening
 	for m := time.Date(p.First.Year(), p.First.Month(), 1, 0, 0, 0, 0, time.UTC); !m.After(p.Last); m = m.AddDate(0, 1, 0) {
 		months = append(months, Calculate(m.Year(), m.Month(), rows, shifts, absences))
+		if byHours {
+			openings = append(openings, OpeningOf(points, m.Year(), m.Month()))
+		}
 	}
-	w.Earned = Earned(months, rows, byCreation)
+	w.Earned = Earned(months, rows, ids(points), openings)
 	return w, nil
 }
 
-// calculate is an employee's month charged to points; byCreation lists the organisation's points
-// first created first.
+// calculate is an employee's month charged to points; points are the organisation's, first created
+// first. byHours is the month_economics feature (WithOpeningHours).
 func calculate(ctx context.Context, q *db.Queries, orgID pgtype.UUID, employee db.PayrollEmployeesRow,
-	year int, month time.Month, byCreation []string) (Calculation, error) {
+	year int, month time.Month, points []WorkingPoint, byHours bool) (Calculation, error) {
 	c := Calculation{EmployeeID: id(employee.ID), Name: employee.DisplayName}
 	rows, shifts, absences, err := read(ctx, q, orgID, employee.ID, span(year, month))
 	if err != nil {
@@ -155,13 +159,18 @@ func calculate(ctx context.Context, q *db.Queries, orgID pgtype.UUID, employee d
 	}
 	c.Month = Calculate(year, month, rows, shifts, absences)
 	c.Rows, c.Absences = rows, absences
+	byCreation := ids(points)
+	var opening Opening
+	if byHours {
+		opening = OpeningOf(points, year, month)
+	}
 
 	byID := make(map[string]Row, len(rows))
 	for _, r := range rows {
 		byID[r.ID] = r
 	}
 	for _, l := range c.Month.Salaries {
-		c.SalaryCharges = append(c.SalaryCharges, ChargeSalary(l, byID[l.RowID], byCreation))
+		c.SalaryCharges = append(c.SalaryCharges, ChargeSalary(l, byID[l.RowID], byCreation, opening))
 	}
 	for _, l := range c.Month.Shifts {
 		c.ShiftsCharges = append(c.ShiftsCharges, ChargeShifts(l))
@@ -177,11 +186,12 @@ func calculate(ctx context.Context, q *db.Queries, orgID pgtype.UUID, employee d
 		}
 		for _, l := range c.Month.Absences {
 			a, _ := c.AbsenceOf(l.AbsenceID)
-			w, err := weights(ctx, q, orgID, employee.ID, a, firstRoleDay, byCreation)
+			w, err := weights(ctx, q, orgID, employee.ID, a, firstRoleDay, points, byHours)
 			if err != nil {
 				return c, err
 			}
-			c.AbsenceCharges = append(c.AbsenceCharges, ChargeAbsence(l, w.Earned, w.FirstDayPoints, byCreation))
+			c.AbsenceCharges = append(c.AbsenceCharges, ChargeAbsence(l, w.Earned, w.FirstDayPoints, byCreation,
+				opening))
 		}
 	}
 
@@ -280,15 +290,20 @@ func orgPoints(ctx context.Context, q *db.Queries, orgID pgtype.UUID) ([]Working
 		return nil, names, fmt.Errorf("payroll: read the points' hours: %w", err)
 	}
 	for _, h := range hours {
-		var week map[string]json.RawMessage
+		var week map[string]struct{ Open, Close string }
 		if err := json.Unmarshal(h.Hours, &week); err != nil {
 			return nil, names, fmt.Errorf("payroll: the hours of point %s: %w", id(h.PointID), err)
 		}
 		row := Hours{StartsOn: h.StartsOn.Time}
 		for i, name := range []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday",
 			"saturday"} {
-			if _, ok := week[name]; ok {
+			if day, ok := week[name]; ok {
+				n, err := openMinutes(day.Open, day.Close)
+				if err != nil {
+					return nil, names, fmt.Errorf("payroll: the hours of point %s: %w", id(h.PointID), err)
+				}
 				row.Open = append(row.Open, time.Weekday(i))
+				row.Minutes[i] = n
 			}
 		}
 		i := index[id(h.PointID)]
@@ -313,11 +328,12 @@ func ids(points []WorkingPoint) []string {
 }
 
 // PointFigures are a point's figures for the month. WorkingDays, Share and After are set only in
-// the organisation's view.
+// the organisation's view; with WithOpeningHours OpeningHours takes the place of WorkingDays.
 type PointFigures struct {
 	ID, Name                           string
 	Shifts, Salaries, Absences, Labour decimal.Decimal
 	WorkingDays                        *int
+	OpeningHours                       *decimal.Decimal
 	Share, After                       *decimal.Decimal
 	// Taxes are the taxes on the pay charged to the point, set while the month has a list of taxes;
 	// Labour then includes them.
@@ -414,8 +430,31 @@ func (f *EmployeeFigures) add(part Part, x decimal.Decimal) {
 	f.Total = f.Total.Add(x)
 }
 
+// Option is a feature the payroll is read with.
+type Option func(*options)
+
+type options struct {
+	byHours bool
+}
+
+// WithOpeningHours is the month_economics feature (#1312): what is common is distributed by the hours each
+// point was open in the month in place of its working days, and a salary with no shift, or an absence
+// of somebody with no earnings, is divided between its points by the same hours in place of equally.
+// See docs/operations/economics/point-economics.md#common-costs-go-by-working-hours.
+func WithOpeningHours() Option {
+	return func(o *options) { o.byHours = true }
+}
+
+func optionsOf(opts []Option) options {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return o
+}
+
 // OrgMonth is the month's payroll. With org.payroll.view the organisation's view: totals, every
-// point with its working days, share of the shared costs and the figure after distribution, every
+// point with its working days (its opening hours WithOpeningHours), share of the shared costs and the figure after distribution, every
 // employee, and the warnings. With point.payroll.view only, the points where it is held: their
 // labour, and the employees part of whose pay is charged to them, that part only. Nobody else
 // finds it. See docs/web/payroll.md#the-organisations-view and docs/web/payroll.md#a-points-view.
@@ -425,7 +464,8 @@ func (f *EmployeeFigures) add(part Part, x decimal.Decimal) {
 // the taxes on shared pay and are distributed with them, and each employee carries each tax by
 // name. See docs/web/payroll.md#with-taxes.
 func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month,
-	taxes bool) (Report, error) {
+	taxes bool, opts ...Option) (Report, error) {
+	o := optionsOf(opts)
 	_, err := s.Can(access.OrgPayrollView, access.OrgResource{ID: s.OrgID})
 	org := err == nil
 	all, listed, _ := s.PointsWith(access.PointPayrollView)
@@ -482,7 +522,7 @@ func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, mo
 	}
 	totals := OrgTotals{}
 	for _, e := range employees {
-		c, err := calculate(ctx, q, s.OrgID, e, year, month, byCreation)
+		c, err := calculate(ctx, q, s.OrgID, e, year, month, points, o.byHours)
 		if err != nil {
 			return Report{}, err
 		}
@@ -547,7 +587,7 @@ func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, mo
 	if org {
 		shares := map[string]decimal.Decimal{}
 		if !totals.Shared.IsZero() {
-			for _, x := range Distribute(totals.Shared, points, year, month) {
+			for _, x := range Distribute(totals.Shared, points, year, month, o.byHours) {
 				// With no working day at any point the shared costs stay on the organisation.
 				if x.PointID == Shared {
 					totals.Undistributed = x.Amount
@@ -564,7 +604,13 @@ func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, mo
 				continue
 			}
 			after := f.Labour.Add(share)
-			f.WorkingDays, f.Share, f.After = &days, &share, &after
+			f.Share, f.After = &share, &after
+			if o.byHours {
+				h := OpeningHours(OpeningMinutes(p, year, month))
+				f.OpeningHours = &h
+			} else {
+				f.WorkingDays = &days
+			}
 			totals.Labour = totals.Labour.Add(f.Labour)
 			out.Points = append(out.Points, *f)
 		}
@@ -590,7 +636,7 @@ func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, mo
 // whole calculation before it is cut to a reader's part. See
 // docs/operations/staff/pay-taxes.md#the-calculation.
 func EmployeeCalculation(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype.UUID,
-	mine bool, year int, month time.Month, taxes bool) (Calculation, Names, error) {
+	mine bool, year int, month time.Month, taxes bool, opts ...Option) (Calculation, Names, error) {
 	if mine {
 		if !s.EmployeeID.Valid {
 			return Calculation{}, Names{}, access.ErrNotFound
@@ -620,7 +666,8 @@ func EmployeeCalculation(ctx context.Context, conn db.DBTX, s *access.Subject, e
 	if err != nil {
 		return Calculation{}, Names{}, err
 	}
-	c, err := calculate(ctx, q, s.OrgID, db.PayrollEmployeesRow(e), year, month, ids(points))
+	c, err := calculate(ctx, q, s.OrgID, db.PayrollEmployeesRow(e), year, month, points,
+		optionsOf(opts).byHours)
 	if err != nil {
 		return Calculation{}, Names{}, err
 	}

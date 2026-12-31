@@ -92,6 +92,10 @@ func run() error {
 			if flags.PayTaxes {
 				api.WithPayTaxes()
 			}
+			// Common costs by opening hours, in the payroll, the month report and the hour of a point.
+			if flags.MonthEconomics {
+				api.WithMonthEconomics()
+			}
 			if flags.Roles {
 				api.WithRoles()
 			}

@@ -30,7 +30,7 @@ func TestASalaryFollowsItsShifts(t *testing.T) {
 	if len(m.Salaries) != 1 {
 		t.Fatalf("salaries = %+v", m.Salaries)
 	}
-	got := ChargeSalary(m.Salaries[0], rows[0], []string{"A", "B", "C"})
+	got := ChargeSalary(m.Salaries[0], rows[0], []string{"A", "B", "C"}, nil)
 	if c := charged(got); len(c) != 2 || c["A"] != "857.14" || c["B"] != "342.86" {
 		t.Errorf("charges = %v, want A 857.14 and B 342.86", c)
 	}
@@ -44,19 +44,19 @@ func TestASalaryFollowsItsShifts(t *testing.T) {
 func TestASalaryWithNoShiftIsChargedEquallyOrShared(t *testing.T) {
 	point := Row{ID: "p", RoleID: "manager", StartsOn: nov(1), Salary: pay("1000"), Points: []string{"A", "B", "C"}}
 	m := Calculate(2026, time.November, []Row{point}, nil, nil)
-	if c := charged(ChargeSalary(m.Salaries[0], point, []string{"A", "B", "C"})); c["A"] != "333.34" ||
+	if c := charged(ChargeSalary(m.Salaries[0], point, []string{"A", "B", "C"}, nil)); c["A"] != "333.34" ||
 		c["B"] != "333.33" || c["C"] != "333.33" {
 		t.Errorf("charges = %v, want 333.34, 333.33, 333.33", c)
 	}
 	org := Row{ID: "o", RoleID: "accountant", StartsOn: nov(1), Salary: pay("1200")}
 	m = Calculate(2026, time.November, []Row{org}, nil, nil)
-	if c := charged(ChargeSalary(m.Salaries[0], org, nil)); len(c) != 1 || c[Shared] != "1200.00" {
+	if c := charged(ChargeSalary(m.Salaries[0], org, nil, nil)); len(c) != 1 || c[Shared] != "1200.00" {
 		t.Errorf("charges = %v, want a shared cost of 1200.00", c)
 	}
 	// A missed shift does not hold the person at the point: with only that, it is charged equally.
 	m = Calculate(2026, time.November, []Row{point}, []Shift{{Date: nov(3), PointID: "A", RoleID: "manager",
 		Missed: true}}, nil)
-	if c := charged(ChargeSalary(m.Salaries[0], point, []string{"A", "B", "C"})); len(c) != 3 {
+	if c := charged(ChargeSalary(m.Salaries[0], point, []string{"A", "B", "C"}, nil)); len(c) != 3 {
 		t.Errorf("charges = %v, want an equal division", c)
 	}
 }
@@ -79,7 +79,7 @@ func TestEachRowOfARoleIsDividedOnItsOwn(t *testing.T) {
 	}
 	byID := map[string]Row{"r1": rows[0], "r2": rows[1]}
 	for _, l := range m.Salaries {
-		c := charged(ChargeSalary(l, byID[l.RowID], []string{"A", "B"}))
+		c := charged(ChargeSalary(l, byID[l.RowID], []string{"A", "B"}, nil))
 		want := map[string]string{"r1": "A", "r2": "B"}[l.RowID]
 		if len(c) != 1 || c[want] != "750.00" {
 			t.Errorf("%s charges = %v, want 750.00 wholly to %s", l.RowID, c, want)
@@ -94,7 +94,7 @@ func TestTheExampleOfPayMDChargesTheSalaryByShifts(t *testing.T) {
 	if len(m.Salaries) != 1 {
 		t.Fatalf("salaries = %+v", m.Salaries)
 	}
-	if c := charged(ChargeSalary(m.Salaries[0], rows[0], []string{"A", "B", "C"})); len(c) != 2 ||
+	if c := charged(ChargeSalary(m.Salaries[0], rows[0], []string{"A", "B", "C"}, nil)); len(c) != 2 ||
 		c["A"] != "800.00" || c["B"] != "400.00" {
 		t.Errorf("charges = %v, want A 800.00 and B 400.00", c)
 	}
@@ -110,7 +110,7 @@ func TestAnOrgRolesSalaryReachesThePointsOfItsShifts(t *testing.T) {
 		{Date: nov(4), PointID: "B", RoleID: "head", Seconds: hours(8)},
 	}
 	m := Calculate(2026, time.November, []Row{row}, shifts, nil)
-	cs := ChargeSalary(m.Salaries[0], row, []string{"A", "B"})
+	cs := ChargeSalary(m.Salaries[0], row, []string{"A", "B"}, nil)
 	if c := charged(cs); len(c) != 2 || c["A"] != "600.00" || c["B"] != "300.00" {
 		t.Fatalf("charges = %v, want A 600.00 and B 300.00", c)
 	}
@@ -122,7 +122,7 @@ func TestAnOrgRolesSalaryReachesThePointsOfItsShifts(t *testing.T) {
 	}
 	none := Calculate(2026, time.November, []Row{row}, nil, nil)
 	shared := Calculation{Month: none, Rows: []Row{row},
-		SalaryCharges: [][]Charge{ChargeSalary(none.Salaries[0], row, []string{"A", "B"})}}
+		SalaryCharges: [][]Charge{ChargeSalary(none.Salaries[0], row, []string{"A", "B"}, nil)}}
 	if _, found := shared.PartAt(map[string]bool{"A": true}); found {
 		t.Error("a salary with no shift, a shared cost, is found at point level")
 	}

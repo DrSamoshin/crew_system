@@ -531,3 +531,96 @@ test("a point reader sees only the point's share, with no division", async () =>
   expect(within(manager).queryByText(/by shifts/)).toBeNull();
   within(manager).getByText("800.00");
 });
+
+// month_economics (#1312): opening hours in place of working days.
+const byHours = {
+  ...organisation,
+  points: organisation.points.map((p, i) => ({
+    ...p,
+    working_days: undefined,
+    opening_hours: i === 0 ? "390.00" : "312.50",
+  })),
+};
+
+test("with the economics of a month the table by point has opening hours and names their rule", async () => {
+  stub({ "/v1/orgs/{org_id}/payroll": byHours });
+  renderAt("/orgs/o1/payroll?month=2026-02", { monthEconomics: true });
+
+  await screen.findByRole("columnheader", { name: "Opening hours" });
+  expect(
+    screen.queryByRole("columnheader", { name: "Working days" }),
+  ).toBeNull();
+  const row = (name: string) =>
+    within(
+      screen.getByRole("rowheader", { name }).closest("tr") as HTMLElement,
+    );
+  row("Centre").getByText("390");
+  row("Station").getByText("312.5");
+  row("Total").getByText("702.5");
+  screen.getByText(
+    "Shared costs are distributed by opening hours: each point’s share = shared costs × its hours ÷ all hours.",
+  );
+  // A phone: the cards by point, and the rule in short.
+  within(screen.getByRole("listitem", { name: "Centre" })).getByText(
+    "Shared costs · 390 opening hours",
+  );
+  screen.getByText("Shared costs are distributed by opening hours");
+  expect(screen.queryByText(/working days/)).toBeNull();
+});
+
+test("in Russian the table by point has the hours of work", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub({ "/v1/orgs/{org_id}/payroll": byHours });
+  renderAt("/orgs/o1/payroll?month=2026-02", { monthEconomics: true });
+
+  await screen.findByRole("columnheader", { name: "Часы работы" });
+  screen.getByText("Общие расходы распределяются по часам работы");
+  within(screen.getByRole("listitem", { name: "Centre" })).getByText(
+    "Общие расходы · 390 часов работы",
+  );
+});
+
+test("a salary with no shifts says it was divided by the opening hours of its points", async () => {
+  const [manager, buyer] = annaEveryPay.salaries;
+  stub({
+    "/v1/orgs/{org_id}/staff/{employee_id}/payroll": {
+      ...annaEveryPay,
+      salaries: [
+        manager,
+        {
+          ...buyer,
+          charges: [
+            {
+              point_id: "pA",
+              point_name: "A",
+              amount: "180.00",
+              opening_hours: "360.00",
+            },
+            {
+              point_id: "pB",
+              point_name: "B",
+              amount: "120.00",
+              opening_hours: "240.00",
+            },
+          ],
+        },
+        // None of its points was open in the month.
+        { ...buyer, role_name: "Helper" },
+      ],
+    },
+  });
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-11", { monthEconomics: true });
+
+  const table = await screen.findByRole("table");
+  const line = (name: string) =>
+    within(
+      within(table)
+        .getByRole("rowheader", { name })
+        .closest("tr") as HTMLElement,
+    );
+  line("Manager, salary").getByText(/by shifts 12 : 6/);
+  line("Buyer, salary").getByText(
+    /by opening hours 360 : 240, A 180\.00 · B 120\.00/,
+  );
+  line("Helper, salary").getByText(/equally, A 150\.00 · B 150\.00/);
+});

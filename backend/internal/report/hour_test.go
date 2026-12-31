@@ -49,4 +49,22 @@ func TestTheHourOfAPointIsWhatItCostAfterDistributionOverTheHoursWorked(t *testi
 	if _, ok, err := Hour(ctx, pool, org, a, 2026, time.December, false); err != nil || ok {
 		t.Errorf("December: ok %v, %v", ok, err)
 	}
+
+	// By opening hours (month_economics, #1312) with B open too, half as long a day: of the shared 200.00 A
+	// carries 133.33 and B 66.67, in the report as in the hour of A; by working days 100.00 each.
+	openBHalfDays(t, pool)
+	for _, c := range []struct {
+		opts       []Option
+		a, b, hour string
+	}{{nil, "100.00", "100.00", "10.00"}, {[]Option{WithOpeningHours()}, "133.33", "66.67", "13.33"}} {
+		m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false, false, c.opts...)
+		if err != nil || len(m.Points) != 2 || m.Points[0].Share.StringFixed(2) != c.a ||
+			m.Points[1].Share.StringFixed(2) != c.b {
+			t.Errorf("shares = %+v %v, want %s and %s", m.Points, err, c.a, c.b)
+		}
+		hour, ok, err := Hour(ctx, pool, org, a, 2026, time.November, false, c.opts...)
+		if err != nil || !ok || hour.StringFixed(2) != c.hour {
+			t.Errorf("hour at A = %s %v %v, want %s", hour, ok, err, c.hour)
+		}
+	}
 }

@@ -65,16 +65,24 @@ export function saleKinds(point: SalePoint): Kind[] {
   return kinds;
 }
 
-/** Tomorrow on this device, as the API takes a day: a delivery's day until changed. */
-function tomorrow(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return d.toLocaleDateString("sv");
+/** Tomorrow on the point's clock (#1210), as the API takes a day: a delivery's day until changed. */
+function tomorrow(timeZone: string): string {
+  const d = new Date(
+    `${new Date().toLocaleDateString("sv", { timeZone })}T00:00:00Z`,
+  );
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
 }
 
 /** An empty delivery. */
-function noGuest(): Guest {
-  return { name: "", phone: "", address: "", neededOn: tomorrow(), price: "" };
+function noGuest(timeZone: string): Guest {
+  return {
+    name: "",
+    phone: "",
+    address: "",
+    neededOn: tomorrow(timeZone),
+    price: "",
+  };
 }
 
 /** Whether a delivery is filled in as the API takes it: a name, a telephone, an address, a day and a price. */
@@ -684,7 +692,7 @@ export function SalesNewOrder({
   const [orderDiscount, setOrderDiscount] = useState<string | undefined>();
   const [chosenTags, setTags] = useState<string[]>([]);
   const [comment, setComment] = useState("");
-  const [guest, setGuest] = useState<Guest>(noGuest);
+  const [guest, setGuest] = useState<Guest>(() => noGuest(point.timezone));
   const discounts = useQuery({
     queryKey: ["orgs", orgId, "sales", "points", point.id, "discounts"],
     queryFn: async () => {
@@ -816,7 +824,7 @@ export function SalesNewOrder({
       setOrderDiscount(undefined);
       setTags([]);
       setComment("");
-      setGuest(noGuest());
+      setGuest(noGuest(point.timezone));
       setOpen(false);
       setPaid(order.number);
       void queryClient.invalidateQueries({

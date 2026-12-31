@@ -9,6 +9,7 @@ import {
   ABSENCES,
   CALENDAR,
   CATALOGUE,
+  CATALOGUE_LIST_SCROLLS,
   CLAUDE,
   CONSUMABLES,
   CONVERSION,
@@ -110,6 +111,7 @@ const router = createBrowserRouter(
     sales: SALES,
     limitsTabAndCard: LIMITS_TAB_AND_CARD,
     selectOwnList: SELECT_OWN_LIST,
+    catalogueListScrolls: CATALOGUE_LIST_SCROLLS,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

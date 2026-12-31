@@ -1,6 +1,6 @@
 ---
 name: plan-tasks
-description: Task planner. Reviews the open type:docs-change issue; while the documentation has open questions it keeps one type:clarification issue with them; when the documentation is fully clear it creates stories and small tasks, ready for the developer; only releases wait for the owner. Use in the cloud - started by a docs-change issue or by the nightly cycle - or locally.
+description: Task planner. Reviews the open type:docs-change issue; while the documentation has open questions it keeps one type:clarification issue with them; when the documentation is fully clear it creates tasks, as few as can be, ready for the developer; only releases wait for the owner. Use in the cloud - started by a docs-change issue or by the nightly cycle - or locally.
 ---
 
 # /plan-tasks
@@ -105,6 +105,16 @@ Documentation questions that block planning of #<docs-change>. When all are reso
 
 ## 6. Stories and Tasks
 
+**Few tasks, each a finished step.** Writing a task takes some four minutes and its round of CI and deploy nine, and pull
+requests go one by one: a split makes the work longer, not faster. So the default is **one task**, and every further one
+needs a reason, written in its Goal:
+
+- one pull request cannot hold it: more than one screen with its process, or more than one process
+- the parts do not depend on each other and can be written at the same time
+- a step of a migration that has to wait for the deploy before it
+
+A layer, the number of criteria, a flag to declare or an old way to remove are **not** reasons.
+
 **First decide what it is**, for each separate change of the documentation: new functionality, or a change of what exists.
 
 ### A Change of What Exists Has No Flag
@@ -115,7 +125,7 @@ view of data there is, counts something in another way.
 - **One task**, `type:feature`, with no story, **no feature flag, no release task and no separate removal**: backend, web and the
   removal of what it replaces together. Its criteria are not limited to five; group them by screen
 - **More than one only when one pull request cannot hold it**, and then each task is whole by itself: users see a finished step
-  after every merge, never a half. A migration is a task of its own (`type:migration`), and what uses it is blocked by it. A shared
+  after every merge, never a half. A shared
   component comes first, the move of the screens to it second
 - **It is in production as soon as it merges.** The owner has approved it with its documentation: it gets `status:ready` or
   `status:planned` as any other task
@@ -141,11 +151,22 @@ there is already is a change, not new functionality. When it cannot be told, ask
 
 **Tasks** — sub-issues of the story (`gh api -X POST $R/issues/<story>/sub_issues -F sub_issue_id=<task .id>`), each `status:draft`:
 
-- **One layer per task of a story.** Backend (`type:feature`, title `Backend: ...`) — service, API, tests. Web (`type:feature`, title `Web: ...`) — screen, client, e2e; blocked by its backend task. A task with no user interface is backend only.
-- **Migration is its own task** — `type:migration`, body is the expand–contract plan with rollback; the backend tasks that use it are blocked by it.
-- **Chore** — `type:chore` for work without behaviour (skeleton, CI).
-- **Feature flag** (see `CLAUDE.md`). A story of several tasks starts with a chore `Flag: declare <flag_name> off` that blocks every other task of the story, and ends with a chore `Release: turn <flag_name> on` blocked by all of them. A single-task story declares its flag on in that task; it has no flag or release chore.
-- **At most 5 acceptance criteria** in a task of a story, each linked to the documentation. More → split the task.
+- **A task is a finished step for the user**, through all layers: the API, the screen and the tests together. "Take an order",
+  "complete an order", "give a refund" — not a backend and a web of each. A part with no screen is backend only. `type:feature`,
+  the title says the step
+- **About as much as one screen or one process.** No limit on the number of criteria; group them by screen, each linked to the
+  documentation
+- **The first task declares the flag** `false` and builds its own step behind it; there is no task for declaring. The others are
+  blocked by it only when they build on it
+- **The release is a task of its own**, a chore `Release: turn <flag_name> on` blocked by all the others: the owner approves it.
+  A single-task story has its flag on from the start and no release task
+- **A migration that only adds** — a table, a column that may be empty or has a default, an index — goes with the task that uses
+  it, and the task says what is added. **One that changes or removes** is split by its expand–contract plan: `type:migration`, the
+  body is the plan with rollback, and each step that has to wait for a deploy is a task
+- **Chore** — `type:chore` for work without behaviour (skeleton, CI, a release)
+- **More than five tasks in a story, the release apart, wait for the owner.** Leave the story and its tasks in `status:draft`, add
+  `needs-owner` to the story and comment in it: the tasks in a line each, why each is apart, and what fewer would cost. Close the
+  docs-change issue as usual. After the owner's yes whoever posts the answer removes `needs-owner` and approves as in section 7
 
 Task body:
 
@@ -170,6 +191,7 @@ story, task and blocker of the change exists, and in this order:
    `status:planned`; CI turns it into `status:ready` when its last blocker merges
 2. then each task without an open blocker: `status:ready`
 
+Not a story of more than five tasks: it waits for the owner (section 6).
 
 ```bash
 gh api -X DELETE "$R/issues/<n>/labels/status:draft" --silent

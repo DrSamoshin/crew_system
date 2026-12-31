@@ -272,9 +272,9 @@ func TestSalesIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestLimitsTabAndCardIsOffInProduction(t *testing.T) {
-	if Production().LimitsTabAndCard {
-		t.Fatal("Production().LimitsTabAndCard = true, want false until the limits_tab_and_card release task")
+func TestLimitsTabAndCardIsOnInProduction(t *testing.T) {
+	if !Production().LimitsTabAndCard {
+		t.Fatal("Production().LimitsTabAndCard = false, want true since the limits_tab_and_card release task #1236")
 	}
 }
 
@@ -287,5 +287,11 @@ func TestCatalogueCardClearIsOnInProduction(t *testing.T) {
 func TestSelectOwnListIsOffInProduction(t *testing.T) {
 	if Production().SelectOwnList {
 		t.Fatal("Production().SelectOwnList = true, want false until the select_own_list release task")
+	}
+}
+
+func TestCatalogueListScrollsIsOnInProduction(t *testing.T) {
+	if !Production().CatalogueListScrolls {
+		t.Fatal("Production().CatalogueListScrolls = false, want true since its only task #1266")
 	}
 }

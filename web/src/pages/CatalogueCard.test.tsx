@@ -1535,3 +1535,163 @@ test("with sales a product without a recipe says a sale takes no ingredients (#1
     "A sale runs its recipe; without one it takes no ingredients",
   );
 });
+
+// The catalogue_card_clear feature (#1247).
+const clearCard = {
+  catalogue: true,
+  consumables: true,
+  catalogueCardClear: true,
+};
+
+// The value of a detail in the desktop's list, which comes first.
+const detail = (label: string) =>
+  screen.getAllByText(label, { selector: "dt" })[0]
+    ?.nextElementSibling as HTMLElement;
+
+test("with catalogue_card_clear the details have the time to make and no When sold", async () => {
+  stub();
+  renderAt("/orgs/o1/catalogue/p3", clearCard);
+  await screen.findByRole("heading", { name: "Croissant" });
+  expect(detail("Time to make").textContent).toBe("60 min for 40 pcs");
+  expect(screen.queryByText("When sold")).toBeNull();
+  // In no recipe: plain text, not pressed.
+  expect(detail("Goes into").textContent).toBe("No recipe");
+  expect(within(detail("Goes into")).queryByRole("button")).toBeNull();
+});
+
+test("the time to make of one is said without the quantity, and is a dash without minutes", async () => {
+  const one = { ...croissant.product, recipe_yield: "1.0000" };
+  stub({ ...croissant, product: one, recipe_minutes: "2.00" });
+  renderAt("/orgs/o1/catalogue/p3", clearCard);
+  await screen.findByRole("heading", { name: "Croissant" });
+  expect(detail("Time to make").textContent).toBe("2 min");
+  cleanup();
+
+  stub({ ...croissant, recipe_minutes: undefined });
+  renderAt("/orgs/o1/catalogue/p3", clearCard);
+  await screen.findByRole("heading", { name: "Croissant" });
+  expect(detail("Time to make").textContent).toBe("—");
+});
+
+test("Goes into lists the products with their categories, a hidden one with its badge, and a press opens the card", async () => {
+  stub({
+    ...croissant,
+    goes_into: [
+      {
+        id: "p7",
+        name: "Breakfast set",
+        category_name: "Sets",
+        hidden: false,
+      },
+      {
+        id: "p8",
+        name: "Croissant sandwich",
+        category_name: "Snacks",
+        hidden: true,
+      },
+    ],
+  });
+  const router = renderAt("/orgs/o1/catalogue/p3", clearCard);
+  await screen.findByRole("heading", { name: "Croissant" });
+  expect(screen.queryByText("Breakfast set")).toBeNull();
+  const button = within(detail("Goes into")).getByRole("button", {
+    name: "2 recipes",
+  });
+
+  fireEvent.click(button);
+  const list = screen.getByRole("dialog", { name: "Goes into" });
+  const [set, sandwich] = within(list).getAllByRole("link");
+  within(set as HTMLElement).getByText("Breakfast set");
+  within(set as HTMLElement).getByText("Sets");
+  expect(within(set as HTMLElement).queryByText("Hidden")).toBeNull();
+  within(sandwich as HTMLElement).getByText("Snacks");
+  within(sandwich as HTMLElement).getByText("Hidden");
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(button);
+
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole("link", { name: /Croissant sandwich/ }));
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/catalogue/p8"),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("with catalogue_card_clear a consumable's card opens the products it goes with", async () => {
+  stub({
+    ...paperCup,
+    goes_with: [
+      { id: "p1", name: "Cappuccino", category_name: "Coffee", hidden: false },
+    ],
+  });
+  renderAt("/orgs/o1/catalogue/p5", clearCard);
+  await screen.findByRole("heading", { name: "Paper cup, 250 ml" });
+  fireEvent.click(
+    within(detail("Goes with")).getByRole("button", { name: "1 product" }),
+  );
+  const list = screen.getByRole("dialog", { name: "Goes with" });
+  within(list).getByText("Coffee");
+  expect(
+    within(list)
+      .getByRole("link", { name: /Cappuccino/ })
+      .getAttribute("href"),
+  ).toBe("/orgs/o1/catalogue/p1");
+  cleanup();
+
+  stub({ ...paperCup, goes_with: [] });
+  renderAt("/orgs/o1/catalogue/p5", clearCard);
+  await screen.findByRole("heading", { name: "Paper cup, 250 ml" });
+  expect(detail("Goes with").textContent).toBe("No product yet");
+  expect(within(detail("Goes with")).queryByRole("button")).toBeNull();
+});
+
+test("the count and the time to make are said in Russian", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub({
+    ...croissant,
+    goes_into: [
+      { id: "p7", name: "Breakfast set" },
+      { id: "p8", name: "Croissant sandwich" },
+    ],
+  });
+  renderAt("/orgs/o1/catalogue/p3", clearCard);
+  await screen.findByRole("heading", { name: "Croissant" });
+  expect(detail("Время приготовления").textContent).toBe("60 мин на 40 шт.");
+  within(detail("Входит в")).getByRole("button", { name: "2 рецепта" });
+});
+
+test("a phone has the details as rows of their own, and its button opens the same list", async () => {
+  stub({
+    ...croissant,
+    goes_into: [
+      { id: "p7", name: "Breakfast set", category_name: "Sets", hidden: false },
+    ],
+  });
+  renderAt("/orgs/o1/catalogue/p3", clearCard);
+  await screen.findByRole("heading", { name: "Croissant" });
+  // The phone's list has no category and no unit: they stand under the name.
+  const phone = screen
+    .getAllByText("Goes into", { selector: "dt" })[1]
+    ?.closest("dl") as HTMLElement;
+  expect(
+    within(phone)
+      .getAllByRole("term")
+      .map((d) => d.textContent),
+  ).toEqual(["In stock", "Goes into", "Time to make"]);
+  within(phone).getByText("60 min for 40 pcs");
+  fireEvent.click(within(phone).getByRole("button", { name: "1 recipe" }));
+  const sheet = within(phone).getByRole("dialog", { name: "Goes into" });
+  within(sheet).getByRole("link", { name: /Breakfast set/ });
+  fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a consumable's count follows its Russian label", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub(paperCup);
+  renderAt("/orgs/o1/catalogue/p5", clearCard);
+  await screen.findByRole("heading", { name: "Paper cup, 250 ml" });
+  within(detail("Идёт с")).getByRole("button", { name: "2 продуктами" });
+});

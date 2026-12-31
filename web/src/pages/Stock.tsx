@@ -148,6 +148,7 @@ function openedAt(points: readonly StockPoint[]): StockPoint[] {
 
 const ShipmentsOn = createContext(false);
 const RestockingOn = createContext(false);
+const SalesOn = createContext(false);
 
 /**
  * The Stock pages under it show Requests while the shipments feature is on (#813): it reaches the tabs
@@ -156,17 +157,22 @@ const RestockingOn = createContext(false);
 export function ShipmentsScope({
   on,
   restocking = false,
+  sales = false,
 }: {
   on: boolean;
   // The restocking feature: the Purchasing tab on every page of the section (#1036).
   restocking?: boolean;
+  // The sales feature: guests' orders are in Sales, and a guest's request is paid (#1136).
+  sales?: boolean;
 }) {
   // The frame's context — the section and its tabs — passes through to the pages.
   const context: unknown = useOutletContext();
   return (
     <ShipmentsOn.Provider value={on}>
       <RestockingOn.Provider value={restocking}>
-        <Outlet context={context} />
+        <SalesOn.Provider value={sales}>
+          <Outlet context={context} />
+        </SalesOn.Provider>
       </RestockingOn.Provider>
     </ShipmentsOn.Provider>
   );
@@ -186,6 +192,14 @@ export function usePurchasingTab(orgId: string): boolean {
     ((access.data?.rights ?? []).some((r) => held(r.right)) ||
       (access.data?.points ?? []).some((p) => p.rights.some(held)))
   );
+}
+
+/**
+ * Whether the sales feature is on for the Stock pages (#1136): Orders keeps orders to stock and for other points,
+ * and a guest's request is written down and accepted with point.sales.edit, with its payment.
+ */
+export function useSalesInStock(): boolean {
+  return useContext(SalesOn);
 }
 
 /** Whether the shipments feature is on for the Stock pages. */

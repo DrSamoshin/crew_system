@@ -1170,3 +1170,32 @@ test("Orders is shown at a point that only ships, with New order (#972)", async 
   await screen.findByRole("link", { name: "Balances" });
   expect(screen.queryByRole("link", { name: "Orders" })).toBeNull();
 });
+
+test("with sales a new order is for a point, and a guest's delivery is not shipped again or refunded here (#1136)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": { products: [] },
+    "/v1/orgs/{org_id}/stock/directory": {
+      cards: [],
+      categories: [],
+      points: [
+        { id: "m1", name: "Kitchen", shipment: true },
+        { id: "g1", name: "Gedimino 12", shipment: true },
+      ],
+    },
+    "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": notAccepted,
+  });
+  const flags = {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+    sales: true,
+  };
+  renderAt("/orgs/o1/points/m1/orders/new", flags);
+  await screen.findByRole("option", { name: "Gedimino 12" });
+  expect(screen.queryByRole("radio", { name: "A guest" })).toBeNull();
+  cleanup();
+  renderAt("/orgs/o1/points/m1/orders/s4", flags);
+  await screen.findByRole("heading", { name: /Order 4 for Mantas/ });
+  expect(screen.queryByRole("button", { name: "Ship again" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Refund" })).toBeNull();
+});

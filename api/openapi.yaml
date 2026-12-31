@@ -1668,6 +1668,54 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/month-discounts:
+    get:
+      operationId: getMonthDiscounts
+      summary: What each discount took off the sales of a month, by name
+      description: >-
+        Of the month_economics feature (#1314): what the line discounts of
+        getMonthProfit is made of. Needs costs.view: org.costs.view for the
+        organisation and any point, point.costs.view for the points the role
+        reaches. Counted from the lines of guests' orders paid in the month,
+        each discount under the name it had in the order; refunds change
+        nothing of it. The largest amount first.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/Month"
+        - name: point
+          in: query
+          required: false
+          description: A point's id; without it the discounts are the organisation's
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The discounts of the month
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonthDiscounts"
+        "400":
+          description: The month is not YYYY-MM. Code `month_format`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no such point, no costs.view over what is asked, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/cost-points:
     get:
       operationId: listCostPoints
@@ -11724,6 +11772,67 @@ components:
           description: >-
             Only of the organisation: everything between revenue and net,
             positive; absent without payroll.view
+    MonthDiscounts:
+      type: object
+      description: What discounts took off the sales of a month, of the organisation or of a point
+      required: [month, full_price, discounts, total]
+      properties:
+        month:
+          type: string
+          example: "2026-11"
+        full_price:
+          type: string
+          description: The sales at full price, what the shares are taken of; the same as in getMonthProfit
+        discounts:
+          type: array
+          description: Each discount by the name it had in the orders, the largest amount first
+          items:
+            $ref: "#/components/schemas/MonthDiscount"
+        total:
+          $ref: "#/components/schemas/MonthDiscountFigures"
+        points:
+          type: array
+          description: Only of the organisation - the points that gave discounts, the largest amount first
+          items:
+            $ref: "#/components/schemas/MonthDiscountPoint"
+    MonthDiscount:
+      type: object
+      required: [name, figures]
+      properties:
+        name:
+          type: string
+        figures:
+          $ref: "#/components/schemas/MonthDiscountFigures"
+    MonthDiscountFigures:
+      type: object
+      required: [orders, pieces, amount]
+      properties:
+        orders:
+          type: integer
+          description: >-
+            In how many orders it was given, once for an order on however many of
+            its lines it stands; the total counts an order once for each discount
+        pieces:
+          type: string
+          description: The quantity of the lines it was given on
+        amount:
+          type: string
+          description: What it took off, positive
+    MonthDiscountPoint:
+      type: object
+      required: [point_id, point_name, full_price, amount]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        point_name:
+          type: string
+        full_price:
+          type: string
+          description: The point's sales at full price
+        amount:
+          type: string
+          description: What discounts took off them, positive
     MonthReportCategory:
       type: object
       required: [equipment, points, total]

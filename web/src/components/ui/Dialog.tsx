@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 
 import { Icon } from "../Icon";
@@ -18,6 +18,8 @@ type DialogProps = {
   // A line under the title: what the dialog is about.
   context?: ReactNode;
   onClose: () => void;
+  // On a phone a page that is only read has an arrow back on the left, in place of the close button.
+  onBack?: () => void;
   // The actions, secondary first, primary last.
   footer?: ReactNode;
   children?: ReactNode;
@@ -39,7 +41,13 @@ function useEscape(onClose: () => void) {
   }, []);
 }
 
-function CloseButton({ onClose }: { onClose: () => void }) {
+function CloseButton({
+  onClose,
+  back = false,
+}: {
+  onClose: () => void;
+  back?: boolean;
+}) {
   const t = useT();
   return (
     <button
@@ -47,7 +55,11 @@ function CloseButton({ onClose }: { onClose: () => void }) {
       onClick={onClose}
       className="rounded-control p-1 text-text-secondary hover:bg-bg-muted focus-visible:outline-2 focus-visible:outline-accent-default"
     >
-      <Icon icon={X} place="bar" label={t.common.close} />
+      <Icon
+        icon={back ? ChevronLeft : X}
+        place="bar"
+        label={back ? t.common.back : t.common.close}
+      />
     </button>
   );
 }
@@ -77,6 +89,7 @@ function Frame({
   title,
   context,
   onClose,
+  onBack,
   footer,
   children,
 }: DialogProps & {
@@ -110,7 +123,10 @@ function Frame({
         <header className="flex items-start justify-between gap-4 border-b border-border-default px-5 py-4 md:px-6">
           {fullScreen && (
             <span className="md:hidden">
-              <CloseButton onClose={onClose} />
+              <CloseButton
+                onClose={onBack ?? onClose}
+                back={onBack !== undefined}
+              />
             </span>
           )}
           <div

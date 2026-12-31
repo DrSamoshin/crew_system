@@ -5570,8 +5570,9 @@ paths:
         Needs point.sales.view at a point; the sales feature. The points where
         the reader holds it that work with On site, Takeaway or Shipment, by
         name, closed ones with their closing date; each says which of the
-        three it works with and whether the reader holds point.sales.edit
-        there. Whoever has none is not found. See docs/web/sales.md#sales.
+        three it works with, whether the reader holds point.sales.edit there,
+        and its time zone, on whose clock its times and days are shown.
+        Whoever has none is not found. See docs/web/sales.md#sales.
       security:
         - bearer: []
       parameters:
@@ -13590,13 +13591,18 @@ components:
             $ref: "#/components/schemas/GuestProduct"
     SalePoint:
       type: object
-      required: [id, name, on_site, takeaway, shipment, edit]
+      required: [id, name, on_site, takeaway, shipment, edit, timezone]
       properties:
         id:
           type: string
           format: uuid
         name:
           type: string
+        timezone:
+          type: string
+          description: >-
+            The point's IANA time zone: its times and days on the screens are on
+            that clock (#1210)
         closes_on:
           type: string
           format: date

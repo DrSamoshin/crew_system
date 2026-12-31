@@ -19,8 +19,8 @@ import { quantityOf } from "./Stock";
 // since when, the type, what to make with quantities, the tags and the comment, and a delivery's day and guest.
 // Complete stands on the card, at once and with no question; the type changes there between On site and
 // Takeaway; the order opens from the card (the `order` parameter of the address, which the order's view reads,
-// #1134). Writing needs sales.edit at the point. Times, and which day is earlier, are on this device's clock: the
-// answer gives no point time zone. The order is the answer's. See
+// #1134). Writing needs sales.edit at the point. Times, and which day is earlier, are on the point's clock (#1210).
+// The order is the answer's. See
 // docs/web/sales.md#in-progress.
 
 type SaleOrder = components["schemas"]["SaleOrder"];
@@ -141,8 +141,8 @@ function OrderCard({
         </button>
         <span className="text-small tabular-nums text-text-secondary">
           {earlier
-            ? `${formatDay(new Date(`${order.date}T00:00:00Z`), locale, "UTC")} · ${formatTime(created, locale)}`
-            : `${formatTime(created, locale)} · ${sinceText(order.created_at, new Date(), f.minutes, f.hours)}`}
+            ? `${formatDay(new Date(`${order.date}T00:00:00Z`), locale, "UTC")} · ${formatTime(created, locale, point.timezone)}`
+            : `${formatTime(created, locale, point.timezone)} · ${sinceText(order.created_at, new Date(), f.minutes, f.hours)}`}
         </span>
       </div>
       {order.type === "shipment" ? (
@@ -238,7 +238,10 @@ export function SalesInProgress({
   orders: readonly SaleOrder[];
 }) {
   const t = useT();
-  const [today] = useState(() => new Date().toLocaleDateString("sv"));
+  // The point's today decides which orders are of an earlier day (#1210).
+  const [today] = useState(() =>
+    new Date().toLocaleDateString("sv", { timeZone: point.timezone }),
+  );
   if (orders.length === 0) {
     return <EmptyState title={t.sales.inProgress.empty} help={null} />;
   }

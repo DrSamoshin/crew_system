@@ -1361,7 +1361,7 @@ func TestThePointsAReaderOpensInSales(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE points SET orders_on_site = true, orders_takeaway = true WHERE id = $1;`, mira); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true WHERE id = $1`, soho); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true, timezone = 'Europe/London' WHERE id = $1`, soho); err != nil {
 		t.Fatal(err)
 	}
 	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.sales.edit")
@@ -1372,6 +1372,10 @@ func TestThePointsAReaderOpensInSales(t *testing.T) {
 	if err != nil || len(got) != 2 || got[0].Name != "Mira" || !got[0].OnSite || !got[0].Takeaway || got[0].Shipment ||
 		!got[0].Edit || got[1].Name != "Soho" || !got[1].Shipment || got[1].OnSite {
 		t.Errorf("the seller's points = %+v %v", got, err)
+	}
+	// Each with its own time zone (#1210).
+	if len(got) == 2 && (got[1].Timezone != "Europe/London" || got[0].Timezone == "Europe/London") {
+		t.Errorf("the time zones = %q %q", got[0].Timezone, got[1].Timezone)
 	}
 	if got, err := SalePoints(ctx, pool, reader); err != nil || len(got) != 2 || got[0].Edit {
 		t.Errorf("the reader's points = %+v %v", got, err)

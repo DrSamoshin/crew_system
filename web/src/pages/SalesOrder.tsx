@@ -23,7 +23,7 @@ import { quantityOf } from "./Stock";
 // the total and how it was paid; the tags and the comment, changed there with sales.edit; its refunds with who,
 // when and the reason. Refund stands while something is left to give back — only on a completed order, and on a
 // delivery once its shipment has ended, as the answer's `refundable` says; it opens the refund (the `refund`
-// parameter, #1135). Times are on this device's clock. See docs/web/sales.md#an-order.
+// parameter, #1135). Times are on the point's clock (#1210). See docs/web/sales.md#an-order.
 
 type SaleOrder = components["schemas"]["SaleOrder"];
 type SalePoint = components["schemas"]["SalePoint"];
@@ -116,7 +116,7 @@ function OrderBody({
     (g, i, all) => all.findIndex((x) => x.id === g.id) === i,
   );
   const created = new Date(order.created_at);
-  const when = `${formatDate(new Date(`${order.date}T00:00:00Z`), locale, "UTC")}, ${formatTime(created, locale)}`;
+  const when = `${formatDate(new Date(`${order.date}T00:00:00Z`), locale, "UTC")}, ${formatTime(created, locale, point.timezone)}`;
   const quantity = (q: string, unit: "g" | "ml" | "pcs") =>
     unit === "pcs"
       ? `× ${Number(q)}`
@@ -288,7 +288,7 @@ function OrderBody({
                 </span>
                 <span className="text-caption text-text-secondary">
                   {[
-                    formatTime(new Date(r.refunded_at), locale),
+                    formatTime(new Date(r.refunded_at), locale, point.timezone),
                     r.refunded_by_name,
                     r.reason,
                   ]

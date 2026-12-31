@@ -46,7 +46,7 @@ func (s *Server) ListSalePoints(w http.ResponseWriter, r *http.Request, orgID ap
 	out := api.SalePointList{Points: make([]api.SalePoint, 0, len(got))}
 	for _, p := range got {
 		point := api.SalePoint{Id: p.ID.Bytes, Name: p.Name, OnSite: p.OnSite, Takeaway: p.Takeaway,
-			Shipment: p.Shipment, Edit: p.Edit}
+			Shipment: p.Shipment, Edit: p.Edit, Timezone: p.Timezone}
 		if p.ClosesOn != nil {
 			point.ClosesOn = &openapi_types.Date{Time: *p.ClosesOn}
 		}

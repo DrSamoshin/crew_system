@@ -282,6 +282,12 @@ const Sales = true
 // every point on its catalogue card. Story #1229. Declared false 2026-12-31 (#1230).
 const LimitsTabAndCard = false
 
+// CatalogueCardClear is the catalogue_card_clear flag: each thing is said once on a catalogue card
+// — the recipe has quantities only and no choice of a point, the details have the time to make and
+// a list of what the card goes into, and the internal price is shown only where there can be one.
+// Story #1244. Declared false 2026-12-31 (#1245).
+const CatalogueCardClear = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -330,6 +336,7 @@ type Flags struct {
 	DiscountsAndTags        bool
 	Sales                   bool
 	LimitsTabAndCard        bool
+	CatalogueCardClear      bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -381,5 +388,6 @@ func Production() Flags {
 		DiscountsAndTags:        DiscountsAndTags,
 		Sales:                   Sales,
 		LimitsTabAndCard:        LimitsTabAndCard,
+		CatalogueCardClear:      CatalogueCardClear,
 	}
 }

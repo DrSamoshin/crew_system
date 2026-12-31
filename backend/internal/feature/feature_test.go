@@ -277,3 +277,9 @@ func TestLimitsTabAndCardIsOffInProduction(t *testing.T) {
 		t.Fatal("Production().LimitsTabAndCard = true, want false until the limits_tab_and_card release task")
 	}
 }
+
+func TestCatalogueCardClearIsOffInProduction(t *testing.T) {
+	if Production().CatalogueCardClear {
+		t.Fatal("Production().CatalogueCardClear = true, want false until the catalogue_card_clear release task")
+	}
+}

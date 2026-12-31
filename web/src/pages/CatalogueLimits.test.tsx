@@ -12,6 +12,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { STORAGE_KEY } from "../lib/language";
 import { token } from "../lib/session";
+import { scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 
 // The Limits part of a card (#1234, the limits_tab_and_card feature). See docs/web/catalogue.md#a-card.
@@ -119,6 +120,7 @@ test("an ingredient's card lists each point with what is available, minimum and 
   const get = stub({}, rows);
   renderAt("/orgs/o1/catalogue/p1", flags);
   const table = within(await region()).getByRole("table");
+  await scrollsInBlock(table);
   expect(
     within(table)
       .getAllByRole("columnheader")

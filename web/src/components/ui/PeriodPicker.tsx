@@ -114,6 +114,9 @@ export function PeriodPopover({
     return () => {
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
+      // Narrowed to a phone while open, it is the bottom sheet again.
+      element.removeAttribute("popover");
+      element.removeAttribute("style");
     };
   }, [lifted, anchor]);
   const latest = useRef(onClose);
@@ -157,7 +160,7 @@ export function PeriodPopover({
         ref={panel}
         role="dialog"
         aria-labelledby={titleId}
-        className={`fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-large-card bg-bg-canvas pb-5 md:absolute md:inset-x-auto md:top-full md:bottom-auto md:mt-1.5 md:w-77 md:rounded-card md:border md:border-border-default md:pb-0 md:shadow-lg ${side === "left" ? "md:right-0 xl:right-auto xl:left-0" : "md:right-0"}`}
+        className={`fixed inset-x-0 bottom-0 z-50 flex flex-col max-md:max-h-[85vh] rounded-t-large-card bg-bg-canvas pb-5 md:absolute md:inset-x-auto md:top-full md:bottom-auto md:mt-1.5 md:w-77 md:rounded-card md:border md:border-border-default md:pb-0 md:shadow-lg ${side === "left" ? "md:right-0 xl:right-auto xl:left-0" : "md:right-0"}`}
       >
         <div aria-hidden="true" className="flex justify-center pt-2 md:hidden">
           <span className="h-1 w-9 rounded-full bg-border-control" />
@@ -174,7 +177,9 @@ export function PeriodPopover({
             <Icon icon={X} label={t.common.close} />
           </button>
         </header>
-        <div className="px-5 pt-3 md:px-3 md:pt-3">{children}</div>
+        <div className="px-5 pt-3 max-md:min-h-0 max-md:overflow-y-auto md:px-3">
+          {children}
+        </div>
         {footer !== null && (
           <div className="px-5 pt-3 md:border-t md:border-border-default md:px-3 md:py-2.5">
             {footer}

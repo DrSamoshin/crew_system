@@ -310,6 +310,7 @@ test("Reserved by stands first: the order, for whom, takes it or makes something
 
   await screen.findByRole("heading", { name: "Reserved by" });
   const [reserved] = screen.getAllByRole("table") as [HTMLElement];
+  await scrollsInBlock(reserved);
   const row = (text: string) =>
     within(reserved).getByText(text).closest("tr") as HTMLElement;
   within(row("Order 4 for Gedimino 12")).getByText("To make Croissant");

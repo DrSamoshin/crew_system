@@ -167,8 +167,9 @@ export function useSharedBlocks() {
 /**
  * The block of a list that scrolls inside itself on a desktop (docs/web/design.md, Patterns): it reaches the
  * bottom of the window with what stands under it still in view, or on a page of several blocks (BlocksPage)
- * takes its part of the height. It has no height while it is not `on`, nor on a phone, where the page scrolls. `onBlock` is given the block once it has its height, and null when it goes,
- * so that the list keeps the place in it (useListPlace): a stable function, as a state's setter.
+ * takes its part of the height. It has no height while it is not `on`, nor on a phone, where the page
+ * scrolls. `onBlock` is given the block once it has its height, and null when it goes, so that the list keeps
+ * the place in it (useListPlace): a stable function, as a state's setter.
  */
 export function useListBlock(
   on: boolean,

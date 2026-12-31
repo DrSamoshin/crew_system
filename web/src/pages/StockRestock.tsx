@@ -15,6 +15,7 @@ import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
+import { useListPlace } from "../lib/listView";
 import { decimalOf, quantityOf } from "./Stock";
 
 // Ask to restock (#1033, the restocking feature), built from the mock-ups: the products offered — what is
@@ -392,6 +393,9 @@ export function RestockingOfPoint({
   const { language } = useLanguage();
   const queryClient = useQueryClient();
   const lines = useRestockLines(orgId, pointId, closed);
+  // Its block, which scrolls on a desktop beside the requests' own.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(lines.data !== undefined, block, "#restocking");
   const [asking, setAsking] = useState(false);
   const withdraw = useMutation({
     mutationFn: async (line: AskedLine) => {
@@ -496,6 +500,7 @@ export function RestockingOfPoint({
       <div className="max-md:hidden">
         <Table
           scrolls
+          onBlock={setBlock}
           columns={[
             { label: s.product },
             { label: s.asked, align: "right" },

@@ -588,7 +588,9 @@ test("a completed order to ship names its shipment and what left stock for it (#
     shipments: true,
   });
   await screen.findByText("Its shipment to Gedimino 12: On the way");
-  screen.getByRole("heading", { name: "What left stock for it" });
+  const left = screen.getByRole("heading", { name: "What left stock for it" })
+    .parentElement as HTMLElement;
+  pinsTotal(within(left).getByText("Total").closest("tr") as HTMLElement);
   expect(screen.queryByRole("button", { name: "Complete the order" })).toBe(
     null,
   );
@@ -959,6 +961,7 @@ test("a completed order whose shipment was not accepted: Ship again, Refund, its
   await screen.findByRole("heading", { name: /Order 4 for Mantas/ });
   const refunds = (await screen.findByRole("heading", { name: "Refunds" }))
     .parentElement as HTMLElement;
+  await scrollsInBlock(within(refunds).getByRole("table"));
   within(refunds).getByText("Syrup");
   within(refunds).getByText("Lost");
   within(refunds).getByText("7.00");

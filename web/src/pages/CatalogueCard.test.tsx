@@ -1993,7 +1993,14 @@ test("a phone has the details as rows of their own, and its button opens the sam
   within(phone).getByText("60 min for 40 pcs");
   fireEvent.click(within(phone).getByRole("button", { name: "1 recipe" }));
   const sheet = within(phone).getByRole("dialog", { name: "Goes into" });
-  within(sheet).getByRole("link", { name: /Breakfast set/ });
+  // The content of the sheet scrolls as a whole under its title, with no block scrolling inside.
+  const link = within(sheet).getByRole("link", { name: /Breakfast set/ });
+  expect(sheet.className).toContain("max-md:max-h-");
+  const scrolling = link.closest('[class*="max-md:overflow-y-auto"]');
+  expect(scrolling?.parentElement).toBe(sheet);
+  expect(link.closest("ul")?.className.split(" ")).not.toContain(
+    "overflow-y-auto",
+  );
   fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("dialog")).toBeNull();
 });

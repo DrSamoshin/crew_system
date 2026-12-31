@@ -32,8 +32,8 @@ export function MonthProfitColumn({ of }: { of: string }) {
   const t = useT();
   const locale = useLocale();
   const share = useShare();
-  const lines = useProfitLines(orgId, month);
   const profit = useMonthProfit(orgId, month);
+  const lines = useProfitLines(orgId, month, profit.data?.tax);
   const data = profit.data;
   const columns = data === undefined ? [] : columnsOf(data, t);
   const column = columns.find((c) => (c.point ?? ORG) === of);

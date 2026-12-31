@@ -33,7 +33,7 @@ export function thisMonth(now = new Date()): string {
 }
 
 /** The month after a `YYYY-MM` month. */
-function nextMonth(month: string, by = 1): string {
+export function nextMonth(month: string, by = 1): string {
   const d = new Date(`${month}-01T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() + by);
   return d.toISOString().slice(0, 7);
@@ -93,10 +93,10 @@ export function costOf(cents: number, rates: PayTaxRate[]): number | null {
   );
 }
 
-/** The months a list from `month` recalculates: from it to this month or the month before the next list. */
-function recalculated(
+/** The months a change from `month` recalculates: from it to this month or the month before the next change. */
+export function recalculated(
   month: string,
-  lists: PayTaxList[],
+  lists: readonly { month: string }[],
   now: string,
 ): [string, string] | null {
   if (month > now) {
@@ -112,7 +112,7 @@ function recalculated(
 }
 
 /** `November 2026`, `October and November 2026`, `October 2026 – January 2027`. */
-function monthsText(
+export function monthsText(
   [first, last]: [string, string],
   locale: string,
   and: string,

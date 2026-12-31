@@ -242,6 +242,7 @@ export function routes(flags: Flags): RouteObject[] {
                     <DesignSettings
                       payTaxes={flags.payTaxes}
                       discountsAndTags={flags.discountsAndTags}
+                      monthEconomics={flags.monthEconomics}
                     />
                   ),
                 },

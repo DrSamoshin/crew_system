@@ -34,8 +34,9 @@ type economicsKey struct{}
 // WithEconomics marks a request made while the month_economics feature is on: goods from own points keep both
 // prices, the one they were received at and what they really cost the point that made them (#1313). A batch has
 // the second in made_price and a movement in made_amount; it goes with the goods when they are sent on to another
-// own point and comes back with a refund or a cancellation. It needs the sales feature (WithSales): without it
-// goods from own points have no batches of their own. See
+// own point and comes back with a refund or a cancellation. What a point makes or converts of such goods is its own
+// and keeps, beside its cost at the point, what it really cost (#1336). It needs the sales feature (WithSales):
+// without it goods from own points have no batches of their own. See
 // docs/operations/economics/point-economics.md#two-blocks-with-the-same-lines.
 func WithEconomics(ctx context.Context) context.Context {
 	return context.WithValue(ctx, economicsKey{}, true)

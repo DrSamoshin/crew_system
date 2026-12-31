@@ -29,6 +29,7 @@ import {
   useProfitLines,
   useShare,
 } from "./profitLines";
+import { taxText } from "./SettingsEconomics";
 
 // The Profit tab of Economics, from the mock-ups (the month_economics feature, #1313): what the organisation
 // earned in a month and what each point did, the same lines for everybody in one table, and Costs by category as
@@ -64,10 +65,11 @@ function ProfitTable() {
   const profit = useMonthProfit(orgId, month);
   useListPlace(profit.data !== undefined);
 
-  const lines = useProfitLines(orgId, month);
+  const lines = useProfitLines(orgId, month, profit.data?.tax);
   const addressWith = useAddressWith();
   const shareOf = useShare();
   const data = profit.data;
+  const tax = data?.tax;
   const columns = data === undefined ? [] : columnsOf(data, t);
   let body: ReactNode;
   if (profit.isError) {
@@ -104,7 +106,7 @@ function ProfitTable() {
           : "—";
       // The figures of the organisation; without pay only its revenue.
       const figures = organisation !== undefined && (
-        <div className="grid gap-4 max-md:hidden md:grid-cols-3">
+        <div className="grid gap-4 max-md:hidden md:grid-cols-2 lg:grid-cols-4">
           <Figure
             label={t.profit.revenue}
             amount={minus(money(organisation.revenue))}
@@ -126,6 +128,17 @@ function ProfitTable() {
                   : fill(t.profit.commonAmong, {
                       amount: money(organisation.common),
                     })
+              }
+            />
+          )}
+          {organisation.tax !== undefined && (
+            <Figure
+              label={t.profit.tax}
+              amount={minus(money(organisation.tax))}
+              note={
+                tax === undefined
+                  ? t.profit.withoutTax
+                  : taxText(tax, t, locale)
               }
             />
           )}

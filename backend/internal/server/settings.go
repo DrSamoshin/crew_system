@@ -10,6 +10,7 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/paytaxes"
 	"github.com/DrSamoshin/crew_system/backend/internal/settings"
@@ -81,7 +82,124 @@ func (s *Server) GetOrganisationSettings(w http.ResponseWriter, r *http.Request,
 			out.PayTaxList = &current
 		}
 	}
+	if s.monthEconomics {
+		e, err := economics.Get(r.Context(), s.orgs.Pool, subject, s.orgs.Now())
+		if err != nil {
+			failed(w, r, err)
+			return
+		}
+		taxes := make([]api.Tax, 0, len(e.Taxes))
+		for _, t := range e.Taxes {
+			taxes = append(taxes, taxOf(t))
+		}
+		fees := make([]api.CardFee, 0, len(e.CardFees))
+		for _, f := range e.CardFees {
+			fees = append(fees, cardFeeOf(f))
+		}
+		out.Taxes, out.CardFees = &taxes, &fees
+		if e.Tax != nil {
+			current := taxOf(*e.Tax)
+			out.Tax = &current
+		}
+		if e.CardFee != nil {
+			current := cardFeeOf(*e.CardFee)
+			out.CardFee = &current
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func taxOf(t economics.Tax) api.Tax {
+	return api.Tax{Id: t.ID.Bytes, Month: t.Month.Format("2006-01"), Base: api.TaxBase(t.Base),
+		Rate: t.Rate.StringFixed(2)}
+}
+
+func cardFeeOf(f economics.CardFee) api.CardFee {
+	return api.CardFee{Id: f.ID.Bytes, Month: f.Month.Format("2006-01"), Rate: f.Rate.StringFixed(2)}
+}
+
+// economicsSubject returns the subject for changing the tax and the card fee, with the month: 404 while
+// month_economics is off.
+func (s *Server) economicsSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	month string) (*access.Subject, time.Time) {
+	if !s.monthEconomics {
+		notFound(w, r)
+		return nil, time.Time{}
+	}
+	subject := s.settingsSubject(w, r, orgID)
+	if subject == nil {
+		return nil, time.Time{}
+	}
+	m, err := economics.ParseMonth(month)
+	if err != nil {
+		failed(w, r, err)
+		return nil, time.Time{}
+	}
+	return subject, m
+}
+
+// SaveTax puts the tax in force from a month, replacing one from that month (#1315).
+func (s *Server) SaveTax(w http.ResponseWriter, r *http.Request, orgID api.OrgId, month api.FromMonth) {
+	subject, m := s.economicsSubject(w, r, orgID, month)
+	if subject == nil {
+		return
+	}
+	var body api.NewTax
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	t, err := economics.SaveTax(r.Context(), s.orgs.Pool, subject, m, string(body.Base), body.Rate, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, taxOf(t))
+}
+
+// DeleteTax deletes the tax from a month: the one before it then goes on.
+func (s *Server) DeleteTax(w http.ResponseWriter, r *http.Request, orgID api.OrgId, month api.FromMonth) {
+	subject, m := s.economicsSubject(w, r, orgID, month)
+	if subject == nil {
+		return
+	}
+	if err := economics.DeleteTax(r.Context(), s.orgs.Pool, subject, m); err != nil {
+		failed(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// SaveCardFee puts the card fee in force from a month, replacing one from that month (#1315).
+func (s *Server) SaveCardFee(w http.ResponseWriter, r *http.Request, orgID api.OrgId, month api.FromMonth) {
+	subject, m := s.economicsSubject(w, r, orgID, month)
+	if subject == nil {
+		return
+	}
+	var body api.NewCardFee
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	f, err := economics.SaveCardFee(r.Context(), s.orgs.Pool, subject, m, body.Rate, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, cardFeeOf(f))
+}
+
+// DeleteCardFee deletes the card fee from a month: the one before it then goes on.
+func (s *Server) DeleteCardFee(w http.ResponseWriter, r *http.Request, orgID api.OrgId, month api.FromMonth) {
+	subject, m := s.economicsSubject(w, r, orgID, month)
+	if subject == nil {
+		return
+	}
+	if err := economics.DeleteCardFee(r.Context(), s.orgs.Pool, subject, m); err != nil {
+		failed(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func payTaxList(l paytaxes.List) api.PayTaxList {

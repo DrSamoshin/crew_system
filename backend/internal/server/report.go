@@ -143,6 +143,9 @@ func (s *Server) readMonthProfit(ctx context.Context, subject *access.Subject, y
 	}
 	out := api.MonthProfit{Month: monthText(year, month), WithLabour: p.WithLabour,
 		Points: make([]api.MonthProfitPoint, 0, len(p.Points)), Categories: categoriesOf(p.Categories)}
+	if p.Tax != nil {
+		out.Tax = &api.MonthProfitTax{Base: api.TaxBase(p.Tax.Base), Rate: p.Tax.Rate.StringFixed(2)}
+	}
 	if p.Organisation != nil {
 		l := profitLines(*p.Organisation)
 		out.Organisation = &l
@@ -159,8 +162,8 @@ func profitLines(l report.Lines) api.MonthProfitLines {
 		Refunds: l.Refunds.StringFixed(2), Revenue: l.Revenue.StringFixed(2), InternalIncome: cents(l.InternalIncome),
 		Ingredients: l.Ingredients.StringFixed(2), GoodsFromOwnPoints: cents(l.GoodsFromOwnPoints),
 		Consumables: l.Consumables.StringFixed(2), Labour: cents(l.Labour), Costs: l.Costs.StringFixed(2),
-		WriteOff: l.WriteOff.StringFixed(2), BeforeCommon: cents(l.BeforeCommon), Common: cents(l.Common),
-		Net: cents(l.Net), Expenses: cents(l.Expenses)}
+		CardFee: l.CardFee.StringFixed(2), Tax: cents(l.Tax), WriteOff: l.WriteOff.StringFixed(2),
+		BeforeCommon: cents(l.BeforeCommon), Common: cents(l.Common), Net: cents(l.Net), Expenses: cents(l.Expenses)}
 }
 
 // readMonthReport is what getMonthReport answers; Claude's get_month_report answers the same.
@@ -222,7 +225,11 @@ func categoriesOf(categories []report.Category) []api.MonthReportCategory {
 	for _, c := range categories {
 		row := api.MonthReportCategory{Equipment: c.Equipment, Points: make([]string, 0, len(c.Points)),
 			Shared: cents(c.Shared), Total: c.Total.StringFixed(2)}
-		if !c.Equipment {
+		if c.CardFee {
+			fee := true
+			row.CardFee = &fee
+		}
+		if !c.Equipment && !c.CardFee {
 			id := openapi_types.UUID(c.ID.Bytes)
 			name := c.Name
 			row.CategoryId, row.CategoryName = &id, &name

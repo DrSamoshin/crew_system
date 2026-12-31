@@ -153,7 +153,7 @@ func sortedNamed(list []NamedProduct) []NamedProduct {
 // own points (#1149) goes back into a batch of such goods, the rest into the point's own. That part is non-zero
 // only for movements written while sales were on, so with the feature off everything goes back as before. made is
 // what the movement took really cost, nil when not known: the part from own points goes back at both its prices
-// (#1313).
+// (#1313), and so does the point's own part made of such goods (#1336).
 func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromPoints decimal.Decimal,
 	made *decimal.Decimal, now time.Time) (pgtype.UUID, error) {
 	batches, err := lockBatches(ctx, q, m.PointID, m.ProductID)
@@ -161,16 +161,19 @@ func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromP
 		return pgtype.UUID{}, err
 	}
 	ownQty, ownAmount, pointQty, pointAmount := splitBack(quantity, amount, fromPoints)
-	var pointMade *decimal.Decimal
-	if made != nil {
-		d := made.Sub(ownAmount)
-		pointMade = &d
+	ownMayDiffer := false
+	if made != nil && !ownQty.IsZero() && !pointQty.IsZero() {
+		if ownMayDiffer, err = q.MadeOfOwnPoints(ctx, db.MadeOfOwnPointsParams{PointID: m.PointID,
+			ProductID: m.ProductID}); err != nil {
+			return pgtype.UUID{}, fmt.Errorf("stock: look for goods made of goods from own points: %w", err)
+		}
 	}
+	ownMade, pointMade := splitMade(batches, ownQty, ownAmount, pointQty, pointAmount, made, ownMayDiffer)
 	for _, part := range []struct {
 		quantity, amount decimal.Decimal
 		fromPoint        bool
 		made             *decimal.Decimal
-	}{{ownQty, ownAmount, false, nil}, {pointQty, pointAmount, true, pointMade}} {
+	}{{ownQty, ownAmount, false, ownMade}, {pointQty, pointAmount, true, pointMade}} {
 		if part.quantity.IsZero() {
 			continue
 		}
@@ -215,6 +218,66 @@ func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromP
 		}
 	}
 	return record(ctx, q, m, quantity, amount, pointAmount, made, now)
+}
+
+// splitMade divides what a movement took really cost between the point's own goods and goods from own points
+// (#1336). A movement of both keeps only the sum. Without ownMayDiffer the point never made the product of goods from
+// own points, so its own goods cost their price. With it the batches still there say what the parts cost: own goods were
+// bought when the rest is what goods from own points cost there; else a batch at the price of one part gives that
+// part, and the other takes the rest. With none, own goods count as bought, unless the sum is less than that: then
+// both parts take it by their amounts. The parts always make the sum; nil is a part at its price.
+func splitMade(batches []batch, ownQty, ownAmount, pointQty, pointAmount decimal.Decimal,
+	made *decimal.Decimal, ownMayDiffer bool) (own, point *decimal.Decimal) {
+	switch {
+	case made == nil:
+		return nil, nil
+	case pointQty.IsZero():
+		return made, nil
+	case ownQty.IsZero():
+		return nil, made
+	}
+	rest := made.Sub(ownAmount)
+	if !ownMayDiffer {
+		return nil, &rest
+	}
+	for _, b := range batches {
+		if b.fromPoint && b.made != nil && makes(pointQty, b.price, pointAmount) && makes(pointQty, *b.made, rest) {
+			return nil, &rest
+		}
+	}
+	for _, b := range batches {
+		quantity, amount := ownQty, ownAmount
+		if b.fromPoint {
+			quantity, amount = pointQty, pointAmount
+		}
+		if !makes(quantity, b.price, amount) {
+			continue
+		}
+		part, known := amount, b.made != nil
+		if known {
+			part = quantity.Mul(*b.made).Round(4)
+		}
+		other := made.Sub(part)
+		if other.IsNegative() {
+			continue
+		}
+		switch {
+		case b.fromPoint && known:
+			return &other, &part
+		case b.fromPoint:
+			return &other, nil
+		case known:
+			return &part, &other
+		default:
+			return nil, &other
+		}
+	}
+	if rest.IsNegative() {
+		p := made.Mul(pointAmount).Div(ownAmount.Add(pointAmount)).Round(4)
+		o := made.Sub(p)
+		return &o, &p
+	}
+	return nil, &rest
 }
 
 // madeAt says a batch's made price makes what a part of a movement really cost: both absent, or the price times
@@ -270,10 +333,6 @@ func cancelCompleted(ctx context.Context, q *db.Queries, s *access.Subject, chan
 		if err != nil {
 			return err
 		}
-		if really != nil {
-			d := really.Neg()
-			really = &d
-		}
 		before, err := snapshot(ctx, q, pointID, r.ProductID)
 		if err != nil {
 			return err
@@ -282,8 +341,12 @@ func cancelCompleted(ctx context.Context, q *db.Queries, s *access.Subject, chan
 			CancelsID: r.ID, OrderID: o.ID}
 		var id pgtype.UUID
 		if r.Type == MoveMade {
-			id, err = takeBackOf(ctx, q, m, qty, amount, true, now)
+			id, err = takeBackOf(ctx, q, m, qty, amount, really, true, now)
 		} else {
+			if really != nil {
+				d := really.Neg()
+				really = &d
+			}
 			id, err = putBack(ctx, q, m, qty.Neg(), amount.Neg(), fromPoints.Neg(), really, now)
 		}
 		if err != nil {

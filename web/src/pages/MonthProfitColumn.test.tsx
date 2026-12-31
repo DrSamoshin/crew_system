@@ -9,7 +9,13 @@ import {
 import { afterEach, expect, test, vi } from "vitest";
 
 import { STORAGE_KEY } from "../lib/language";
-import { november, shop, showProfit, withoutPay } from "../test/monthProfit";
+import {
+  november,
+  shop,
+  showProfit,
+  withoutPay,
+  withTax,
+} from "../test/monthProfit";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -60,6 +66,14 @@ test("the organisation alone has the share of the revenue of each line, and a wa
     expect(router.state.location.search).toBe("?month=2026-10"),
   );
   await screen.findByRole("columnheader", { name: "Kitchen" });
+});
+
+test("the card fee and the tax with its rate are lines of a column alone", async () => {
+  showProfit(withTax, "&of=org");
+  const texts = rows(await screen.findByRole("table"));
+  expect(texts).toContainEqual(["Card fee", "248.20", "1.0%"]);
+  expect(texts).toContainEqual(["Tax, 5% of the revenue", "1,241.02", "5.0%"]);
+  expect(texts.at(-1)?.[0]).toBe("Net profit");
 });
 
 test("a point with internal income and no revenue has the shares of that, and says so", async () => {

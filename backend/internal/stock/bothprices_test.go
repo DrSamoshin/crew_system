@@ -26,12 +26,14 @@ func pricesOf(t *testing.T, pool *pgxpool.Pool, id pgtype.UUID) string {
 	return s
 }
 
-// madeBatches describes a product's batches at a point, oldest first: quantity, price and what they really cost.
+// madeBatches describes a product's batches at a point, oldest first: quantity, price and what they really cost,
+// after "+" for goods from own points and "~" for the point's own made of them.
 func madeBatches(t *testing.T, pool *pgxpool.Pool, point, product pgtype.UUID) string {
 	t.Helper()
 	var s string
 	if err := pool.QueryRow(context.Background(), `SELECT COALESCE(string_agg(quantity::text || '@' || unit_price::text ||
-		CASE WHEN is_internal THEN '+' || COALESCE(made_price::text, '-') ELSE '' END, ',' ORDER BY created_at, id), '')
+		CASE WHEN is_internal THEN '+' || COALESCE(made_price::text, '-')
+			WHEN made_price IS NOT NULL THEN '~' || made_price::text ELSE '' END, ',' ORDER BY created_at, id), '')
 		FROM stock_balances WHERE point_id = $1 AND product_id = $2`, point, product).Scan(&s); err != nil {
 		t.Fatal(err)
 	}
@@ -209,8 +211,8 @@ func TestACancellationPutsBothPricesBack(t *testing.T) {
 	if got := pricesOf(t, pool, c.ID); got != "-28.0000|-28.0000|-20.0000" {
 		t.Errorf("what was converted = %s", got)
 	}
-	// What it became is the point's own, at what it cost the point.
-	if got := madeBatches(t, pool, point, coffee); got != "1000.0000@0.028000" {
+	// What it became is the point's own, at what it cost the point, and keeps what it really cost (#1336).
+	if got := madeBatches(t, pool, point, coffee); got != "1000.0000@0.028000~0.020000" {
 		t.Errorf("coffee = %s", got)
 	}
 	if _, err := CancelConversion(ctx, pool, s, point, c.ID, now.Add(time.Hour)); err != nil {
@@ -218,6 +220,9 @@ func TestACancellationPutsBothPricesBack(t *testing.T) {
 	}
 	if got := madeBatches(t, pool, point, pack); got != "1.0000@28.000000+20.000000" {
 		t.Errorf("the pack after the cancellation = %s", got)
+	}
+	if got := madeBatches(t, pool, point, coffee); got != "0.0000@0.028000~0.020000" {
+		t.Errorf("coffee after the cancellation = %s", got)
 	}
 	var back pgtype.UUID
 	if err := pool.QueryRow(ctx, `SELECT id FROM stock_movements WHERE cancels_id = $1`, c.ID).Scan(&back); err != nil {

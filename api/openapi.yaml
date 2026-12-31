@@ -360,7 +360,8 @@ paths:
         latest start not after today (the UTC day); the history lists every
         norm, the latest first, future ones included. Once pay_taxes is on it
         also answers every list of taxes on pay, the latest first, and the
-        list in force this month (the UTC day's).
+        list in force this month (the UTC day's); once month_economics is on
+        every tax and every card fee, and those in force this month.
       security:
         - bearer: []
       parameters:
@@ -544,6 +545,165 @@ paths:
           description: >-
             Not found — no such organisation, no right, no list from that
             month, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/taxes/{month}:
+    put:
+      operationId: saveTax
+      summary: Puts the tax in force from a month
+      description: >-
+        Needs org.settings.edit. In force from the first day of the month until
+        the next change; past, present and future months are accepted and no
+        month before it moves. One already from that month is replaced. A
+        rate of 0 stops the tax from that month.
+        Answers 404 until month_economics is on (#1315). See
+        docs/web/economics.md#settings.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/FromMonth"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewTax"
+      responses:
+        "200":
+          description: As saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tax"
+        "400":
+          description: >-
+            The month is not YYYY-MM, the base is unknown, or the rate is not from 0
+            to 100 with up to two decimals. Codes: `month_format`, `tax_base`,
+            `tax_rate`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteTax
+      summary: Deletes the tax from a month
+      description: >-
+        Needs org.settings.edit. For one entered by mistake: the one before it
+        then goes on. Answers 404 until month_economics is on.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/FromMonth"
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: "The month is not YYYY-MM. Codes: `month_format`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no right, none from that month, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/card-fees/{month}:
+    put:
+      operationId: saveCardFee
+      summary: Puts the card fee in force from a month
+      description: >-
+        Needs org.settings.edit. In force from the first day of the month until
+        the next change; past, present and future months are accepted and no
+        month before it moves. One already from that month is replaced. A
+        rate of 0 stops the fee from that month.
+        Answers 404 until month_economics is on (#1315). See
+        docs/web/economics.md#settings.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/FromMonth"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewCardFee"
+      responses:
+        "200":
+          description: As saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CardFee"
+        "400":
+          description: >-
+            The month is not YYYY-MM, or the rate is not from 0 to 100 with up to
+            two decimals. Codes: `month_format`, `tax_rate`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteCardFee
+      summary: Deletes the card fee from a month
+      description: >-
+        Needs org.settings.edit. For one entered by mistake: the one before it
+        then goes on. Answers 404 until month_economics is on.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/FromMonth"
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: "The month is not YYYY-MM. Codes: `month_format`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no right, none from that month, or
+            the feature is not released
           content:
             application/json:
               schema:
@@ -10478,6 +10638,15 @@ components:
         type: string
         pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
         example: "2026-12"
+    FromMonth:
+      name: month
+      in: path
+      required: true
+      description: The month it is in force from
+      schema:
+        type: string
+        pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        example: "2026-12"
     OrgId:
       name: org_id
       in: path
@@ -12160,6 +12329,8 @@ components:
           description: >-
             Whether pay is in it; without payroll.view there is no labour nor any
             figure it is in
+        tax:
+          $ref: "#/components/schemas/MonthProfitTax"
         organisation:
           $ref: "#/components/schemas/MonthProfitLines"
         points:
@@ -12171,9 +12342,22 @@ components:
           type: array
           description: >-
             Costs by category, an amount for each of the points in their order,
-            the write-off of equipment last
+            the card fee while one is in force, the write-off of equipment last
           items:
             $ref: "#/components/schemas/MonthReportCategory"
+    MonthProfitTax:
+      type: object
+      description: >-
+        The tax in force in the month (#1315); absent without one or with a rate
+        of 0, and wherever the lines have no tax
+      required: [base, rate]
+      properties:
+        base:
+          $ref: "#/components/schemas/TaxBase"
+        rate:
+          type: string
+          description: A percentage, two decimals
+          example: "5.00"
     MonthProfitPoint:
       type: object
       required: [point_id, point_name, lines]
@@ -12200,6 +12384,7 @@ components:
           ingredients,
           consumables,
           costs,
+          card_fee,
           write_off,
         ]
       properties:
@@ -12251,6 +12436,11 @@ components:
           type: string
           description: >-
             The point's own costs; of the organisation those of its points
+        card_fee:
+          type: string
+          description: >-
+            The percentage in force of what guests paid by card at the point, not
+            lowered by a refund; of the organisation that of its points
         write_off:
           type: string
           description: >-
@@ -12267,15 +12457,22 @@ components:
             costs and the write-off of common equipment, by opening hours; of the
             organisation only its costs and that write-off, since all pay is in
             its labour. Absent without payroll.view and in a point reader's report
+        tax:
+          type: string
+          description: >-
+            The tax of the month, 0.00 without one. Of the revenue: each one's
+            own. Of the profit: a rate of the organisation's profit in the month
+            when it is above zero, divided between the points by opening hours.
+            Absent where common is
         net:
           type: string
           description: >-
-            Net profit: before_common less common; absent where common is
+            Net profit: before_common less common and tax; absent where common is
         expenses:
           type: string
           description: >-
-            Only of the organisation: everything between revenue and net,
-            positive; absent without payroll.view
+            Only of the organisation: everything between revenue and the profit
+            before the tax, positive; absent without payroll.view
     MonthDiscounts:
       type: object
       description: What discounts took off the sales of a month, of the organisation or of a point
@@ -12344,10 +12541,15 @@ components:
         category_id:
           type: string
           format: uuid
-          description: Absent on the row of the write-off of equipment
+          description: Absent on the rows of the card fee and of the write-off of equipment
         category_name:
           type: string
-          description: Absent on the row of the write-off of equipment
+          description: Absent on the rows of the card fee and of the write-off of equipment
+        card_fee:
+          type: boolean
+          description: >-
+            True on the row of the card fee, only in the profit of a month
+            (#1315); absent on any other
         equipment:
           type: boolean
           description: Whether the row is the write-off of equipment
@@ -16944,6 +17146,86 @@ components:
             is
           items:
             $ref: "#/components/schemas/PayTaxList"
+        tax:
+          $ref: "#/components/schemas/Tax"
+        taxes:
+          type: array
+          description: >-
+            Every tax, the latest first; absent until month_economics is on
+            (#1315). tax is the one in force this month, absent when none is
+          items:
+            $ref: "#/components/schemas/Tax"
+        card_fee:
+          $ref: "#/components/schemas/CardFee"
+        card_fees:
+          type: array
+          description: >-
+            Every card fee, the latest first; absent until month_economics is on
+            (#1315). card_fee is the one in force this month, absent when none is
+          items:
+            $ref: "#/components/schemas/CardFee"
+    TaxBase:
+      type: string
+      enum: [revenue, profit]
+      description: >-
+        What the tax is taken of: the revenue less refunds, or the
+        organisation's profit in the month when it is above zero
+    Tax:
+      type: object
+      required: [id, month, base, rate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        month:
+          type: string
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          description: In force from this month until the next one's
+          example: "2026-12"
+        base:
+          $ref: "#/components/schemas/TaxBase"
+        rate:
+          type: string
+          pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+          description: A percentage from 0 to 100, up to two decimals; 0 stops the tax from its month
+          example: "5.00"
+    NewTax:
+      type: object
+      required: [base, rate]
+      properties:
+        base:
+          $ref: "#/components/schemas/TaxBase"
+        rate:
+          type: string
+          pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+          description: A percentage from 0 to 100, up to two decimals; 0 stops the tax from its month
+          example: "5.00"
+    CardFee:
+      type: object
+      required: [id, month, rate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        month:
+          type: string
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          description: In force from this month until the next one's
+          example: "2026-12"
+        rate:
+          type: string
+          pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+          description: A percentage of what guests pay by card, from 0 to 100, up to two decimals; 0 stops it from its month
+          example: "1.50"
+    NewCardFee:
+      type: object
+      required: [rate]
+      properties:
+        rate:
+          type: string
+          pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+          description: A percentage of what guests pay by card, from 0 to 100, up to two decimals; 0 stops it from its month
+          example: "1.50"
     PayTaxList:
       type: object
       required: [id, month, rates]
@@ -17589,6 +17871,8 @@ components:
         - claude_unknown_return_address
         - claude_authorisation_request
         - claude_nothing_to_allow
+        - tax_base
+        - tax_rate
         - pay_tax_list_empty
         - pay_tax_name
         - pay_tax_kind

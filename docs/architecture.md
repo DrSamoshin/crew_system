@@ -10,7 +10,7 @@ external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/architecture.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/standards/_index.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/ui/web/tech-stack.md
-updated: 2026-12-26
+updated: 2026-12-31
 stable: false
 ---
 
@@ -112,6 +112,8 @@ docs/                 synced from my_docs, read-only
 
 A flag is the boundary of a feature. Decided 2026-12-13.
 
+- **A small change has no flag**: it changes what exists, with no migration, money or rights, and one pull request holds it whole. The new way
+  replaces the old at once. Decided 2026-12-31 — see the `agentic-development` topic
 - **Every feature has a flag**, a constant in the code — including a feature built in one task,
   whose flag is `true` from the start
 - **A feature built in parts starts with its flag `false`.** The first task of the story declares
@@ -125,7 +127,7 @@ A flag is the boundary of a feature. Decided 2026-12-13.
 - **A feature that is no longer needed** has its flag set to `false`, and its code is removed by a
   separate task — the owner's decision, since removing functionality is on the escalation list (see
   `external`)
-- **Rewriting existing behaviour is a new feature** with its own flag. When it is ready, its flag
+- **Rewriting existing behaviour that is not a small change is a new feature** with its own flag. When it is ready, its flag
   turns `true` and the old one `false` in one change, and a separate task removes the old code. The
   two implementations never share a branch of code
 - **Tests turn a flag on themselves**, so a feature still hidden in production is tested all along

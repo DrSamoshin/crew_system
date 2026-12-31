@@ -132,7 +132,7 @@ func filledLine(p CategoryProduct) string {
 			out = append(out, f.Number+f.Unit)
 			continue
 		}
-		out = append(out, strings.Join(f.Values, ","))
+		out = append(out, namesOf(f.Values))
 	}
 	return strings.Join(out, " · ")
 }

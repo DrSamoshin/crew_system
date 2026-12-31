@@ -92,6 +92,10 @@ func (s *Server) ListProductCategories(w http.ResponseWriter, r *http.Request, o
 	for _, c := range list {
 		out = append(out, productCategory(c))
 	}
+	if err := s.listCategoryFields(r.Context(), out); err != nil {
+		fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -191,6 +195,10 @@ func (s *Server) ListProducts(w http.ResponseWriter, r *http.Request, orgID api.
 	out := make([]api.Product, 0, len(list))
 	for _, p := range list {
 		out = append(out, s.product(p))
+	}
+	if err := s.listFields(r.Context(), out); err != nil {
+		fail(w, r, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, out)
 }

@@ -23,6 +23,7 @@ import { backToList } from "../lib/listView";
 import { useAccess } from "../lib/queries";
 import { useReorder } from "../lib/reorder";
 import { amountOf } from "./Catalogue";
+import { lineUnder } from "./findByFields";
 import { quantityOf } from "./CatalogueCard";
 import {
   AddFieldDialog,
@@ -30,7 +31,6 @@ import {
   kindOf,
   namesOf,
   useFieldsReload,
-  withUnit,
 } from "./CatalogueFields";
 
 // The card of a category (the category_fields feature, #1332), built from the mock-ups: Rename in Edit, and
@@ -270,17 +270,8 @@ export function CatalogueCategory({
       count: String(products.length),
     });
 
-  // The first three fields that are filled in; the category when none is.
   const lineOf = (p: CategoryProduct) =>
-    p.fields.length === 0
-      ? category.name
-      : p.fields
-          .map((x) =>
-            x.number === undefined
-              ? x.values.join(", ")
-              : withUnit(x.number, x.unit, locale),
-          )
-          .join(" · ");
+    lineUnder(p.fields, category.name, locale);
   const inside = (p: CategoryProduct) =>
     p.content_quantity === undefined || p.content_unit === undefined
       ? "—"

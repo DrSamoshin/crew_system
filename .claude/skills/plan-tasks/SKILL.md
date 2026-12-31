@@ -1,6 +1,6 @@
 ---
 name: plan-tasks
-description: Task planner. Reviews the open type:docs-change issue; while the documentation has open questions it keeps one type:clarification issue with them; when the documentation is fully clear it creates stories and small tasks, ready for the developer; only releases wait for the owner. Use in the nightly cloud run or locally.
+description: Task planner. Reviews the open type:docs-change issue; while the documentation has open questions it keeps one type:clarification issue with them; when the documentation is fully clear it creates stories and small tasks, ready for the developer; only releases wait for the owner. Use in the cloud - started by a docs-change issue or by the nightly cycle - or locally.
 ---
 
 # /plan-tasks
@@ -17,7 +17,7 @@ Implementation tasks are created **only when the whole change is clear** in `doc
 ## Mode
 
 - **Local** — a person is in the chat. Discuss the questions in the chat first; whatever stays open or needs a documentation change goes into the clarification issue.
-- **Cloud** — scheduled run, nobody answers. Questions go only into the clarification issue.
+- **Cloud** — started by GitHub when the `type:docs-change` issue is opened or gets `docs-updated`, or by the nightly cycle; nobody answers. Questions go only into the clarification issue.
 
 ## 1. Update the Repository
 
@@ -62,11 +62,11 @@ Work it when:
 - it has no `blocked` label (new, not reviewed yet), or
 - it has `docs-updated` (documentation changed since the last review).
 
-Otherwise (blocked, no `docs-updated`) — nothing changed, the questions are waiting: report and stop. Skip it as well if it has `status:in-progress` (another run).
+Otherwise (blocked, no `docs-updated`) — nothing changed, the questions are waiting: report and stop. Skip it as well if it has `status:in-progress`: another run has it, and that run picks up a later change itself (section 8).
 
 ## 4. Review
 
-1. **Claim** — add `status:in-progress`, remove `docs-updated`. A sync during the run adds `docs-updated` again, so the next run reviews again.
+1. **Claim** — add `status:in-progress`, remove `docs-updated`. Remember the `Head` you review. A sync during the run adds `docs-updated` again: section 8 picks it up.
 2. **Read** — the body has `Base` and `Head`: read `git diff <base> <head> -- docs/` and the affected pages in full (for the whole documentation, all pages). Ignore changes that only rewrite links in frontmatter `external:`.
 3. **Compare with the code** — what exists, what changes, what is new.
 4. **Limit to the current scope** — the part of the change that falls inside what the documentation defines as being built now. A change entirely outside it needs no questions and no tasks.
@@ -82,7 +82,7 @@ Otherwise (blocked, no `docs-updated`) — nothing changed, the questions are wa
   ```
 
 - **Clarification issue exists** (the docs-change issue's blocker) — rewrite its body so it holds exactly the questions open now: delete answered ones, add new ones. No comments.
-- Remove `status:in-progress` from the docs-change issue. Create no stories or tasks.
+- Create no stories or tasks. Finish with section 8.
 
 Clarification body:
 
@@ -101,7 +101,7 @@ Documentation questions that block planning of #<docs-change>. When all are reso
 1. If a clarification issue exists: close it, remove `blocked` from the docs-change issue.
 2. Create stories and tasks (section 6).
 3. Approve them (section 7).
-4. Remove `status:in-progress` and close the docs-change issue. No summary comment: stories link to it in `Source`.
+4. Finish with section 8, which closes the docs-change issue. No summary comment: stories link to it in `Source`.
 
 ## 6. Stories and Tasks
 
@@ -153,6 +153,21 @@ gh api -X DELETE "$R/issues/<n>/labels/status:draft" --silent
 only task of a single-task story together with its story, because its flag is on from the start.
 
 A run that broke off leaves drafts behind: finish their blockers first, then approve them.
+
+## 8. Finish
+
+Documentation may have changed while you worked, and the run that change started has skipped the issue
+because of your claim. So nobody but you will pick it up:
+
+```bash
+gh api "$R/issues/<docs-change>" --jq '[.labels[].name] | index("docs-updated") != null'
+```
+
+- **`true`** — keep the claim and go back to section 4 with the new `Head`. Stories and tasks you have
+  already planned stay: review only `git diff <head you reviewed> <new head> -- docs/`, and correct
+  what it changes, but never a task with `status:in-progress` or a pull request.
+- **`false`** — remove `status:in-progress`; after 5b also close the issue. Then read the label once
+  more: if it has appeared meanwhile, reopen the issue if you closed it, claim it and go back to section 4.
 
 ## Rules
 

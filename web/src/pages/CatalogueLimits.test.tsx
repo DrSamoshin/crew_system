@@ -253,7 +253,7 @@ async function openAtMill() {
   );
   return within(await screen.findByRole("dialog"));
 }
-const saveOf = (dialog: ReturnType<typeof within>) =>
+const saveOf = (dialog: Awaited<ReturnType<typeof openAtMill>>) =>
   dialog.getByRole<HTMLButtonElement>("button", { name: "Save" });
 const type = (field: HTMLElement, value: string) =>
   fireEvent.change(field, { target: { value } });

@@ -141,13 +141,20 @@ Docs: [<page>.md](https://github.com/DrSamoshin/crew_system/blob/main/docs/<path
 ## 7. Approve
 
 The owner approves a feature in its documentation, so a planned task needs no approval of its own.
-**Only when every story, task and blocker of the change exists** — a developer may take a ready task at
-once — replace `status:draft` with `status:ready` on each story and each task:
+**`status:ready` means that a developer may start this minute, and adding it starts one.** So only when every
+story, task and blocker of the change exists, and in this order:
+
+1. each story, and **each task with an open blocker**: a story gets `status:ready`, a blocked task
+   `status:planned`; CI turns it into `status:ready` when its last blocker merges
+2. then each task without an open blocker: `status:ready`
+
 
 ```bash
-gh api -X POST "$R/issues/<n>/labels" -f "labels[]=status:ready" --silent
 gh api -X DELETE "$R/issues/<n>/labels/status:draft" --silent
+gh api -X POST "$R/issues/<n>/labels" -f "labels[]=<status:planned or status:ready>" --silent
 ```
+
+A task that got a new blocker later goes back from `status:ready` to `status:planned`.
 
 **A release stays in `status:draft`** and waits for the owner's word: the release task of a story, and the
 only task of a single-task story together with its story, because its flag is on from the start.

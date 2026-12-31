@@ -8,6 +8,9 @@ name: checks
 on:
   pull_request:
     branches: [main]
+    # ready_for_review: a draft waits for the owner with its checks already green, and the end of
+    # a run is what starts the merge.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read

@@ -29,11 +29,12 @@ dependency. Say it plainly: approving the task approves these.
 
 Then discuss with the owner, one story at a time:
 
-- **Yes** (for a task or for the whole story) → set `status:ready`, remove `status:draft`:
+- **Yes** (for a task or for the whole story) → remove `status:draft`, then set `status:ready`, which starts a
+  developer at once; with an open blocker set `status:planned` instead, and CI makes it ready:
 
   ```bash
-  gh api -X POST "$R/issues/<n>/labels" -f "labels[]=status:ready"
   gh api -X DELETE "$R/issues/<n>/labels/status:draft"
+  gh api -X POST "$R/issues/<n>/labels" -f "labels[]=<status:ready or status:planned>"
   ```
 
 - **Change** → edit the task as the owner says (`gh api -X PATCH "$R/issues/<n>" -f body=...`), show the
@@ -54,7 +55,8 @@ For each: read the thread and the related code or pages, show a short card in th
 One question at a time. The owner answers, asks, or says "skip" / "later".
 
 - **Answer** → draft the comment (decision, reason in one line, constraints), show the exact text, post
-  it after the owner confirms (`**Owner** — answer` as its first line), remove `needs-owner`
+  it after the owner confirms (`**Owner** — answer` as its first line), remove `needs-owner` and
+  `status:in-review`, then add `status:ready`: a developer continues at once
 - **Skip** → keep `needs-owner`
 - **Later** → add `owner-later`
 
@@ -63,5 +65,5 @@ here. An answer that changes a rule: say so, so it is written down, not left in 
 
 ## Summary
 
-Tasks approved, questions answered, skipped, postponed; tasks unblocked. Offer to run the nightly
-cycle now ("Run now" on the scheduled task) so the work does not wait for the night.
+Tasks approved, questions answered, skipped, postponed; tasks unblocked. Approved and answered tasks have
+started already.

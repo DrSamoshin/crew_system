@@ -56,8 +56,8 @@ const aboutMonthReport = "The profit of a month, the same lines for the organisa
 	"without labour and without profit, and says so."
 
 // aboutVAT is what the report says of VAT, with the vat feature.
-const aboutVAT = " Every sum is with VAT. In a month when the organisation pays it with_vat is true, and vat is an expense of " +
-	"its own between the common costs and the tax: vat_of_sales less vat_from_suppliers, below zero when it adds to the " +
+const aboutVAT = " In a month when the organisation pays VAT with_vat is true, every sum is with it, and vat is an " +
+	"expense of its own between the common costs and the tax: vat_of_sales less vat_from_suppliers, below zero when it adds to the " +
 	"profit; a tax on the revenue is then taken of the revenue without VAT, and one on the profit after vat."
 
 // MonthIn is what a tool of one month takes.

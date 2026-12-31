@@ -302,9 +302,9 @@ func TestMonthEconomicsIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestVATIsOffInProduction(t *testing.T) {
-	if Production().VAT {
-		t.Fatal("Production().VAT = true, want false until the vat release task #1323")
+func TestVATIsOnInProduction(t *testing.T) {
+	if !Production().VAT {
+		t.Fatal("Production().VAT = false, want true since the vat release task #1323")
 	}
 }
 

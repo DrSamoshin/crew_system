@@ -10,6 +10,7 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/equipment"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 )
@@ -34,7 +35,8 @@ func (s *Server) equipmentSubject(w http.ResponseWriter, r *http.Request, orgID 
 func equipmentToAPI(l equipment.Listed) api.EquipmentItem {
 	out := api.EquipmentItem{Id: l.ID.Bytes, Name: l.Name, BoughtOn: openapi_types.Date{Time: l.BoughtOn},
 		Price: l.Price.StringFixed(2), UsefulLifeMonths: l.UsefulLifeMonths,
-		MonthWriteOff: l.Monthly.StringFixed(2), Left: l.Left.StringFixed(2)}
+		MonthWriteOff: l.Monthly.StringFixed(2), Left: l.Left.StringFixed(2),
+		VatRate: economics.RateText(l.VATRate), SaleVatRate: economics.RateText(l.SaleVATRate)}
 	if l.PointID.Valid {
 		id := openapi_types.UUID(l.PointID.Bytes)
 		name := l.PointName
@@ -93,7 +95,7 @@ func (s *Server) CreateEquipment(w http.ResponseWriter, r *http.Request, orgID a
 		return
 	}
 	d := equipment.Draft{Name: body.Name, BoughtOn: body.BoughtOn.Time, Price: body.Price,
-		UsefulLifeMonths: body.UsefulLifeMonths}
+		VAT: s.vatEntry(body.VatRate), UsefulLifeMonths: body.UsefulLifeMonths}
 	if body.PointId != nil {
 		d.PointID = pgtype.UUID{Bytes: *body.PointId, Valid: true}
 	}
@@ -191,14 +193,14 @@ func (s *Server) MoveEquipment(w http.ResponseWriter, r *http.Request, orgID api
 }
 
 // outOfUseBody reads how an item is taken out of use; a missing date is refused with false.
-func outOfUseBody(w http.ResponseWriter, r *http.Request) (equipment.OutOfUse, bool) {
+func (s *Server) outOfUseBody(w http.ResponseWriter, r *http.Request) (equipment.OutOfUse, bool) {
 	var body api.EquipmentOutOfUse
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
 		body.On.IsZero() {
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return equipment.OutOfUse{}, false
 	}
-	o := equipment.OutOfUse{On: body.On.Time}
+	o := equipment.OutOfUse{On: body.On.Time, SaleVAT: s.vatEntry(body.SaleVatRate)}
 	if body.SalePrice != nil {
 		o.SalePrice = *body.SalePrice
 	}
@@ -217,7 +219,7 @@ func (s *Server) PreviewEquipmentOutOfUse(w http.ResponseWriter, r *http.Request
 	if subject == nil {
 		return
 	}
-	o, ok := outOfUseBody(w, r)
+	o, ok := s.outOfUseBody(w, r)
 	if !ok {
 		return
 	}
@@ -238,7 +240,7 @@ func (s *Server) TakeEquipmentOutOfUse(w http.ResponseWriter, r *http.Request, o
 	if subject == nil {
 		return
 	}
-	o, ok := outOfUseBody(w, r)
+	o, ok := s.outOfUseBody(w, r)
 	if !ok {
 		return
 	}
@@ -253,7 +255,7 @@ func (s *Server) TakeEquipmentOutOfUse(w http.ResponseWriter, r *http.Request, o
 
 // correctionBody reads what an item is corrected to; a missing date, no places, or a sale price
 // without a date out of use is refused with false.
-func correctionBody(w http.ResponseWriter, r *http.Request) (equipment.Correction, bool) {
+func (s *Server) correctionBody(w http.ResponseWriter, r *http.Request) (equipment.Correction, bool) {
 	var body api.EquipmentCorrection
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
 		body.BoughtOn.IsZero() || len(body.Places) == 0 || (body.SalePrice != nil && body.OutOfUseOn == nil) {
@@ -261,6 +263,7 @@ func correctionBody(w http.ResponseWriter, r *http.Request) (equipment.Correctio
 		return equipment.Correction{}, false
 	}
 	c := equipment.Correction{Name: body.Name, BoughtOn: body.BoughtOn.Time, Price: body.Price,
+		VAT: s.vatEntry(body.VatRate), SaleVAT: s.vatEntry(body.SaleVatRate),
 		UsefulLifeMonths: body.UsefulLifeMonths, Places: make([]equipment.PlaceDraft, 0, len(body.Places))}
 	if body.OutOfUseOn != nil {
 		if body.OutOfUseOn.IsZero() {
@@ -294,7 +297,7 @@ func (s *Server) CorrectEquipment(w http.ResponseWriter, r *http.Request, orgID 
 	if subject == nil {
 		return
 	}
-	c, ok := correctionBody(w, r)
+	c, ok := s.correctionBody(w, r)
 	if !ok {
 		return
 	}
@@ -314,7 +317,7 @@ func (s *Server) PreviewEquipmentCorrection(w http.ResponseWriter, r *http.Reque
 	if subject == nil {
 		return
 	}
-	c, ok := correctionBody(w, r)
+	c, ok := s.correctionBody(w, r)
 	if !ok {
 		return
 	}

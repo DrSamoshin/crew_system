@@ -5,6 +5,7 @@ import { costsRu } from "./sections/costs";
 import { catalogueRu } from "./sections/catalogue";
 import { stockRu } from "./sections/stock";
 import { economicsRu } from "./sections/economics";
+import { vatRu } from "./sections/vat";
 import { profitRu } from "./sections/profit";
 import { reportRu } from "./sections/report";
 import { equipmentRu } from "./sections/equipment";
@@ -162,7 +163,6 @@ export const ru: Dictionary = {
     roles: "Роли",
     payroll: "Зарплата",
     costs: "Расходы",
-    "month report": "Итоги месяца",
     profit: "Прибыль",
     equipment: "Оборудование",
   },
@@ -360,6 +360,7 @@ export const ru: Dictionary = {
   stock: stockRu,
   report: reportRu,
   economics: economicsRu,
+  vat: vatRu,
   profit: profitRu,
   equipment: equipmentRu,
   claude: claudeRu,

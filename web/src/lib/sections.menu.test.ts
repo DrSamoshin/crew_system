@@ -91,7 +91,7 @@ test("with costs, Economics shows with payroll or costs, each tab with its own r
   expect(sectionOf("o1", "/orgs/o1/costs")).toBe("economics");
 });
 
-test("with the month report, Economics opens on it with costs and on Payroll otherwise", () => {
+test("with Profit, Economics opens on it with costs and on Payroll otherwise", () => {
   const economics = (rights: string[], equipment = false) =>
     menu("o1", access(rights), false, true, true, equipment).find(
       (s) => s.key === "economics",
@@ -99,7 +99,7 @@ test("with the month report, Economics opens on it with costs and on Payroll oth
   const all = economics(["org.payroll.view", "org.costs.view"], true);
   expect(all?.to).toBe("/orgs/o1/costs/report");
   expect(all?.tabs.map((t) => t.label)).toEqual([
-    "Month report",
+    "Profit",
     "Payroll",
     "Costs",
     "Equipment",
@@ -109,36 +109,13 @@ test("with the month report, Economics opens on it with costs and on Payroll oth
     economics(["org.payroll.view", "point.costs.view"])?.tabs.map(
       (t) => t.label,
     ),
-  ).toEqual(["Month report", "Payroll", "Costs"]);
+  ).toEqual(["Profit", "Payroll", "Costs"]);
   // Without costs: Payroll only, where it opens.
   const payroll = economics(["org.payroll.view"], true);
   expect(payroll?.to).toBe("/orgs/o1/payroll");
   expect(payroll?.tabs.map((t) => t.label)).toEqual(["Payroll"]);
   expect(sectionOf("o1", "/orgs/o1/costs/report")).toBe("economics");
   expect(sectionOf("o1", "/orgs/o1/equipment")).toBe("economics");
-});
-
-test("with month_economics the month report's tab is Profit, first in Economics", () => {
-  const economics = menu(
-    "o1",
-    access(["org.payroll.view", "org.costs.view"]),
-    false,
-    true,
-    true,
-    true,
-    false,
-    false,
-    false,
-    false,
-    true,
-  ).find((s) => s.key === "economics");
-  expect(economics?.to).toBe("/orgs/o1/costs/report");
-  expect(economics?.tabs.map((t) => t.label)).toEqual([
-    "Profit",
-    "Payroll",
-    "Costs",
-    "Equipment",
-  ]);
 });
 
 test("a page belongs to its section by its address", () => {

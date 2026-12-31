@@ -30,8 +30,10 @@ func TestEquipmentTablesAsDocumented(t *testing.T) {
 			"out_of_use_on date NULL",
 			"price numeric(12,2) NOT NULL",
 			"sale_price numeric(12,2) NULL",
+			"sale_vat_rate numeric(5,2) NULL",
 			"updated_at timestamp with time zone NOT NULL",
 			"useful_life_months smallint NOT NULL",
+			"vat_rate numeric(5,2) NULL",
 		},
 		"equipment_points": {
 			"created_at timestamp with time zone NOT NULL",

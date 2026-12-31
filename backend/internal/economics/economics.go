@@ -1,8 +1,8 @@
-// Package economics holds what the economics of a month is set by in the organisation's settings: its tax and its
-// card fee. Each is a rate in force from the first day of a month until the next change; what they come to in a month
-// is calculated when the month is read (package report), and nothing else is stored.
+// Package economics holds what the economics of a month is set by in the organisation's settings: its tax, its
+// card fee and whether it pays VAT. Each is in force from the first day of a month until the next change; what they come
+// to in a month is calculated when the month is read (package report), and nothing else is stored.
 //
-// See docs/operations/economics/point-economics.md#taxes and #the-card-fee, and docs/web/economics.md#settings.
+// See docs/operations/economics/point-economics.md#taxes, #vat and #the-card-fee, and docs/web/economics.md#settings.
 package economics
 
 import (
@@ -21,12 +21,14 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
-// The operationIds of changing the tax and the card fee, recorded as their actions.
+// The operationIds of changing the tax, the card fee and VAT, recorded as their actions.
 const (
 	ActionSaveTax       = "saveTax"
 	ActionDeleteTax     = "deleteTax"
 	ActionSaveCardFee   = "saveCardFee"
 	ActionDeleteCardFee = "deleteCardFee"
+	ActionSaveVAT       = "saveVat"
+	ActionDeleteVAT     = "deleteVat"
 )
 
 // What a tax is taken of.
@@ -189,17 +191,21 @@ func CardFeeIn(ctx context.Context, conn db.DBTX, orgID pgtype.UUID, month time.
 	return rate, nil
 }
 
-// row is a tax or a card fee as it is stored; base is empty for a card fee.
+// row is a tax, a card fee or a change of VAT as it is stored; base is set for a tax only.
 type row struct {
 	id         pgtype.UUID
 	base, rate string
+	// pays is nil for a tax and a card fee.
+	pays *bool
 }
 
-// kind is where a change is kept: the tax or the card fee.
+// kind is where a change is kept: the tax, the card fee or VAT.
 type kind struct {
 	table, save, remove string
-	from                func(ctx context.Context, q *db.Queries, org pgtype.UUID, on pgtype.Date) (row, error)
-	insert              func(ctx context.Context, q *db.Queries, org pgtype.UUID, on pgtype.Date, r row,
+	// toCome keeps the changes to the months that have not begun.
+	toCome bool
+	from   func(ctx context.Context, q *db.Queries, org pgtype.UUID, on pgtype.Date) (row, error)
+	insert func(ctx context.Context, q *db.Queries, org pgtype.UUID, on pgtype.Date, r row,
 		rate pgtype.Numeric, now pgtype.Timestamptz) (pgtype.UUID, error)
 	replace func(ctx context.Context, q *db.Queries, r row, rate pgtype.Numeric, now pgtype.Timestamptz) error
 	delete  func(ctx context.Context, q *db.Queries, id pgtype.UUID) error
@@ -240,6 +246,9 @@ func (r row) fields() audit.Fields {
 	if r.base != "" {
 		f["base"] = r.base
 	}
+	if r.pays != nil {
+		f["pays"] = *r.pays
+	}
 	return f
 }
 
@@ -254,7 +263,7 @@ func (r row) whole(org pgtype.UUID, on pgtype.Date) audit.Fields {
 // keeps its row; no month before it moves. It needs org.settings.edit and is recorded.
 func SaveTax(ctx context.Context, conn audit.Beginner, s *access.Subject, month time.Time, base, rate string,
 	now time.Time) (Tax, error) {
-	id, d, err := save(ctx, conn, s, taxes, month, base, rate, now)
+	id, d, err := save(ctx, conn, s, taxes, month, row{base: base, rate: rate}, now)
 	if err != nil {
 		return Tax{}, err
 	}
@@ -264,36 +273,39 @@ func SaveTax(ctx context.Context, conn audit.Beginner, s *access.Subject, month 
 // SaveCardFee puts a card fee in force from a month, as SaveTax does a tax.
 func SaveCardFee(ctx context.Context, conn audit.Beginner, s *access.Subject, month time.Time, rate string,
 	now time.Time) (CardFee, error) {
-	id, d, err := save(ctx, conn, s, cardFees, month, "", rate, now)
+	id, d, err := save(ctx, conn, s, cardFees, month, row{rate: rate}, now)
 	if err != nil {
 		return CardFee{}, err
 	}
 	return CardFee{ID: id, Month: firstDay(month).Time, Rate: d}, nil
 }
 
-func save(ctx context.Context, conn audit.Beginner, s *access.Subject, k kind, month time.Time, base, rate string,
+func save(ctx context.Context, conn audit.Beginner, s *access.Subject, k kind, month time.Time, entered row,
 	now time.Time) (pgtype.UUID, decimal.Decimal, error) {
 	var id pgtype.UUID
 	g, err := s.Can(access.OrgSettingsEdit, access.OrgResource{ID: s.OrgID})
 	if err != nil {
 		return id, decimal.Zero, err
 	}
-	if k.table == taxes.table && base != OfRevenue && base != OfProfit {
+	if k.table == taxes.table && entered.base != OfRevenue && entered.base != OfProfit {
 		return id, decimal.Zero, ErrBase
 	}
-	d, err := parseRate(rate)
+	d, err := parseRate(entered.rate)
 	if err != nil {
 		return id, decimal.Zero, err
 	}
+	on := firstDay(month)
+	if k.toCome && !on.Time.After(firstDay(now).Time) {
+		return id, decimal.Zero, ErrVATMonth
+	}
 	var stored pgtype.Numeric
 	if err := stored.Scan(d.StringFixed(2)); err != nil {
-		return id, decimal.Zero, fmt.Errorf("economics: the rate %s: %w", rate, err)
+		return id, decimal.Zero, fmt.Errorf("economics: the rate %s: %w", entered.rate, err)
 	}
-	on := firstDay(month)
-	entered := row{base: base, rate: d.StringFixed(2)}
-	request := map[string]any{"month": on.Time.Format("2006-01"), "rate": entered.rate}
-	if base != "" {
-		request["base"] = base
+	entered.rate = d.StringFixed(2)
+	request := map[string]any{"month": on.Time.Format("2006-01")}
+	for field, value := range entered.fields() {
+		request[field] = value
 	}
 	op := audit.Operation{Action: k.save, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g), Request: request}
 	stamp := pgtype.Timestamptz{Time: now, Valid: true}
@@ -330,15 +342,16 @@ func save(ctx context.Context, conn audit.Beginner, s *access.Subject, k kind, m
 // DeleteTax removes the tax from a month, entered by mistake: the one before it then goes on. A month with none
 // answers access.ErrNotFound. It needs org.settings.edit and is recorded.
 func DeleteTax(ctx context.Context, conn audit.Beginner, s *access.Subject, month time.Time) error {
-	return remove(ctx, conn, s, taxes, month)
+	return remove(ctx, conn, s, taxes, month, time.Time{})
 }
 
 // DeleteCardFee removes the card fee from a month, as DeleteTax does a tax.
 func DeleteCardFee(ctx context.Context, conn audit.Beginner, s *access.Subject, month time.Time) error {
-	return remove(ctx, conn, s, cardFees, month)
+	return remove(ctx, conn, s, cardFees, month, time.Time{})
 }
 
-func remove(ctx context.Context, conn audit.Beginner, s *access.Subject, k kind, month time.Time) error {
+// remove deletes the row from a month; now is read only for a kind whose months must not have begun.
+func remove(ctx context.Context, conn audit.Beginner, s *access.Subject, k kind, month, now time.Time) error {
 	g, err := s.Can(access.OrgSettingsEdit, access.OrgResource{ID: s.OrgID})
 	if err != nil {
 		return err
@@ -357,6 +370,9 @@ func remove(ctx context.Context, conn audit.Beginner, s *access.Subject, k kind,
 		}
 		if err != nil {
 			return fmt.Errorf("economics: find in %s: %w", k.table, err)
+		}
+		if k.toCome && !on.Time.After(firstDay(now).Time) {
+			return ErrVATMonth
 		}
 		change.Target(k.table, old.id)
 		change.Deleted(k.table, old.id, old.whole(s.OrgID, on))

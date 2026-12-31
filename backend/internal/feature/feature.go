@@ -168,7 +168,7 @@ const Equipment = true
 // MonthReport is the month_report flag: the month report — for any month, each point's labour,
 // costs and equipment write-off, its share of the shared costs and what it cost, and the
 // organisation's totals, also by category. Story #600. Declared false 2026-12-25 (#601); released
-// 2026-12-26 (#606).
+// 2026-12-26 (#606). Since #1317 the profit of the month (month_economics) stands in its place.
 const MonthReport = true
 
 // CostPointsOffered is the cost_points_offered flag: whoever enters costs is offered every point
@@ -226,7 +226,7 @@ const Shipments = true
 // products taken at no price; under the costs, what the points earned so far and the profit of a
 // point that works to stock and does not sell to guests, before and after distribution; Claude's
 // month report answers the same. Story #819. Declared false 2026-12-27 (#820); released 2026-12-28
-// (#825).
+// (#825). Replaced by the profit of the month (month_economics) in #1317; nothing reads the flag since.
 const IngredientsReport = true
 
 // PackContents is the pack_contents flag: a card in pieces may say what is inside one piece —
@@ -304,8 +304,14 @@ const CatalogueListScrolls = true
 // MonthEconomics is the month_economics flag: for any month the net profit of the organisation and of
 // each point, line by line in one table, with what discounts took off by name, common costs divided by
 // opening hours, the tax and the card fee, in place of the month report's tables "By point" and "What
-// the points earned". Story #1311. Declared false 2026-12-31 (#1312).
-const MonthEconomics = false
+// the points earned", removed with the release. Story #1311. Declared false 2026-12-31 (#1312); released
+// 2026-12-31 (#1317).
+const MonthEconomics = true
+
+// VAT is the vat flag: an organisation pays VAT or not from a month to come, costs, equipment, supplies and products are
+// entered with a rate, and VAT is a line of its own in the profit of a month; one that does not pay it sees nothing but
+// the setting. Story #1318. Declared false 2026-12-31 (#1319).
+const VAT = false
 
 // CategoryFields is the category_fields flag: a category gives its products optional fields — one value,
 // several values or a number — kept on a card of its own; they are filled in on a card, found by the
@@ -365,6 +371,7 @@ type Flags struct {
 	SelectOwnList           bool
 	CatalogueListScrolls    bool
 	MonthEconomics          bool
+	VAT                     bool
 	CategoryFields          bool
 }
 
@@ -421,6 +428,7 @@ func Production() Flags {
 		SelectOwnList:           SelectOwnList,
 		CatalogueListScrolls:    CatalogueListScrolls,
 		MonthEconomics:          MonthEconomics,
+		VAT:                     VAT,
 		CategoryFields:          CategoryFields,
 	}
 }

@@ -7,7 +7,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// What is common divided by opening hours (the month_economics feature, #1312). See
+// What is common divided by opening hours (#1312). See
 // docs/operations/economics/point-economics.md#common-costs-go-by-working-hours.
 
 // openEvery is a row of hours from a day: the same minutes on each of the weekdays.
@@ -56,14 +56,20 @@ func TestSharedCostsAreDistributedByOpeningHours(t *testing.T) {
 		{ID: "C", OpensOn: feb(1).AddDate(1, 0, 0), Hours: []Hours{openEvery(long, 720, everyDay)}},
 	}
 	// 12 hours a day carry more than 8; every cent is kept, and a point not open yet carries nothing.
-	wantTotals(t, Totals(Distribute(money("100"), points, 2026, time.February, true)),
+	wantTotals(t, Totals(Distribute(money("100"), points, 2026, time.February)),
 		map[string]string{"A": "60.00", "B": "40.00"})
-	wantTotals(t, Totals(Distribute(money("0.01"), points, 2026, time.February, true)),
+	wantTotals(t, Totals(Distribute(money("0.01"), points, 2026, time.February)),
 		map[string]string{"A": "0.01"})
-	wantTotals(t, Totals(Distribute(money("100"), points, 2026, time.February, false)),
-		map[string]string{"A": "50.00", "B": "50.00"})
+	// Open since the fifteenth, half the month: half a share.
+	half := WorkingPoint{ID: "D", OpensOn: feb(15), Hours: points[0].Hours}
+	wantTotals(t, Totals(Distribute(money("90"), []WorkingPoint{points[0], half}, 2026, time.February)),
+		map[string]string{"A": "60.00", "D": "30.00"})
+	// Open equally long, a cent goes to the point created first, the first in the list.
+	twin := WorkingPoint{ID: "E", OpensOn: long, Hours: points[0].Hours}
+	wantTotals(t, Totals(Distribute(money("0.01"), []WorkingPoint{twin, points[0]}, 2026, time.February)),
+		map[string]string{"E": "0.01"})
 	// In a month when no point is open it stays with the organisation.
-	wantTotals(t, Totals(Distribute(money("50"), points[2:], 2026, time.February, true)),
+	wantTotals(t, Totals(Distribute(money("50"), points[2:], 2026, time.February)),
 		map[string]string{Shared: "50.00"})
 }
 

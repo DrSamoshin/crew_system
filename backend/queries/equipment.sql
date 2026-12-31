@@ -2,7 +2,7 @@
 -- The organisation's equipment with where each item stands now (the open row of its places) and
 -- that point's name; by name in any letter case.
 SELECT e.id, e.name, e.bought_on, e.price, e.useful_life_months, e.out_of_use_on, e.sale_price,
-       ep.point_id, p.name AS point_name
+       e.vat_rate, e.sale_vat_rate, ep.point_id, p.name AS point_name
 FROM equipment e
 JOIN equipment_points ep ON ep.equipment_id = e.id AND ep.ends_on IS NULL
 LEFT JOIN points p ON p.id = ep.point_id
@@ -12,7 +12,7 @@ ORDER BY LOWER(e.name), e.id;
 -- name: GetEquipment :one
 -- An item of the organisation with where it stands now and that point's name.
 SELECT e.id, e.name, e.bought_on, e.price, e.useful_life_months, e.out_of_use_on, e.sale_price,
-       ep.point_id, p.name AS point_name
+       e.vat_rate, e.sale_vat_rate, ep.point_id, p.name AS point_name
 FROM equipment e
 JOIN equipment_points ep ON ep.equipment_id = e.id AND ep.ends_on IS NULL
 LEFT JOIN points p ON p.id = ep.point_id
@@ -30,15 +30,16 @@ ORDER BY ep.starts_on DESC;
 -- name: EquipmentCosts :many
 -- The costs that name an item, with their category's name; by date.
 SELECT c.id, c.category_id, cc.name AS category_name, c.name, c.kind, c.period_months,
-       c.amount::text AS amount, c.starts_on, c.ends_on
+       c.amount::text AS amount, c.vat_rate, c.starts_on, c.ends_on
 FROM costs c
 JOIN cost_categories cc ON cc.id = c.category_id
 WHERE c.org_id = @org_id AND c.equipment_id = @equipment_id
 ORDER BY c.starts_on, LOWER(c.name), c.id;
 
 -- name: InsertEquipment :one
-INSERT INTO equipment (id, org_id, name, bought_on, price, useful_life_months, created_at, updated_at)
-VALUES (gen_random_uuid(), @org_id, @name, @bought_on, @price::numeric, @useful_life_months, @now, @now)
+INSERT INTO equipment (id, org_id, name, bought_on, price, vat_rate, useful_life_months, created_at, updated_at)
+VALUES (gen_random_uuid(), @org_id, @name, @bought_on, @price::numeric, sqlc.narg(vat_rate)::numeric,
+        @useful_life_months, @now, @now)
 RETURNING id;
 
 -- name: InsertEquipmentPoint :one
@@ -50,7 +51,7 @@ RETURNING id;
 -- An item of the organisation, held until the transaction ends, with its current place (the open
 -- row of its places) and that point's name.
 SELECT e.id, e.name, e.bought_on, e.price, e.useful_life_months, e.out_of_use_on, e.sale_price,
-       ep.id AS place_id, ep.point_id, ep.starts_on AS place_starts_on, p.name AS point_name
+       e.vat_rate, e.sale_vat_rate, ep.id AS place_id, ep.point_id, ep.starts_on AS place_starts_on, p.name AS point_name
 FROM equipment e
 JOIN equipment_points ep ON ep.equipment_id = e.id AND ep.ends_on IS NULL
 LEFT JOIN points p ON p.id = ep.point_id
@@ -62,7 +63,8 @@ UPDATE equipment_points SET ends_on = @ends_on WHERE id = @id;
 
 -- name: TakeEquipmentOutOfUse :exec
 UPDATE equipment
-SET out_of_use_on = @out_of_use_on, sale_price = sqlc.narg(sale_price)::numeric, updated_at = @now
+SET out_of_use_on = @out_of_use_on, sale_price = sqlc.narg(sale_price)::numeric,
+    sale_vat_rate = sqlc.narg(sale_vat_rate)::numeric, updated_at = @now
 WHERE id = @id;
 
 -- name: EquipmentCostCount :one
@@ -89,8 +91,10 @@ FOR UPDATE;
 
 -- name: CorrectEquipment :exec
 UPDATE equipment
-SET name = @name, bought_on = @bought_on, price = @price::numeric, useful_life_months = @useful_life_months,
-    out_of_use_on = sqlc.narg(out_of_use_on), sale_price = sqlc.narg(sale_price)::numeric, updated_at = @now
+SET name = @name, bought_on = @bought_on, price = @price::numeric, vat_rate = sqlc.narg(vat_rate)::numeric,
+    useful_life_months = @useful_life_months,
+    out_of_use_on = sqlc.narg(out_of_use_on), sale_price = sqlc.narg(sale_price)::numeric,
+    sale_vat_rate = sqlc.narg(sale_vat_rate)::numeric, updated_at = @now
 WHERE id = @id;
 
 -- name: CorrectEquipmentPoint :exec

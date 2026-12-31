@@ -13,6 +13,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
 	"github.com/DrSamoshin/crew_system/backend/internal/costs"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -73,8 +74,8 @@ func lockItem(ctx context.Context, q *db.Queries, s *access.Subject, id pgtype.U
 	if err != nil {
 		return locked{}, fmt.Errorf("equipment: find the item: %w", err)
 	}
-	l, err := listed(r.ID, r.Name, r.BoughtOn, r.Price, r.UsefulLifeMonths, r.OutOfUseOn, r.SalePrice, r.PointID,
-		r.PointName, now)
+	l, err := listed(r.ID, r.Name, r.BoughtOn, r.Price, r.UsefulLifeMonths, r.OutOfUseOn, r.SalePrice, r.VatRate,
+		r.SaleVatRate, r.PointID, r.PointName, now)
 	if err != nil {
 		return locked{}, err
 	}
@@ -224,7 +225,9 @@ type OutOfUse struct {
 	On time.Time
 	// SalePrice is "" unless the item was sold.
 	SalePrice string
-	EndCosts  []pgtype.UUID
+	// SaleVAT is the VAT within the sale price, read only when the item was sold.
+	SaleVAT  economics.Entry
+	EndCosts []pgtype.UUID
 }
 
 // check reads the sale price and refuses an item already out of use or a date before its current
@@ -299,6 +302,9 @@ func TakeOutOfUse(ctx context.Context, conn audit.Beginner, s *access.Subject, i
 	req := map[string]any{"equipment_id": id, "on": day(o.On).Format(time.DateOnly), "end_costs": named}
 	if o.SalePrice != "" {
 		req["sale_price"] = o.SalePrice
+		if o.SaleVAT.On && o.SaleVAT.Rate != nil {
+			req["sale_vat_rate"] = *o.SaleVAT.Rate
+		}
 	}
 	err := write(ctx, conn, s, id, ActionTakeEquipmentOutOfUse, req, now,
 		func(ctx context.Context, q *db.Queries, change *audit.Change, old locked) error {
@@ -310,12 +316,23 @@ func TakeOutOfUse(ctx context.Context, conn audit.Beginner, s *access.Subject, i
 			if err != nil {
 				return err
 			}
+			var vat *decimal.Decimal
+			if sale != nil {
+				if vat, err = economics.RateFor(ctx, q, s.OrgID, o.On, o.SaleVAT, nil); err != nil {
+					return err
+				}
+			}
+			vatRate, err := economics.StoredRate(vat)
+			if err != nil {
+				return err
+			}
 			if err := q.TakeEquipmentOutOfUse(ctx, db.TakeEquipmentOutOfUseParams{ID: id,
-				OutOfUseOn: dateValue(&o.On), SalePrice: n, Now: ts(now)}); err != nil {
+				OutOfUseOn: dateValue(&o.On), SalePrice: n, SaleVatRate: vatRate, Now: ts(now)}); err != nil {
 				return fmt.Errorf("equipment: take out of use: %w", err)
 			}
-			if err := change.Updated("equipment", id, audit.Fields{"out_of_use_on": pgtype.Date{}, "sale_price": nil},
-				audit.Fields{"out_of_use_on": dateValue(&o.On), "sale_price": priceText(sale)}); err != nil {
+			if err := change.Updated("equipment", id, audit.Fields{"out_of_use_on": pgtype.Date{}, "sale_price": nil,
+				"sale_vat_rate": economics.RateText(nil)}, audit.Fields{"out_of_use_on": dateValue(&o.On),
+				"sale_price": priceText(sale), "sale_vat_rate": economics.RateText(vat)}); err != nil {
 				return err
 			}
 			seen := map[pgtype.UUID]bool{}
@@ -329,7 +346,7 @@ func TakeOutOfUse(ctx context.Context, conn audit.Beginner, s *access.Subject, i
 				}
 			}
 			taken = old.Listed
-			taken.OutOfUseOn, taken.SalePrice = &o.On, sale
+			taken.OutOfUseOn, taken.SalePrice, taken.SaleVATRate = &o.On, sale, vat
 			figures(&taken, now)
 			return nil
 		})
@@ -395,7 +412,8 @@ func Delete(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgty
 			change.Deleted("equipment", id, audit.Fields{"org_id": s.OrgID, "name": old.Name,
 				"bought_on": old.BoughtOn.Format(time.DateOnly), "price": old.Price.StringFixed(2),
 				"useful_life_months": old.UsefulLifeMonths, "out_of_use_on": dateValue(old.OutOfUseOn),
-				"sale_price": priceText(old.SalePrice)})
+				"sale_price": priceText(old.SalePrice), "vat_rate": economics.RateText(old.VATRate),
+				"sale_vat_rate": economics.RateText(old.SaleVATRate)})
 			return nil
 		})
 }

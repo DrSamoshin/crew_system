@@ -49,6 +49,7 @@ func TestCostsTablesAsDocumented(t *testing.T) {
 			"point_id uuid NULL",
 			"starts_on date NOT NULL",
 			"updated_at timestamp with time zone NOT NULL",
+			"vat_rate numeric(5,2) NULL",
 		},
 	}
 	for table, cols := range want {

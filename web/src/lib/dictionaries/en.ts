@@ -4,6 +4,7 @@ import { costsEn } from "./sections/costs";
 import { catalogueEn } from "./sections/catalogue";
 import { stockEn } from "./sections/stock";
 import { economicsEn } from "./sections/economics";
+import { vatEn } from "./sections/vat";
 import { profitEn } from "./sections/profit";
 import { reportEn } from "./sections/report";
 import { equipmentEn } from "./sections/equipment";
@@ -173,7 +174,6 @@ export const en = {
     roles: "Roles",
     payroll: "Payroll",
     costs: "Costs",
-    "month report": "Month report",
     profit: "Profit",
     equipment: "Equipment",
   },
@@ -372,6 +372,7 @@ export const en = {
   stock: stockEn,
   report: reportEn,
   economics: economicsEn,
+  vat: vatEn,
   profit: profitEn,
   equipment: equipmentEn,
   claude: claudeEn,

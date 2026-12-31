@@ -15,6 +15,7 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -90,7 +91,9 @@ type Cost struct {
 	Kind          string
 	PeriodMonths  int
 	// Amount is once, or per period, as billed.
-	Amount   decimal.Decimal
+	Amount decimal.Decimal
+	// VATRate is the percentage of VAT within the amount, nil for a cost entered without a rate.
+	VATRate  *decimal.Decimal
 	StartsOn time.Time
 	EndsOn   *time.Time
 }
@@ -247,9 +250,13 @@ func MonthCosts(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 		if err != nil {
 			return Month{}, fmt.Errorf("costs: read the amount %q: %w", row.Amount, err)
 		}
+		vat, err := economics.ReadRate(row.VatRate)
+		if err != nil {
+			return Month{}, err
+		}
 		c := Cost{ID: row.ID, PointID: row.PointID, PointName: row.PointName.String, EquipmentID: row.EquipmentID,
 			EquipmentName: row.EquipmentName.String, CategoryID: row.CategoryID, CategoryName: row.CategoryName,
-			Name: row.Name, Kind: row.Kind, PeriodMonths: int(row.PeriodMonths.Int16), Amount: amount,
+			Name: row.Name, Kind: row.Kind, PeriodMonths: int(row.PeriodMonths.Int16), Amount: amount, VATRate: vat,
 			StartsOn: day(row.StartsOn.Time), EndsOn: date(row.EndsOn)}
 		parts := []MonthCost{{Cost: c, InMonth: InMonth(c, year, month)}}
 		if c.EquipmentID.Valid {
@@ -277,6 +284,7 @@ type Draft struct {
 	Kind         string
 	PeriodMonths int
 	Amount       string
+	VAT          economics.Entry
 	StartsOn     time.Time
 	EndsOn       *time.Time
 }
@@ -322,6 +330,9 @@ func request(d Draft) map[string]any {
 		"kind": d.Kind, "amount": d.Amount, "starts_on": d.StartsOn.Format(time.DateOnly)}
 	if d.EquipmentID.Valid {
 		req["equipment_id"] = d.EquipmentID
+	}
+	if d.VAT.On && d.VAT.Rate != nil {
+		req["vat_rate"] = *d.VAT.Rate
 	}
 	if d.PeriodMonths != 0 {
 		req["period_months"] = d.PeriodMonths
@@ -394,6 +405,14 @@ func CreateCost(ctx context.Context, conn audit.Beginner, s *access.Subject, d D
 		if !category.IsActive {
 			return ErrCategoryHidden
 		}
+		vat, err := economics.RateFor(ctx, q, s.OrgID, d.StartsOn, d.VAT, nil)
+		if err != nil {
+			return err
+		}
+		vatRate, err := economics.StoredRate(vat)
+		if err != nil {
+			return err
+		}
 		var numeric pgtype.Numeric
 		if err := numeric.Scan(amount.StringFixed(2)); err != nil {
 			return fmt.Errorf("costs: the amount: %w", err)
@@ -402,6 +421,7 @@ func CreateCost(ctx context.Context, conn audit.Beginner, s *access.Subject, d D
 		period := pgtype.Int2{Int16: months, Valid: ok}
 		id, err := q.InsertCost(ctx, db.InsertCostParams{OrgID: s.OrgID, PointID: d.PointID,
 			EquipmentID: d.EquipmentID, CategoryID: d.CategoryID, Name: d.Name, Kind: d.Kind, PeriodMonths: period, Amount: numeric,
+			VatRate:  vatRate,
 			StartsOn: pgtype.Date{Time: d.StartsOn, Valid: true}, EndsOn: dateValue(d.EndsOn), Now: ts(now)})
 		if err != nil {
 			return fmt.Errorf("costs: add: %w", err)
@@ -409,12 +429,12 @@ func CreateCost(ctx context.Context, conn audit.Beginner, s *access.Subject, d D
 		change.Target("costs", id)
 		change.Created("costs", id, audit.Fields{"org_id": s.OrgID, "point_id": d.PointID,
 			"equipment_id": d.EquipmentID, "category_id": d.CategoryID, "name": d.Name, "kind": d.Kind, "period_months": period,
-			"amount": amount.StringFixed(2), "starts_on": d.StartsOn.Format(time.DateOnly),
+			"amount": amount.StringFixed(2), "vat_rate": economics.RateText(vat), "starts_on": d.StartsOn.Format(time.DateOnly),
 			"ends_on": dateValue(d.EndsOn)})
 		created = Cost{ID: id, PointID: where.PointID, PointName: where.PointName, EquipmentID: d.EquipmentID,
 			EquipmentName: where.EquipmentName, CategoryID: d.CategoryID,
 			CategoryName: category.Name,
-			Name:         d.Name, Kind: d.Kind, PeriodMonths: d.PeriodMonths, Amount: amount, StartsOn: d.StartsOn,
+			Name:         d.Name, Kind: d.Kind, PeriodMonths: d.PeriodMonths, Amount: amount, VATRate: vat, StartsOn: d.StartsOn,
 			EndsOn: d.EndsOn}
 		return nil
 	})

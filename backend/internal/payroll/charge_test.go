@@ -73,9 +73,9 @@ func TestTheExampleTableOfPayMD(t *testing.T) {
 	var points []WorkingPoint
 	for _, p := range byCreation {
 		points = append(points, WorkingPoint{ID: p, OpensOn: start,
-			Hours: []Hours{{StartsOn: start, Open: everyDay}}})
+			Hours: []Hours{openEvery(start, 720, everyDay)}})
 	}
-	wantTotals(t, Totals(Distribute(shared[Shared], points, 2026, time.November, false)),
+	wantTotals(t, Totals(Distribute(shared[Shared], points, 2026, time.November)),
 		map[string]string{"A": "400.00", "B": "400.00", "C": "400.00"})
 }
 
@@ -122,52 +122,4 @@ func TestAnAbsenceWithNoEarningsGoesToTheFirstDaysPointsOrShared(t *testing.T) {
 
 	none := ChargeAbsence(line, nil, PointsOn(rows[3:], feb(10)), nil, nil)
 	wantTotals(t, Totals(none), map[string]string{Shared: "100.00"})
-}
-
-func TestWorkingDaysAreTheWorkingPeriodCoveredByTheHoursInForce(t *testing.T) {
-	closes := feb(25)
-	p := WorkingPoint{
-		ID:       "A",
-		OpensOn:  feb(15),
-		ClosesOn: &closes,
-		Hours: []Hours{
-			{StartsOn: feb(20), Open: everyDay},
-			{StartsOn: feb(15), Open: weekdays},
-		},
-	}
-	// 15–19 February under weekday hours: 16–19 (the 15th is a Sunday) — 4 days; 20–24 every day —
-	// 5 days; the 25th is the first day it no longer works.
-	if got := WorkingDays(p, 2026, time.February); got != 9 {
-		t.Errorf("working days = %d, want 9", got)
-	}
-	if got := WorkingDays(p, 2026, time.March); got != 0 {
-		t.Errorf("working days in March = %d, want 0", got)
-	}
-}
-
-func TestSharedCostsAreDistributedByWorkingDays(t *testing.T) {
-	all := []Hours{{StartsOn: feb(1).AddDate(-1, 0, 0), Open: everyDay}}
-	points := []WorkingPoint{
-		{ID: "A", OpensOn: feb(1).AddDate(-1, 0, 0), Hours: all},
-		// Opened on the fifteenth: about half a share.
-		{ID: "B", OpensOn: feb(15), Hours: all},
-		{ID: "C", OpensOn: feb(1).AddDate(-1, 0, 0), Hours: all},
-	}
-	// 28 + 14 + 28 = 70 days; 100 × 28/70 = 40, 100 × 14/70 = 20.
-	got := Distribute(money("100"), points, 2026, time.February, false)
-	wantTotals(t, Totals(got), map[string]string{"A": "40.00", "B": "20.00", "C": "40.00"})
-
-	// Two equal points share 10 evenly; a single cent goes to the point created first.
-	equal := Distribute(money("10"), []WorkingPoint{points[2], points[0]}, 2026, time.February, false)
-	if equal[0].PointID != "C" || !equal[0].Amount.Equal(money("5")) {
-		t.Errorf("charges = %+v", equal)
-	}
-	odd := Distribute(money("0.01"), []WorkingPoint{points[2], points[0]}, 2026, time.February, false)
-	if !odd[0].Amount.Equal(money("0.01")) || !odd[1].Amount.IsZero() {
-		t.Errorf("a cent goes to the point created first, got %+v", odd)
-	}
-
-	closed := Distribute(money("50"), []WorkingPoint{{ID: "Z", OpensOn: feb(1).AddDate(1, 0, 0)}}, 2026,
-		time.February, false)
-	wantTotals(t, Totals(closed), map[string]string{Shared: "50.00"})
 }

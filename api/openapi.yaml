@@ -631,6 +631,130 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/vat:
+    get:
+      operationId: listVat
+      summary: Lists the changes of the organisation's VAT
+      description: >-
+        Needs costs.view, at the organisation or at any point: what a sum is entered by.
+        Every change, the latest first; the organisation pays VAT on a date by the
+        change with the latest month not after it, and does not before the first one.
+        Answers 404 until vat is on (#1319). See
+        docs/operations/economics/point-economics.md#vat.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The changes, none when VAT was never set
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Vat"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/vat/{month}:
+    put:
+      operationId: saveVat
+      summary: Sets from a month to come whether the organisation pays VAT, and the rate offered
+      description: >-
+        Needs org.settings.edit. In force from the first day of the month until
+        the next change. Only a month to come is accepted, so no month is counted partly
+        with VAT. One already from that month is replaced.
+        Answers 404 until vat is on (#1319). See
+        docs/web/economics.md#settings.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/FromMonth"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewVat"
+      responses:
+        "200":
+          description: As saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Vat"
+        "400":
+          description: >-
+            The month is not YYYY-MM, the rate is not from 0 to 100 with up to
+            two decimals, or the body cannot be read. Codes: `month_format`, `tax_rate`,
+            `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "The month has begun. Codes: `vat_month`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteVat
+      summary: Deletes a change of VAT whose month has not begun
+      description: >-
+        Needs org.settings.edit. The one before it then goes on. One whose month has
+        begun is refused: VAT is stopped from a month to come. Answers 404 until vat is on.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/FromMonth"
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: "The month is not YYYY-MM. Codes: `month_format`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no right, none from that month, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "The month has begun. Codes: `vat_month`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/card-fees/{month}:
     put:
       operationId: saveCardFee
@@ -933,7 +1057,7 @@ paths:
             lacks a field the schema requires, or names both a point and an
             item. Codes: `cost_name`,
             `cost_amount`, `cost_kind`, `cost_period`, `cost_dates`,
-            `invalid_request`
+            `invalid_request`, `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -957,7 +1081,7 @@ paths:
             names an item starts before the day it was bought, named as `date`.
             Codes: `cost_category_unknown`, `cost_category_hidden`,
             `cost_before_bought`,
-            `point_closed_that_day`, `cost_must_end_by`
+            `point_closed_that_day`, `cost_must_end_by`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -999,7 +1123,7 @@ paths:
           description: >-
             As on adding, a point and an item both named included. Codes:
             `cost_name`, `cost_amount`, `cost_kind`, `cost_period`,
-            `cost_dates`, `invalid_request`
+            `cost_dates`, `invalid_request`, `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1023,7 +1147,7 @@ paths:
             point's last day; a cost that names an item starts before the day it
             was bought, named as `date`. Codes: `cost_category_unknown`,
             `cost_category_hidden`, `cost_before_bought`,
-            `point_closed_that_day`, `cost_must_end_by`
+            `point_closed_that_day`, `cost_must_end_by`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -1171,7 +1295,8 @@ paths:
         "400":
           description: >-
             The amount is not up to 10 digits and 2 decimals, or the body cannot
-            be read. Codes: `cost_amount`, `invalid_request`
+            be read. Codes: `cost_amount`, `invalid_request`,
+            `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1192,7 +1317,7 @@ paths:
             its last; the point is closed on the date; the new row of a closed
             point's cost would run past the point's last day. Codes:
             `cost_not_recurring`, `cost_change_date`, `point_closed_that_day`,
-            `cost_must_end_by`
+            `cost_must_end_by`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -1327,7 +1452,7 @@ paths:
             up to 10 digits and 2 decimals, the useful life is not a number of
             months above zero, or the body cannot be read. Codes:
             `equipment_name`, `equipment_price`, `equipment_useful_life`,
-            `invalid_request`
+            `invalid_request`, `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1345,8 +1470,8 @@ paths:
         "409":
           description: >-
             The point has a closing date, past or still ahead, whatever the
-            date bought; the date is named as `closes_on`. Code
-            `equipment_point_closing`
+            date bought; the date is named as `closes_on`. Codes
+            `equipment_point_closing`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -1429,7 +1554,8 @@ paths:
           description: >-
             As on adding; no places, a sale price without a date out of use,
             or the body cannot be read. Codes: `equipment_name`,
-            `equipment_price`, `equipment_useful_life`, `invalid_request`
+            `equipment_price`, `equipment_useful_life`, `invalid_request`,
+            `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1450,7 +1576,7 @@ paths:
             named as `date`; two places in a row are the same; a place at a
             point with a closing date that does not end before it, the date
             named as `closes_on`. Codes: `equipment_dates`, `equipment_same_place`,
-            `equipment_point_closing`
+            `equipment_point_closing`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -1701,7 +1827,8 @@ paths:
         "400":
           description: >-
             The sale price is not up to 10 digits and 2 decimals, or the body
-            cannot be read. Codes: `equipment_price`, `invalid_request`
+            cannot be read. Codes: `equipment_price`, `invalid_request`,
+            `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1722,63 +1849,8 @@ paths:
             The item is already out of use; the date is before the current
             place's first day, named as `date`; a cost named is one-off; a
             cost named starts after the date. Codes: `equipment_out_of_use`,
-            `equipment_out_of_use_date`, `cost_not_recurring`, `cost_end_date`
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        default:
-          $ref: "#/components/responses/Failure"
-  /v1/orgs/{org_id}/month-report:
-    get:
-      operationId: getMonthReport
-      summary: What each point and the organisation cost in a month
-      description: >-
-        Needs costs.view. With org.costs.view the organisation's view; with
-        point.costs.view only, the points the role reaches — their labour,
-        costs, equipment and total, by category too — and no shared costs,
-        shares, working days or figures after distribution. The labour line
-        needs payroll.view over the same reach (org.payroll.view in the
-        organisation's view, with the shared part of payroll); without it the
-        report says it is without labour. Each point: its labour as payroll charges it,
-        its costs, the write-off of its equipment, its total before
-        distribution (fact), its working days, its share of the shared costs
-        and its total after distribution (estimate). The shared costs are the
-        shared part of payroll, the organisation's costs and the write-off of
-        shared equipment, distributed together by working days, with the
-        month_economics feature by opening hours; a point with
-        no working days, such as one not open yet, carries no share, and a
-        month in which no point has one keeps them on the organisation as
-        undistributed. A point with nothing in the month and no working day
-        is left out. By category: a row for each category with a cost in the
-        month, by name, and one for the write-off of equipment, always, last; a column for each point of the report, one for shared
-        costs and a total; labour is not in it. Each line is rounded to cents
-        and every total is the sum of its lines. Calculated when read; nothing
-        is stored.
-      security:
-        - bearer: []
-      parameters:
-        - $ref: "#/components/parameters/OrgId"
-        - $ref: "#/components/parameters/Month"
-      responses:
-        "200":
-          description: The month report
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MonthReport"
-        "400":
-          description: The month is not YYYY-MM. Code `month_format`
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: >-
-            Not found — no such organisation, no costs.view anywhere in it, or
-            the feature is not released
+            `equipment_out_of_use_date`, `cost_not_recurring`, `cost_end_date`,
+            `vat_not_taken`
           content:
             application/json:
               schema:
@@ -1795,8 +1867,10 @@ paths:
         point down to its net profit; with point.costs.view only, the points the
         role reaches, down to the profit before common costs, and no
         organisation. Without payroll.view over the same reach there is no
-        labour and no figure it is in. A point with no working day in the month
-        and nothing in it is left out. Each line is rounded to cents. Calculated
+        labour and no figure it is in. A point not open in the month
+        and with nothing in it is left out. By category: a row for each category
+        with a cost in the month, by name, and one for the write-off of
+        equipment, always, last; labour is not in it. Each line is rounded to cents. Calculated
         when read; nothing is stored.
       security:
         - bearer: []
@@ -9242,9 +9316,8 @@ paths:
       description: >-
         With org.payroll.view: the organisation's payroll, the points' labour
         and the shared costs; by point the shifts, salaries and absences
-        charged to it, its labour, working days, share of the shared costs
-        (distributed by working days, with the month_economics feature by
-        opening hours, given in their place) and the figure after distribution; by
+        charged to it, its labour, opening hours, share of the shared costs
+        (distributed by opening hours) and the figure after distribution; by
         employee their salaries, shifts, absences and total; and the warnings
         (sick leave waiting for an amount, vacation amounts differing from
         their calculation). With point.payroll.view only: those points' labour
@@ -11081,7 +11154,7 @@ components:
       type: object
       description: >-
         totals and warnings come only with org.payroll.view; a point's
-        working days, share and after-distribution figure too.
+        opening hours, share and after-distribution figure too.
       required: [month, points, employees]
       properties:
         month:
@@ -11093,7 +11166,7 @@ components:
           type: array
           description: >-
             First created first. In the organisation's view the points carrying
-            labour or working days in the month; in a point's view every point
+            labour or opening hours in the month; in a point's view every point
             where the user holds point.payroll.view
           items:
             $ref: "#/components/schemas/PayrollPoint"
@@ -11109,17 +11182,16 @@ components:
     PayrollTotals:
       type: object
       description: >-
-        undistributed are the shared costs of a month in which no point has a
-        working day, kept on the organisation as a line of their own: no point
+        undistributed are the shared costs of a month in which no point has
+        opening hours, kept on the organisation as a line of their own: no point
         carries any of them, and the points' figures after distribution plus
-        this amount equal the organisation's payroll; 0.00 in a month with a
-        working day. Given with the payroll_parts feature.
+        this amount equal the organisation's payroll; 0.00 in a month with
+        opening hours. Given with the payroll_parts feature.
         taxes and total_with_taxes are given once pay_taxes is on and while
         the month has a list of taxes on pay: payroll is then the take-home,
         taxes every tax of the month, total_with_taxes their sum, and labour
         and shared are with taxes, the taxes on shared pay distributed with
-        it by working days, with the month_economics feature by opening
-        hours. See docs/web/payroll.md#with-taxes.
+        it by opening hours. See docs/web/payroll.md#with-taxes.
       required: [payroll, labour, shared]
       properties:
         payroll:
@@ -11155,19 +11227,13 @@ components:
           $ref: "#/components/schemas/Money"
         labour:
           $ref: "#/components/schemas/Money"
-        working_days:
-          type: integer
-          description: >-
-            In the organisation's view, while month_economics is off: the days
-            the point worked in the month, by which shared costs are distributed
         opening_hours:
           type: string
           example: "390.00"
           description: >-
-            In the organisation's view with the month_economics feature, in
-            place of working_days: the hours the point was open in the month by
-            its opening hours in force on each day, to two decimals, by which
-            shared costs are distributed (#1312)
+            In the organisation's view: the hours the point was open in the
+            month by its opening hours in force on each day, to two decimals, by
+            which shared costs are distributed (#1312)
         share:
           $ref: "#/components/schemas/Money"
         after_distribution:
@@ -11460,7 +11526,7 @@ components:
           type: string
           example: "390.00"
           description: >-
-            With the month_economics feature, for a salary with no shifts and an
+            For a salary with no shifts and an
             absence of somebody with no earnings in the averaging period: the
             hours the point was open in the month, to two decimals, that the
             share follows; absent when none of the points was open in the month
@@ -11802,6 +11868,8 @@ components:
           description: The write-off starts here, and so does the first place
         price:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         useful_life_months:
           type: integer
           minimum: 1
@@ -11843,6 +11911,10 @@ components:
         sale_price:
           type: string
           description: The price it was sold for; absent unless sold
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
+        sale_vat_rate:
+          $ref: "#/components/schemas/VatRate"
     EquipmentPlace:
       type: object
       required: [starts_on]
@@ -11899,6 +11971,8 @@ components:
           description: The write-off starts here, and so does the first place
         price:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         useful_life_months:
           type: integer
           minimum: 1
@@ -11909,6 +11983,8 @@ components:
           description: The day the item went out of use; absent for an item in use, so one taken out of use by mistake is put back in use
         sale_price:
           $ref: "#/components/schemas/CostAmount"
+        sale_vat_rate:
+          $ref: "#/components/schemas/VatRate"
         places:
           type: array
           minItems: 1
@@ -11952,6 +12028,8 @@ components:
           description: The day the item goes out of use
         sale_price:
           $ref: "#/components/schemas/CostAmount"
+        sale_vat_rate:
+          $ref: "#/components/schemas/VatRate"
         end_costs:
           type: array
           description: >-
@@ -12010,6 +12088,8 @@ components:
           description: Recurring only; how often it repeats
         amount:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         starts_on:
           type: string
           format: date
@@ -12059,6 +12139,8 @@ components:
           description: Recurring only
         amount:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         starts_on:
           type: string
           format: date
@@ -12076,6 +12158,8 @@ components:
           description: The first day of the new amount
         amount:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
     CostEnd:
       type: object
       required: ["on"]
@@ -12148,211 +12232,6 @@ components:
         hidden:
           type: boolean
           description: A hidden category is not offered for a cost and stays on its costs
-    MonthReport:
-      type: object
-      required: [month, with_labour, points, categories, totals]
-      properties:
-        month:
-          type: string
-          example: "2026-11"
-        with_labour:
-          type: boolean
-          description: Whether labour is in the report; without payroll.view it is not, nor the shared part of payroll
-        points:
-          type: array
-          description: The points, first created first
-          items:
-            $ref: "#/components/schemas/MonthReportPoint"
-        categories:
-          type: array
-          description: The table by category
-          items:
-            $ref: "#/components/schemas/MonthReportCategory"
-        totals:
-          $ref: "#/components/schemas/MonthReportTotals"
-    MonthReportPoint:
-      type: object
-      required: [point_id, point_name, costs, write_off, before]
-      properties:
-        point_id:
-          type: string
-          format: uuid
-        point_name:
-          type: string
-        labour:
-          type: string
-          description: >-
-            Labour of the point as payroll charges it, with the taxes on it
-            while the month has a list of taxes on pay; absent without labour
-        labour_take_home:
-          type: string
-          description: >-
-            Of labour, the take-home; given with labour_taxes once pay_taxes is
-            on and while the month has a list of taxes on pay
-        labour_taxes:
-          type: string
-          description: Of labour, the taxes on it; given with labour_take_home
-        costs:
-          type: string
-          description: The point's own costs
-        write_off:
-          type: string
-          description: The write-off of the equipment standing at the point
-        before:
-          type: string
-          description: >-
-            What the point cost before distribution (fact): labour, with the
-            ingredients_report feature ingredients, costs and write-off
-        working_days:
-          type: integer
-          description: Absent in a point reader's report
-        share:
-          type: string
-          description: >-
-            Its share of the shared costs, by working days, with the
-            month_economics feature by opening hours; absent in a point reader's
-            report
-        after:
-          type: string
-          description: What the point cost after distribution (estimate); absent in a point reader's report
-        ingredients:
-          type: string
-          description: >-
-            With the ingredients_report feature, the goods that left the
-            point's stock for good in the month, at cost: count shortages less
-            surpluses, and the goods of completed orders delivered to guests on
-            the day they were completed, less what refunds returned on their own
-            day; in before. Absent without the feature (#821)
-        consumables:
-          type: string
-          description: >-
-            With ingredients and the consumables feature, the consumables the
-            point used in the month, at cost: what orders took and count
-            shortages less surpluses of consumable cards, on their days; in
-            before, and their count differences are not in ingredients. Absent
-            without the feature (#1145)
-        goods_from_own_points:
-          type: string
-          description: >-
-            With ingredients and the sales feature (#1151), the part of the
-            goods the point sold, delivered or found missing by a count that
-            came from other points, at the internal price it received them at;
-            in before, and not in ingredients, which keep the rest. What the
-            point made or converted of them counts whole in ingredients. Absent
-            without the feature
-        last_count:
-          type: string
-          format: date
-          description: >-
-            With ingredients, the day of the point's last count on or before
-            the month's last day; absent when it was not counted yet
-        no_price:
-          type: array
-          description: >-
-            With ingredients, the products taken out of the point's stock at no
-            price in the month, by name
-          items:
-            $ref: "#/components/schemas/NamedCard"
-        shipped:
-          type: string
-          description: >-
-            With ingredients, what the point sent to other points at internal
-            prices: the totals of its orders to ship completed in the month,
-            less refunds dated in it (#822)
-        shipped_cost:
-          type: string
-          description: With ingredients, what those goods cost as they left, less what refunds brought back
-        shipment_profit:
-          type: string
-          description: With ingredients, shipped less shipped_cost
-        deliveries:
-          type: string
-          description: >-
-            With ingredients, its deliveries to guests completed in the month:
-            the goods at external prices and the delivery price, less refunds
-            and delivery prices given back in it. Absent with the sales
-            feature, which counts deliveries in sales (#1150)
-        sales:
-          type: string
-          description: >-
-            With ingredients and the sales feature (#1150), its sales to
-            guests — on site, to go and delivered, with the delivery price — on
-            the day each was paid, less refunds and delivery prices given back
-            on their own days; absent without the feature
-        without_recipe:
-          type: string
-          description: >-
-            With sales, what of them was sold without a recipe: the lines of
-            completed orders that took neither goods nor ingredients, at what
-            was paid, less their refunds; absent without the feature
-        earned:
-          type: string
-          description: >-
-            With ingredients, what the point earned so far: shipment_profit and
-            deliveries — with the sales feature shipment_profit and sales
-        profit_before:
-          type: string
-          description: >-
-            Of a point with To stock and neither On site nor Takeaway, with
-            labour: earned less before; absent otherwise
-        profit_after:
-          type: string
-          description: >-
-            Of such a point, with labour and in the organisation's view: earned
-            less after; absent otherwise
-    MonthReportTotals:
-      type: object
-      required: [total, own]
-      properties:
-        ingredients:
-          type: string
-          description: >-
-            With the ingredients_report feature, in the organisation's view: the
-            points' ingredients (#822), with the sales feature their goods from
-            own points too — the organisation has no such line (#1151)
-        consumables:
-          type: string
-          description: >-
-            With the consumables feature, in the organisation's view: the points'
-            consumables (#1145)
-        sales:
-          type: string
-          description: >-
-            With ingredients and the sales feature, the sales of the points in
-            the report, and below it without_recipe (#1150)
-        without_recipe:
-          type: string
-          description: With sales, what of the points' sales was sold without a recipe
-        shipment_profit:
-          type: string
-          description: >-
-            With it, the points' profit on shipments, taken off the ingredients
-            in total: it stayed inside the organisation
-        total:
-          type: string
-          description: What the month cost, the points' own part and the shared costs
-        own:
-          type: string
-          description: The points' own part, the sum of their totals before distribution
-        shared:
-          type: string
-          description: The shared costs; absent in a point reader's report
-        undistributed:
-          type: string
-          description: >-
-            Of the shared costs, what no point carries — a month in which no
-            point has a working day; absent in a point reader's report
-        labour_take_home:
-          type: string
-          description: >-
-            The labour of the report — in the organisation's view the whole
-            payroll, shared pay included; in a point reader's report that of
-            their points — opened into take-home and labour_taxes; given once
-            pay_taxes is on and while the month has a list of taxes on pay,
-            and never without labour
-        labour_taxes:
-          type: string
-          description: The taxes on that labour; given with labour_take_home
     MonthProfit:
       type: object
       description: The profit of a month, the same lines for the organisation and for each point
@@ -12381,7 +12260,7 @@ components:
             Costs by category, an amount for each of the points in their order,
             the card fee while one is in force, the write-off of equipment last
           items:
-            $ref: "#/components/schemas/MonthReportCategory"
+            $ref: "#/components/schemas/MonthProfitCategory"
     MonthProfitTax:
       type: object
       description: >-
@@ -12571,7 +12450,7 @@ components:
         amount:
           type: string
           description: What discounts took off them, positive
-    MonthReportCategory:
+    MonthProfitCategory:
       type: object
       required: [equipment, points, total]
       properties:
@@ -12585,8 +12464,7 @@ components:
         card_fee:
           type: boolean
           description: >-
-            True on the row of the card fee, only in the profit of a month
-            (#1315); absent on any other
+            True on the row of the card fee (#1315); absent on any other
         equipment:
           type: boolean
           description: Whether the row is the write-off of equipment
@@ -14911,7 +14789,7 @@ components:
           type: string
           description: >-
             The total of the lines' settled, when they are answered. No answer
-            carries the sender's cost or profit: they are in the month report
+            carries the sender's cost or profit: they are in the profit of the month
         created_at:
           type: string
           format: date-time
@@ -17297,6 +17175,15 @@ components:
             (#1315). tax is the one in force this month, absent when none is
           items:
             $ref: "#/components/schemas/Tax"
+        vat:
+          $ref: "#/components/schemas/Vat"
+        vat_changes:
+          type: array
+          description: >-
+            Every change of VAT, the latest first; absent until vat is on
+            (#1319). vat is the one in force this month, absent when none is
+          items:
+            $ref: "#/components/schemas/Vat"
         card_fee:
           $ref: "#/components/schemas/CardFee"
         card_fees:
@@ -17342,6 +17229,50 @@ components:
           pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
           description: A percentage from 0 to 100, up to two decimals; 0 stops the tax from its month
           example: "5.00"
+    Vat:
+      type: object
+      required: [id, month, pays, rate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        month:
+          type: string
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          description: In force from this month until the next one's
+          example: "2027-01"
+        pays:
+          type: boolean
+          description: Whether the organisation pays VAT
+        rate:
+          type: string
+          pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+          description: The percentage offered for new sums; 0.00 when VAT is not paid
+          example: "21.00"
+    NewVat:
+      type: object
+      required: [pays]
+      properties:
+        pays:
+          type: boolean
+          description: Whether the organisation pays VAT
+        rate:
+          type: string
+          pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+          description: >-
+            The percentage offered for new sums, from 0 to 100, up to two decimals; needed
+            when VAT is paid, and read only then
+          example: "21"
+    VatRate:
+      type: string
+      pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+      description: >-
+        The VAT within the sum, a percentage from 0 to 100, up to two decimals; 0 is no
+        VAT. Given when the organisation pays VAT on the date of the entry and only then;
+        a sum entered without a rate gets none while its date stays in months with VAT, and a
+        recurring cost gets none at all.
+        Absent until vat is on (#1319)
+      example: "21.00"
     CardFee:
       type: object
       required: [id, month, rate]
@@ -18015,6 +17946,9 @@ components:
         - claude_nothing_to_allow
         - tax_base
         - tax_rate
+        - vat_month
+        - vat_rate_missing
+        - vat_not_taken
         - pay_tax_list_empty
         - pay_tax_name
         - pay_tax_kind

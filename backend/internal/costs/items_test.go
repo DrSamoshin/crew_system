@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 )
 
 func TestSegments(t *testing.T) {
@@ -157,7 +158,7 @@ func TestACostThatNamesAnItem(t *testing.T) {
 	}
 
 	// Changed from a date: the new row names the item too.
-	changed, err := ChangeCost(ctx, pool, s, c.ID, d("2026-07-01"), "400", now)
+	changed, err := ChangeCost(ctx, pool, s, c.ID, d("2026-07-01"), "400", economics.Entry{}, now)
 	if err != nil || changed.EquipmentID != grinder || changed.PointID != uuid(t, pointA) {
 		t.Errorf("changed: %+v %v", changed, err)
 	}

@@ -7,7 +7,7 @@ import (
 )
 
 // Goods from own points (#1149, the sales feature): a batch and a movement remember that goods came from another
-// point of the organisation, so the month report tells goods from own points from ingredients. A shipment
+// point of the organisation, so the profit of a month tells goods from own points from ingredients. A shipment
 // accepted by a point puts its goods into batches that are is_internal, apart from the point's own goods at the
 // same price; every movement that takes from or puts into such batches keeps that part of its amount in
 // internal_amount, with the same sign. What a point makes or converts of them comes into its own batches.

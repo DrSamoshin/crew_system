@@ -43,8 +43,8 @@ DELETE FROM cost_categories WHERE id = $1;
 -- The organisation's costs that reach the days from @first to @last: a one-off cost dated in them, a
 -- recurring cost valid on any of them; with the category's name, the point's and the item's.
 SELECT c.id, c.point_id, p.name AS point_name, c.equipment_id, e.name AS equipment_name, c.category_id,
-       cc.name AS category_name, c.name, c.kind, c.period_months, c.amount::text AS amount, c.starts_on,
-       c.ends_on
+       cc.name AS category_name, c.name, c.kind, c.period_months, c.amount::text AS amount,
+       c.vat_rate, c.starts_on, c.ends_on
 FROM costs c
 JOIN cost_categories cc ON cc.id = c.category_id
 LEFT JOIN points p ON p.id = c.point_id
@@ -65,10 +65,11 @@ SELECT name, is_active FROM cost_categories WHERE org_id = @org_id AND id = @id 
 SELECT closes_on, name FROM points WHERE org_id = @org_id AND id = @id FOR SHARE;
 
 -- name: InsertCost :one
-INSERT INTO costs (id, org_id, point_id, equipment_id, category_id, name, kind, period_months, amount,
+INSERT INTO costs (id, org_id, point_id, equipment_id, category_id, name, kind, period_months, amount, vat_rate,
                    starts_on, ends_on, created_at, updated_at)
 VALUES (gen_random_uuid(), @org_id, sqlc.narg(point_id), sqlc.narg(equipment_id), @category_id, @name, @kind,
-        sqlc.narg(period_months), @amount::numeric, @starts_on, sqlc.narg(ends_on), @now, @now)
+        sqlc.narg(period_months), @amount::numeric, sqlc.narg(vat_rate)::numeric, @starts_on, sqlc.narg(ends_on),
+        @now, @now)
 RETURNING id;
 
 -- name: LockCost :one
@@ -76,7 +77,7 @@ RETURNING id;
 -- whether the category is offered, its point's name and its item's.
 SELECT c.id, c.point_id, p.name AS point_name, c.equipment_id, e.name AS equipment_name, c.category_id,
        cc.name AS category_name, cc.is_active AS category_active, c.name, c.kind, c.period_months,
-       c.amount::text AS amount, c.starts_on, c.ends_on
+       c.amount::text AS amount, c.vat_rate, c.starts_on, c.ends_on
 FROM costs c
 JOIN cost_categories cc ON cc.id = c.category_id
 LEFT JOIN points p ON p.id = c.point_id
@@ -88,7 +89,7 @@ FOR UPDATE OF c;
 -- The cost of the organisation, with its category's name, its point's and its item's.
 SELECT c.id, c.point_id, p.name AS point_name, c.equipment_id, e.name AS equipment_name, c.category_id,
        cc.name AS category_name, cc.is_active AS category_active, c.name, c.kind, c.period_months,
-       c.amount::text AS amount, c.starts_on, c.ends_on
+       c.amount::text AS amount, c.vat_rate, c.starts_on, c.ends_on
 FROM costs c
 JOIN cost_categories cc ON cc.id = c.category_id
 LEFT JOIN points p ON p.id = c.point_id
@@ -102,7 +103,8 @@ UPDATE costs SET ends_on = sqlc.narg(ends_on), updated_at = @now WHERE id = @id;
 UPDATE costs
 SET point_id = sqlc.narg(point_id), equipment_id = sqlc.narg(equipment_id), category_id = @category_id,
     name = @name, kind = @kind,
-    period_months = sqlc.narg(period_months), amount = @amount::numeric, starts_on = @starts_on,
+    period_months = sqlc.narg(period_months), amount = @amount::numeric,
+    vat_rate = sqlc.narg(vat_rate)::numeric, starts_on = @starts_on,
     ends_on = sqlc.narg(ends_on), updated_at = @now
 WHERE id = @id;
 

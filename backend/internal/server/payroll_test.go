@@ -172,7 +172,7 @@ func TestPayrollOverHTTP(t *testing.T) {
 	}
 	a, b := org.Points[0], org.Points[1]
 	if a.Name != "A" || a.Shifts != "60.00" || a.Absences != "67.50" || a.Labour != "127.50" ||
-		a.WorkingDays == nil || *a.WorkingDays != 28 || a.Share == nil || *a.Share != "464.29" ||
+		a.OpeningHours == nil || *a.OpeningHours != "336.00" || a.Share == nil || *a.Share != "464.29" ||
 		a.AfterDistribution == nil || *a.AfterDistribution != "591.79" {
 		t.Errorf("point A = %+v", a)
 	}
@@ -386,7 +386,7 @@ func TestPayrollOverHTTP(t *testing.T) {
 	}
 
 	// The month's payroll with taxes. Vera's 17.00 is A 12.75 and B 4.25; Ivan's 92.86 is shared, so
-	// the shared costs are 928.57 + 92.86 = 1021.43, distributed by working days, 28 at each point.
+	// the shared costs are 928.57 + 92.86 = 1021.43, distributed by opening hours, 336 at each point.
 	var orgTaxed api.OrgPayroll
 	if code := get(admin, "/payroll?month=2026-02", &orgTaxed); code != http.StatusOK || orgTaxed.Totals == nil {
 		t.Fatalf("the month's payroll with taxes: %d", code)
@@ -471,7 +471,7 @@ func TestPayrollOverHTTP(t *testing.T) {
 		t.Errorf("export of March: %q", got)
 	}
 
-	// By opening hours (the month_economics feature, #1312). B is open 6 hours a day in place of 12, so
+	// By opening hours (#1312). B is open 6 hours a day in place of 12, so
 	// February is 336 hours at A and 168 at B. Zoe, a manager of both on 900 with no shift, goes 600 to A
 	// and 300 to B; Ivan's shared 928.57 goes 619.05 and 309.52. What anybody is paid does not change.
 	for _, q := range []string{
@@ -497,62 +497,53 @@ func TestPayrollOverHTTP(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	for _, on := range []bool{false, true} {
-		srv := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
-			Now: func() time.Time { return time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC) }}).WithPayroll().WithCosts().
-			WithMonthReport().WithCatalogue()
-		hourOfA := "173.63"
-		// The hours, the share, the figure after distribution and Zoe's part of each point.
-		want := map[string][4]string{"A": {"", "464.29", "1041.79", "450.00"}, "B": {"", "464.28", "956.78", "450.00"}}
-		if on {
-			srv.WithMonthEconomics()
-			hourOfA = "224.43"
-			want = map[string][4]string{"A": {"336.00", "619.05", "1346.55", "600.00"},
-				"B": {"168.00", "309.52", "652.02", "300.00"}}
+	h = Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
+		Now: func() time.Time { return time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC) }}).WithPayroll().WithCosts().
+		WithMonthReport().WithMonthEconomics().WithCatalogue(), web)
+	// The hours, the share, the figure after distribution and Zoe's part of each point.
+	byPoint := map[string][4]string{"A": {"336.00", "619.05", "1346.55", "600.00"},
+		"B": {"168.00", "309.52", "652.02", "300.00"}}
+	var byHours api.OrgPayroll
+	if code := get(admin, "/payroll?month=2026-02", &byHours); code != http.StatusOK || byHours.Totals == nil ||
+		byHours.Totals.Payroll != "1998.57" || byHours.Totals.Shared != "928.57" || len(byHours.Points) != 2 {
+		t.Fatalf("by opening hours: %d %+v", code, byHours)
+	}
+	for _, p := range byHours.Points {
+		x := byPoint[p.Name]
+		if p.OpeningHours == nil || *p.OpeningHours != x[0] || p.Share == nil || *p.Share != x[1] ||
+			p.AfterDistribution == nil || *p.AfterDistribution != x[2] {
+			t.Errorf("point %+v, want %v", p, x)
 		}
-		h = Handler(srv, web)
-		var byHours api.OrgPayroll
-		if code := get(admin, "/payroll?month=2026-02", &byHours); code != http.StatusOK || byHours.Totals == nil ||
-			byHours.Totals.Payroll != "1998.57" || byHours.Totals.Shared != "928.57" || len(byHours.Points) != 2 {
-			t.Fatalf("month_economics %v: %d %+v", on, code, byHours)
+	}
+	var zoe api.EmployeePayroll
+	if code := get(admin, "/staff/"+payrollZoe+"/payroll?month=2026-02", &zoe); code != http.StatusOK ||
+		zoe.Total != "900.00" || len(zoe.Salaries) != 1 || len(zoe.Salaries[0].Charges) != 2 {
+		t.Fatalf("Zoe's calculation: %d %+v", code, zoe)
+	}
+	for _, c := range zoe.Salaries[0].Charges {
+		x := byPoint[*c.PointName]
+		if c.Amount != x[3] || c.OpeningHours == nil || *c.OpeningHours != x[0] {
+			t.Errorf("Zoe's charge %+v, want %v", c, x)
 		}
-		for _, p := range byHours.Points {
-			x := want[p.Name]
-			if (p.OpeningHours != nil) != on || (p.WorkingDays != nil) == on || (on && *p.OpeningHours != x[0]) ||
-				p.Share == nil || *p.Share != x[1] || p.AfterDistribution == nil || *p.AfterDistribution != x[2] {
-				t.Errorf("month_economics %v: point %+v, want %v", on, p, x)
-			}
+	}
+	// The profit of the month shows the same shares, and the hour of A takes them: what A cost after
+	// distribution over the 6 hours worked there.
+	var profit api.MonthProfit
+	if code := get(admin, "/month-profit?month=2026-02", &profit); code != http.StatusOK || len(profit.Points) != 2 {
+		t.Fatalf("the profit of the month: %d %+v", code, profit)
+	}
+	for _, p := range profit.Points {
+		if p.Lines.Common == nil || *p.Lines.Common != byPoint[p.PointName][1] {
+			t.Errorf("the profit's %+v, want a share of %s", p, byPoint[p.PointName][1])
 		}
-		var zoe api.EmployeePayroll
-		if code := get(admin, "/staff/"+payrollZoe+"/payroll?month=2026-02", &zoe); code != http.StatusOK ||
-			zoe.Total != "900.00" || len(zoe.Salaries) != 1 || len(zoe.Salaries[0].Charges) != 2 {
-			t.Fatalf("month_economics %v: Zoe's calculation: %d %+v", on, code, zoe)
-		}
-		for _, c := range zoe.Salaries[0].Charges {
-			x := want[*c.PointName]
-			if c.Amount != x[3] || (c.OpeningHours != nil) != on || (on && *c.OpeningHours != x[0]) {
-				t.Errorf("month_economics %v: Zoe's charge %+v, want %v", on, c, x)
-			}
-		}
-		// The month report shows the same shares, and the hour of A takes them: what A cost after
-		// distribution over the 6 hours worked there.
-		var rep api.MonthReport
-		if code := get(admin, "/month-report?month=2026-02", &rep); code != http.StatusOK || len(rep.Points) != 2 {
-			t.Fatalf("month_economics %v: the month report: %d %+v", on, code, rep)
-		}
-		for _, p := range rep.Points {
-			if p.Share == nil || *p.Share != want[p.PointName][1] {
-				t.Errorf("month_economics %v: the month report's %+v, want a share of %s", on, p, want[p.PointName][1])
-			}
-		}
-		var card api.ProductCard
-		if code := get(admin, "/products/"+bread, &card); code != http.StatusOK || len(card.Points) != 2 {
-			t.Fatalf("month_economics %v: the card: %d %+v", on, code, card)
-		}
-		for _, p := range card.Points {
-			if p.PointName == "A" && (p.Hour == nil || *p.Hour != hourOfA) {
-				t.Errorf("month_economics %v: the hour of A = %v, want %s", on, p.Hour, hourOfA)
-			}
+	}
+	var card api.ProductCard
+	if code := get(admin, "/products/"+bread, &card); code != http.StatusOK || len(card.Points) != 2 {
+		t.Fatalf("the card: %d %+v", code, card)
+	}
+	for _, p := range card.Points {
+		if p.PointName == "A" && (p.Hour == nil || *p.Hour != "224.43") {
+			t.Errorf("the hour of A = %v, want 224.43", p.Hour)
 		}
 	}
 }
@@ -645,8 +636,8 @@ func TestPayrollUndistributedSharedCosts(t *testing.T) {
 		t.Errorf("February totals = %+v, want payroll 1500, labour 500, shared and undistributed 1000", feb.Totals)
 	}
 	if len(feb.Points) != 1 || feb.Points[0].Name != "C" || feb.Points[0].Labour != "500.00" ||
-		feb.Points[0].WorkingDays == nil || *feb.Points[0].WorkingDays != 0 {
-		t.Errorf("February points = %+v, want C alone with labour 500 and no working day", feb.Points)
+		feb.Points[0].OpeningHours == nil || *feb.Points[0].OpeningHours != "0.00" {
+		t.Errorf("February points = %+v, want C alone with labour 500 and no opening hours", feb.Points)
 	}
 	sum, _ := decimal.NewFromString(*feb.Totals.Undistributed)
 	for _, p := range feb.Points {
@@ -666,11 +657,11 @@ func TestPayrollUndistributedSharedCosts(t *testing.T) {
 	if mar.Totals == nil || mar.Totals.Undistributed == nil || *mar.Totals.Undistributed != "0.00" {
 		t.Errorf("March totals = %+v, want undistributed 0.00", mar.Totals)
 	}
-	if len(mar.Points) != 2 || mar.Points[0].Name != "A" || mar.Points[0].WorkingDays == nil ||
-		*mar.Points[0].WorkingDays != 31 || *mar.Points[0].Share != "1000.00" ||
+	if len(mar.Points) != 2 || mar.Points[0].Name != "A" || mar.Points[0].OpeningHours == nil ||
+		*mar.Points[0].OpeningHours != "372.00" || *mar.Points[0].Share != "1000.00" ||
 		*mar.Points[0].AfterDistribution != "1000.00" || mar.Points[1].Name != "C" ||
 		*mar.Points[1].Share != "0.00" || *mar.Points[1].AfterDistribution != "500.00" {
-		t.Errorf("March points = %+v, want A with 31 days and a share of 1000, C with none", mar.Points)
+		t.Errorf("March points = %+v, want A with 372 hours and a share of 1000, C with none", mar.Points)
 	}
 
 	// A point's view shows nothing of it.

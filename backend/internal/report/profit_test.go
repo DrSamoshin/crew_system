@@ -136,7 +136,7 @@ func TestTheProfitOfAMonth(t *testing.T) {
 			t.Errorf("%s =\n%s, want\n%s", p.Points[i].Name, got, want)
 		}
 	}
-	// By category is the month report's table.
+	// By category.
 	if len(p.Categories) != 2 || p.Categories[0].Total.StringFixed(2) != "150.00" || !p.Categories[1].Equipment ||
 		p.Categories[1].Total.StringFixed(2) != "100.00" {
 		t.Errorf("by category = %+v", p.Categories)
@@ -211,6 +211,23 @@ func TestTheProfitOfAReaderOfPoints(t *testing.T) {
 		if len(p.Categories) == 0 || p.Categories[0].Shared != nil {
 			t.Errorf("with %s by category = %+v", c.right, p.Categories)
 		}
+	}
+
+	// Costs at A too, through a role without payroll.view: it does not reach every point shown, so no labour.
+	if _, err := pool.Exec(ctx, `WITH r AS (INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), 'point', $1, 'Costs at A', now(), now()) RETURNING id),
+		rr AS (INSERT INTO role_rights (id, role_id, "right") SELECT gen_random_uuid(), r.id, $4 FROM r),
+		er AS (INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+			SELECT gen_random_uuid(), e.id, r.id, '2025-01-01', now(), now() FROM employees e, r
+			WHERE e.user_id = $2 RETURNING id)
+		INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
+		SELECT gen_random_uuid(), er.id, $3::uuid, now() FROM er`, orgID, reader, pointA,
+		string(access.PointCostsView)); err != nil {
+		t.Fatal(err)
+	}
+	p, err := ReadProfit(ctx, pool, subject(t, pool, reader), 2026, time.November, false)
+	if err != nil || p.WithLabour || len(p.Points) != 2 || p.Points[1].Labour != nil {
+		t.Errorf("payroll.view at B of A and B: %+v %v", p, err)
 	}
 }
 
@@ -337,5 +354,55 @@ func TestCountsRefundsAndGoodsSentOnInTheProfit(t *testing.T) {
 		if c.got != c.want {
 			t.Errorf("%s: goods = %s, want %s", c.name, c.got, c.want)
 		}
+	}
+}
+
+// Internal income is only of orders to own points, less what is refunded in the month whenever the order was completed;
+// a delivery price given back to a guest is a refund on its own day.
+func TestInternalIncomeAndADeliveryGivenBack(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	one := func(sql string, args ...any) string {
+		t.Helper()
+		var s string
+		if err := pool.QueryRow(ctx, sql, args...).Scan(&s); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		return s
+	}
+	croissant := one(`WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Bakery', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Croissant', 'pcs', true, now(), now() FROM c RETURNING id::text`, orgID)
+	toB := func(number int, total, on string) string {
+		t.Helper()
+		return one(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, customer_point_id,
+			needed_on, total, completed_on, completed_at, created_by, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, $3::date, 'shipment', 'point', 'completed', $4, $3::date, $5::numeric,
+			$3::date, now(), $6, now(), now()) RETURNING id::text`, pointA, number, on, pointB, total, owner)
+	}
+	toB(1, "40", "2026-11-10")
+	// Completed in October at 100.00, 10.00 of it refunded in November.
+	october := toB(2, "100", "2026-10-30")
+	sent := one(`INSERT INTO order_lines (id, order_id, position, product_id, quantity, total, created_at)
+		VALUES (gen_random_uuid(), $1, 1, $2, 50, 100, now()) RETURNING id::text`, october, croissant)
+	one(`INSERT INTO order_lines (id, order_id, position, product_id, quantity, total, is_refund, original_line_id,
+		returned_to_stock, refunded_on, created_at) VALUES (gen_random_uuid(), $1, 1, $2, 5, 10, true, $3, false,
+		'2026-11-20', now()) RETURNING id::text`, october, croissant, sent)
+	// A guest's delivery completed in November, its price of 3.50 given back three days later.
+	one(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, guest_name, guest_phone,
+		guest_address, delivery_price, delivery_refunded_on, payment_method, paid_on, needed_on, total, completed_on,
+		completed_at, created_by, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 3, '2026-11-11', 'shipment', 'guest', 'completed', 'Anna', '+100', 'Main st 1',
+		3.50, '2026-11-14', 'cash', '2026-11-11', '2026-11-11', 8.70, '2026-11-11', now(), $2, now(), now())
+		RETURNING id::text`, pointA, owner)
+
+	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, false)
+	if err != nil || len(p.Points) == 0 || p.Points[0].Name != "A" {
+		t.Fatalf("profit = %+v %v", p, err)
+	}
+	got := strings.Join(strings.Fields(linesText(p.Points[0].Lines))[:5], " ")
+	if want := "8.70 0.00 3.50 5.20 30.00"; got != want {
+		t.Errorf("A = %s, want %s", got, want)
 	}
 }

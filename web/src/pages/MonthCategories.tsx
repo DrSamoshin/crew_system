@@ -6,19 +6,19 @@ import { type Money, useMoney } from "../lib/money";
 import { SHARED } from "./DesignCosts";
 import { sum } from "./DesignPayroll";
 
-// Costs by category of a month: a view of the month report, and of Profit with the month_economics feature.
-// See docs/web/costs.md#month-report.
+// Costs by category of a month, the second view of Profit. See docs/web/economics.md#profit and
+// docs/web/costs.md#month-report.
 
-type Category = components["schemas"]["MonthReportCategory"];
+type Category = components["schemas"]["MonthProfitCategory"];
 
 export const th =
   "h-10 border-b border-border-default px-4 text-caption font-semibold text-text-muted";
 
-export const linkClass =
+const linkClass =
   "rounded-control hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-accent-default";
 
 /** An amount that opens what it is made of; a dash for nothing. */
-export function Opens({
+function Opens({
   to,
   amount,
   money,
@@ -62,8 +62,8 @@ export function costsAddress(
 }
 
 /**
- * A row for each category with a cost in the month, one for the card fee while one is in force (the month_economics
- * feature, #1315) and one for the write-off of equipment: a table on a
+ * A row for each category with a cost in the month, one for the card fee while one is in force
+ * (#1315) and one for the write-off of equipment: a table on a
  * desktop, cards on a phone. `points` are the columns, in the order of the categories' amounts; `shared` says
  * whether the reader sees shared costs.
  */

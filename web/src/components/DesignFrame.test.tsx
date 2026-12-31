@@ -284,7 +284,7 @@ test("the name is the user's own, the same inside somebody else's organisation",
   expect(get).toHaveBeenCalledWith("/v1/me");
 });
 
-test("with the month report, Economics has its tab, the month is kept between the tabs, and Costs is not active on it", async () => {
+test("with Profit, Economics has its tab, the month is kept between the tabs, and Costs is not active on it", async () => {
   vi.mocked(token).mockResolvedValue("t1");
   stubGet({
     "/v1/me/organisations": { platform: false, organisations: [coffee] },
@@ -315,7 +315,7 @@ test("with the month report, Economics has its tab, the month is kept between th
   const nav = await screen.findByRole("navigation", { name: "Economics" });
   const tabs = within(nav).getAllByRole("link");
   expect(tabs.map((t) => [t.textContent, t.getAttribute("href")])).toEqual([
-    ["Month report", "/orgs/o1/costs/report?month=2026-11"],
+    ["Profit", "/orgs/o1/costs/report?month=2026-11"],
     ["Payroll", "/orgs/o1/payroll?month=2026-11"],
     ["Costs", "/orgs/o1/costs?month=2026-11"],
   ]);
@@ -328,6 +328,6 @@ test("with the month report, Economics has its tab, the month is kept between th
   expect(router.state.location.search).toBe("?month=2026-11");
   const back = within(
     screen.getByRole("navigation", { name: "Economics" }),
-  ).getByRole("link", { name: "Month report" });
+  ).getByRole("link", { name: "Profit" });
   expect(back.getAttribute("href")).toBe("/orgs/o1/costs/report?month=2026-11");
 });

@@ -46,7 +46,7 @@ const organisation = {
       salaries: "0.00",
       absences: "67.50",
       labour: "127.50",
-      working_days: 28,
+      opening_hours: "336.00",
       share: "450.00",
       after_distribution: "577.50",
     },
@@ -57,7 +57,7 @@ const organisation = {
       salaries: "0.00",
       absences: "0.00",
       labour: "42.50",
-      working_days: 28,
+      opening_hours: "336.00",
       share: "450.00",
       after_distribution: "492.50",
     },
@@ -225,7 +225,7 @@ test("the organisation's view: totals, warnings, points with their total and rul
   const centre = within(byPoint)
     .getByRole("rowheader", { name: "Centre" })
     .closest("tr") as HTMLElement;
-  for (const v of ["127.50", "28", "450.00", "577.50"]) {
+  for (const v of ["127.50", "336", "450.00", "577.50"]) {
     within(centre).getByText(v);
   }
   const total = within(byPoint)
@@ -234,11 +234,11 @@ test("the organisation's view: totals, warnings, points with their total and rul
   await scrollsInBlock(byPoint);
   pinsTotal(total);
   await scrollsInBlock(tables[1] as HTMLElement);
-  for (const v of ["102.50", "170.00", "56", "900.00", "1070.00"]) {
+  for (const v of ["102.50", "170.00", "672", "900.00", "1070.00"]) {
     within(total).getByText(v);
   }
   expect(within(total).getByText("102.50").className).toContain("text-right");
-  screen.getByText(/distributed by working days/);
+  screen.getByText(/distributed by opening hours:/);
   const byEmployee = tables[1] as HTMLElement;
   const vera = within(byEmployee)
     .getByText("Vera")
@@ -268,7 +268,7 @@ test("on a phone the payroll is by employee or by point", async () => {
   const station = screen.getByRole("listitem", { name: "Station" });
   within(station).getByText("492.50");
   within(station).getByText("after distribution");
-  within(station).getByText("Shared costs · 28 working days");
+  within(station).getByText("Shared costs · 336 opening hours");
   screen.getByText("2 things need attention");
 });
 
@@ -295,7 +295,7 @@ test("a point-level reader sees only their points' labour and parts", async () =
   expect(screen.queryByText("Organisation payroll")).toBeNull();
   expect(screen.queryByText("Shared costs")).toBeNull();
   expect(
-    screen.queryByRole("columnheader", { name: "Working days" }),
+    screen.queryByRole("columnheader", { name: "Opening hours" }),
   ).toBeNull();
   expect(screen.queryByRole("button", { name: /CSV/ })).toBeNull();
   expect(screen.queryByRole("rowheader", { name: "Total" })).toBeNull();
@@ -542,24 +542,20 @@ test("a point reader sees only the point's share, with no division", async () =>
   within(manager).getByText("800.00");
 });
 
-// month_economics (#1312): opening hours in place of working days.
+// Points open for different hours (#1312).
 const byHours = {
   ...organisation,
   points: organisation.points.map((p, i) => ({
     ...p,
-    working_days: undefined,
     opening_hours: i === 0 ? "390.00" : "312.50",
   })),
 };
 
-test("with the economics of a month the table by point has opening hours and names their rule", async () => {
+test("the table by point has opening hours and names their rule", async () => {
   stub({ "/v1/orgs/{org_id}/payroll": byHours });
-  renderAt("/orgs/o1/payroll?month=2026-02", { monthEconomics: true });
+  renderAt("/orgs/o1/payroll?month=2026-02");
 
   await screen.findByRole("columnheader", { name: "Opening hours" });
-  expect(
-    screen.queryByRole("columnheader", { name: "Working days" }),
-  ).toBeNull();
   const row = (name: string) =>
     within(
       screen.getByRole("rowheader", { name }).closest("tr") as HTMLElement,
@@ -575,13 +571,12 @@ test("with the economics of a month the table by point has opening hours and nam
     "Shared costs · 390 opening hours",
   );
   screen.getByText("Shared costs are distributed by opening hours");
-  expect(screen.queryByText(/working days/)).toBeNull();
 });
 
 test("in Russian the table by point has the hours of work", async () => {
   window.localStorage.setItem("crew.language", "ru");
   stub({ "/v1/orgs/{org_id}/payroll": byHours });
-  renderAt("/orgs/o1/payroll?month=2026-02", { monthEconomics: true });
+  renderAt("/orgs/o1/payroll?month=2026-02");
 
   await screen.findByRole("columnheader", { name: "Часы работы" });
   screen.getByText("Общие расходы распределяются по часам работы");
@@ -619,7 +614,7 @@ test("a salary with no shifts says it was divided by the opening hours of its po
       ],
     },
   });
-  renderAt("/orgs/o1/staff/e2/payroll?month=2026-11", { monthEconomics: true });
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-11");
 
   const table = await screen.findByRole("table");
   const line = (name: string) =>

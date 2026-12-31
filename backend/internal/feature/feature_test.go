@@ -296,9 +296,9 @@ func TestCatalogueListScrollsIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestMonthEconomicsIsOffInProduction(t *testing.T) {
-	if Production().MonthEconomics {
-		t.Fatal("Production().MonthEconomics = true, want false until the month_economics release task")
+func TestMonthEconomicsIsOnInProduction(t *testing.T) {
+	if !Production().MonthEconomics {
+		t.Fatal("Production().MonthEconomics = false, want true since the month_economics release task #1317")
 	}
 }
 

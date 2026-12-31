@@ -312,48 +312,6 @@ func TestCostPointsOverHTTP(t *testing.T) {
 	}
 }
 
-func TestMonthReportOverHTTP(t *testing.T) {
-	pool, signer, bearer := costsFixture(t)
-	get := func(h http.Handler, month string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/month-report?month="+month, nil)
-		r.Header.Set("Authorization", "Bearer "+bearer)
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, r)
-		return rec
-	}
-	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts(), web)
-	if rec := get(off, "2026-11"); rec.Code != http.StatusNotFound {
-		t.Errorf("while month_report is off: %d, want 404", rec.Code)
-	}
-	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithMonthReport(), web)
-	rec := get(on, "2026-11")
-	var m api.MonthReport
-	if err := json.NewDecoder(rec.Body).Decode(&m); err != nil || rec.Code != http.StatusOK || m.Month != "2026-11" ||
-		m.Totals.Total != "0.00" {
-		t.Errorf("on: %d %+v %v", rec.Code, m, err)
-	}
-	if rec := get(on, "2026-13"); rec.Code != http.StatusBadRequest {
-		t.Errorf("a bad month: %d, want 400", rec.Code)
-	}
-	// Without ingredients_report no ingredients or earnings; with it, what Claude's get_month_report answers
-	// too (#823): the same readMonthReport, its description naming them.
-	if rec := get(on, "2026-11"); strings.Contains(rec.Body.String(), `"ingredients"`) ||
-		strings.Contains(rec.Body.String(), `"shipment_profit"`) {
-		t.Errorf("ingredients while the feature is off: %s", rec.Body)
-	}
-	withIngredients := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithMonthReport().
-		WithIngredientsReport()
-	rec = get(Handler(withIngredients, web), "2026-11")
-	if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(body, `"ingredients":"0.00"`) ||
-		!strings.Contains(body, `"shipment_profit":"0.00"`) {
-		t.Errorf("with ingredients: %d %s", rec.Code, body)
-	}
-	if !withIngredients.claudeMoney().Ingredients ||
-		New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithMonthReport().claudeMoney().Ingredients {
-		t.Error("Claude's month report does not follow ingredients_report")
-	}
-}
-
 // The profit of a month (#1313): 404 without month_economics, and with it what Claude's get_month_report answers.
 func TestMonthProfitOverHTTP(t *testing.T) {
 	pool, signer, bearer := costsFixture(t)
@@ -369,6 +327,10 @@ func TestMonthProfitOverHTTP(t *testing.T) {
 	}
 	if rec := get(server(), "2026-11"); rec.Code != http.StatusNotFound {
 		t.Errorf("while month_economics is off: %d, want 404", rec.Code)
+	}
+	if rec := get(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithMonthEconomics(),
+		"2026-11"); rec.Code != http.StatusNotFound {
+		t.Errorf("while month_report is off: %d, want 404", rec.Code)
 	}
 	on := server().WithMonthEconomics()
 	rec := get(on, "2026-11")
@@ -417,8 +379,8 @@ func TestMonthProfitOverHTTP(t *testing.T) {
 	if rec := get(on, "2026-13"); rec.Code != http.StatusBadRequest {
 		t.Errorf("a bad month: %d, want 400", rec.Code)
 	}
-	if !on.claudeMoney().Profit || server().claudeMoney().Profit {
-		t.Error("Claude's month report does not follow month_economics")
+	if server().claudeMoney().MonthReport != nil {
+		t.Error("Claude's month report is offered while month_economics is off")
 	}
 }
 

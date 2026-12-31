@@ -3,25 +3,47 @@ import type { KeyboardEvent, ReactNode } from "react";
 
 import { Icon } from "../Icon";
 import { useT } from "../../lib/language";
+import { useWindowHeight } from "../../lib/window-height";
 
 // Table (docs/web/design.md, Components): Header, Row. A row opens its card; a chevron on the right
 // says so. Money and statuses are right-aligned. On a phone a list shows as cards with the same
 // fields (Patterns, Lists) — that is the screen's choice of layout, not the table's.
 export type Column = { label: string; align?: "left" | "right" };
 
+// A long list scrolls inside its block (docs/web/design.md, Patterns): the block reaches the bottom
+// of the window and is never lower than this, a few rows; in a lower window the page scrolls too.
+const lowest = 320;
+// A collapsed border does not move with a sticky cell, so the pinned head draws its own line.
+const pinnedHead =
+  "sticky top-0 z-10 bg-bg-subtle shadow-[inset_0_-1px_0_var(--color-border-default)]";
+const plainHead = "border-b border-border-default";
+
 export function Table({
   columns,
   opensRows = false,
+  scrolls = false,
   children,
 }: {
   columns: readonly Column[];
   // The rows open cards: the header keeps a column for their chevrons.
   opensRows?: boolean;
+  // The rows scroll inside the table under its head, down to the bottom of the window.
+  scrolls?: boolean;
   children: ReactNode;
 }) {
   const t = useT();
+  const { setElement, height } = useWindowHeight(scrolls);
+  const head = scrolls ? pinnedHead : plainHead;
   return (
-    <div className="overflow-x-auto rounded-card border border-border-default">
+    <div
+      ref={setElement}
+      style={
+        height === undefined
+          ? undefined
+          : { maxHeight: Math.max(lowest, height) }
+      }
+      className={`overflow-x-auto rounded-card border border-border-default ${scrolls ? "scroll-pt-10 overflow-y-auto" : ""}`}
+    >
       <table className="w-full border-collapse text-small text-text-primary">
         <thead className="bg-bg-subtle">
           <tr>
@@ -29,7 +51,7 @@ export function Table({
               <th
                 key={index}
                 scope="col"
-                className={`h-10 border-b border-border-default px-4 text-caption font-semibold text-text-muted ${
+                className={`h-10 ${head} px-4 text-caption font-semibold text-text-muted ${
                   column.align === "right" ? "text-right" : "text-left"
                 }`}
               >
@@ -37,7 +59,7 @@ export function Table({
               </th>
             ))}
             {opensRows && (
-              <th scope="col" className="w-10 border-b border-border-default">
+              <th scope="col" className={`w-10 ${head}`}>
                 <span className="sr-only">{t.common.open}</span>
               </th>
             )}

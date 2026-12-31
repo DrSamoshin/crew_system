@@ -117,7 +117,7 @@ A flag is the boundary of a feature. Decided 2026-12-13.
 - **The flag is a constant** in the code — also of new functionality built in one task,
   whose flag is `true` from the start
 - **A feature built in parts starts with its flag `false`.** The first task of the story declares
-  it, the last one sets it to `true`, and that change is the release. Parts reach production one by
+  it together with its own work, the last one sets it to `true`, and that change is the release. Parts reach production one by
   one and stay hidden until then
 - **The feature's logic sits behind its flag**, so where a feature begins and ends is visible in the
   code

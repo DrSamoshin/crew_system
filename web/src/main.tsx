@@ -10,6 +10,7 @@ import {
   CALENDAR,
   CATALOGUE,
   CATALOGUE_CARD_CLEAR,
+  CATALOGUE_LIST_SCROLLS,
   CLAUDE,
   CONSUMABLES,
   CONVERSION,
@@ -112,6 +113,7 @@ const router = createBrowserRouter(
     limitsTabAndCard: LIMITS_TAB_AND_CARD,
     catalogueCardClear: CATALOGUE_CARD_CLEAR,
     selectOwnList: SELECT_OWN_LIST,
+    catalogueListScrolls: CATALOGUE_LIST_SCROLLS,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

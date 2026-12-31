@@ -197,6 +197,40 @@ func splitMadeVAT(batches []batch, own, point worth, ownQty, pointQty, madeVAT d
 	return madeVAT.Sub(v), v
 }
 
+// madeAtItsPrice answers the VAT in what the point's own part of a movement really cost, when that part was made of goods
+// from own points and cost its price, so only the VAT tells it from goods bought, which splitMade takes it for. The
+// batches still there say so: one of the point's own and one of goods from own points make the whole VAT between them,
+// and no bought goods do.
+func madeAtItsPrice(batches []batch, own, point worth, ownQty, pointQty, madeVAT decimal.Decimal) (decimal.Decimal, bool) {
+	if own.made != nil || point.made == nil {
+		return decimal.Zero, false
+	}
+	// left says goods from own points that are there have the rest of the VAT.
+	left := func(ownVAT decimal.Decimal) bool {
+		part := worth{amount: point.amount, made: point.made, madeVAT: madeVAT.Sub(ownVAT)}
+		for i := range batches {
+			if batches[i].fromPoint && batches[i].comeTo(pointQty, part) {
+				return true
+			}
+		}
+		return false
+	}
+	if left(own.vat) {
+		return decimal.Zero, false
+	}
+	for i := range batches {
+		b := &batches[i]
+		if b.fromPoint || b.made == nil {
+			continue
+		}
+		v := ownQty.Mul(b.madeVAT).Round(4)
+		if b.comeTo(ownQty, worth{amount: own.amount, vat: own.vat, made: &own.amount, madeVAT: v}) && left(v) {
+			return v, true
+		}
+	}
+	return decimal.Zero, false
+}
+
 // offers reads the rate the organisation offers on a day, nil when it does not pay VAT then.
 func offers(ctx context.Context, conn db.DBTX, orgID pgtype.UUID) (func(day time.Time) *decimal.Decimal, error) {
 	changes, err := economics.VATChanges(ctx, conn, orgID)

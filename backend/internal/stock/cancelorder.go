@@ -172,6 +172,9 @@ func putBack(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decima
 	own, point := worth{amount: ownAmount, vat: w.vat}, worth{amount: pointAmount}
 	own.made, point.made = splitMade(batches, ownQty, ownAmount, pointQty, pointAmount, w.made, ownMayDiffer)
 	own.madeVAT, point.madeVAT = splitMadeVAT(batches, own, point, ownQty, pointQty, w.madeVAT)
+	if v, ok := madeAtItsPrice(batches, own, point, ownQty, pointQty, w.madeVAT); ok {
+		own.made, own.madeVAT, point.madeVAT = &ownAmount, v, w.madeVAT.Sub(v)
+	}
 	for _, part := range []struct {
 		quantity  decimal.Decimal
 		fromPoint bool

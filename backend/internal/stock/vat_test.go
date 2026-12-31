@@ -442,6 +442,34 @@ func TestSplittingTheVATOfWhatAMovementReallyCost(t *testing.T) {
 	}
 }
 
+// Goods the point made of goods from own points at a real cost equal to their price are told from bought ones by the VAT
+// alone when a movement of both kinds is cancelled.
+func TestGoodsMadeAtTheirPriceGetTheirVATBack(t *testing.T) {
+	two, half := dec("2"), dec("1.5")
+	bought := batch{prices: prices{price: two}}
+	made := batch{prices: prices{price: two, made: &two, madeVAT: dec("0.33")}}
+	internal := batch{prices: prices{price: dec("3"), made: &half, madeVAT: dec("0.25")}, fromPoint: true}
+	fifteen := dec("15")
+	own, point := worth{amount: dec("20")}, worth{amount: dec("30"), made: &fifteen}
+	for _, c := range []struct {
+		name    string
+		batches []batch
+		madeVAT string
+		want    string
+		ok      bool
+	}{
+		{"made", []batch{internal, bought, made}, "5.8", "3.3", true},
+		{"bought", []batch{internal, bought, made}, "2.5", "0", false},
+		{"no such goods there", []batch{internal, bought}, "5.8", "0", false},
+		{"the others gone", []batch{made}, "5.8", "0", false},
+	} {
+		got, ok := madeAtItsPrice(c.batches, own, point, dec("10"), dec("10"), dec(c.madeVAT))
+		if got.String() != c.want || ok != c.ok {
+			t.Errorf("%s = %s %v, want %s %v", c.name, got, ok, c.want, c.ok)
+		}
+	}
+}
+
 // A debt from before VAT paid by a supply takes the supply's VAT, and its rate can be corrected; goods dated before VAT have
 // none, though they were entered after it began.
 func TestTheRateOfABatchGoesByItsGoods(t *testing.T) {

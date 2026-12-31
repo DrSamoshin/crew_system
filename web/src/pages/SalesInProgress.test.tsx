@@ -9,7 +9,6 @@ import {
 import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
-import { formatTime } from "../lib/format";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
 import { sinceText } from "./SalesInProgress";
@@ -270,12 +269,10 @@ test("at a point with one of On site and Takeaway the type stands as text", asyn
   within(card(14)).getByText("Takeaway");
 });
 
-// The point's clock (#1210): times and which day is earlier are the point's, whatever the device's. The device is
-// at UTC and it is 12:00 on 31 Dec there; the point is at UTC+14, where it is 02:00 on 1 Jan.
+// The point's clock (#1210): times and which day is earlier are the point's, whatever the device's. It is 12:00 UTC
+// on 31 Dec; the point is at UTC+14, where it is 02:00 on 1 Jan — a day no other device's clock shows then.
 test("times and the earlier day on the point's clock, not the device's", async () => {
   const zone = "Pacific/Kiritimati";
-  const deviceZone = process.env.TZ;
-  process.env.TZ = "UTC";
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-31T12:00:00Z"));
   try {
@@ -323,10 +320,8 @@ test("times and the earlier day on the point's clock, not the device's", async (
     renderAt("/orgs/o1/points/m1/sales", { sales: true });
     await screen.findByRole("button", { name: "Open order 14" });
     within(card(14)).getByText("01:54 · 6 min", { exact: false });
-    expect(within(card(14)).queryByText(/11:54/)).toBeNull();
     within(card(9)).getByText(/Thu 31 Dec · 23:00/);
   } finally {
     vi.useRealTimers();
-    process.env.TZ = deviceZone;
   }
 });

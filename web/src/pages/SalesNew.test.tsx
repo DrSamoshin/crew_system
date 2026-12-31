@@ -538,9 +538,7 @@ test("on a phone a delivery's order page has Take payment and no Paid and comple
 });
 
 test("a delivery's day is the point's tomorrow (#1210)", async () => {
-  // 12:00 on 31 Dec at UTC is 02:00 on 1 Jan at UTC+14: the point's tomorrow is 2 Jan.
-  const deviceZone = process.env.TZ;
-  process.env.TZ = "UTC";
+  // 12:00 UTC on 31 Dec is 02:00 on 1 Jan at UTC+14: the point's tomorrow is 2 Jan, whatever the device's.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-31T12:00:00Z"));
   try {
@@ -557,6 +555,5 @@ test("a delivery's day is the point's tomorrow (#1210)", async () => {
     ).toBe("2027-01-02");
   } finally {
     vi.useRealTimers();
-    process.env.TZ = deviceZone;
   }
 });

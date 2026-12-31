@@ -14,7 +14,7 @@ import (
 )
 
 // WithVAT turns on the vat feature: the VAT of the organisation, set in the settings (with WithSettings), and the rate a
-// cost and equipment are entered with. It is given only while the flag is on. See
+// cost, equipment and a supply are entered with. It is given only while the flag is on. See
 // docs/operations/economics/point-economics.md#vat.
 func (s *Server) WithVAT() *Server {
 	s.vat = true
@@ -41,7 +41,7 @@ func vatsOf(all []economics.VAT) []api.Vat {
 	return out
 }
 
-// ListVat lists the changes of the organisation's VAT for whoever sees costs.
+// ListVat lists the changes of the organisation's VAT for whoever sees costs or enters sums.
 func (s *Server) ListVat(w http.ResponseWriter, r *http.Request, orgID api.OrgId) {
 	if !s.vat {
 		notFound(w, r)

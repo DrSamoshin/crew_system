@@ -61,14 +61,19 @@ type lastArrival struct {
 	internal  *decimal.Decimal
 	fromPoint bool
 	made      *decimal.Decimal
+	// vat and madeVAT are the VAT in price and in made (#1320).
+	vat, madeVAT decimal.Decimal
 }
 
 // into marks a move that brings a quantity into that batch: goods from an own point stay such goods, at both
-// their prices.
+// their prices, and what comes brings the VAT in them (#1320).
 func (l lastArrival) into(m Move, quantity decimal.Decimal) Move {
+	quantity = quantity.Round(4)
 	m.FromPoint = l.fromPoint
+	m.UnitVAT, m.VATAmount = l.vat, quantity.Mul(l.vat)
 	if l.made != nil {
-		m.Made = &Made{Price: *l.made, Amount: quantity.Round(4).Mul(*l.made)}
+		m.Made = &Made{Price: *l.made, Amount: quantity.Mul(*l.made), UnitVAT: l.madeVAT,
+			VATAmount: quantity.Mul(l.madeVAT)}
 	}
 	return m
 }
@@ -89,10 +94,16 @@ func lastBatch(ctx context.Context, q *db.Queries, point, product pgtype.UUID) (
 	if out.internal, err = optionalDec(b.InternalPrice); err != nil {
 		return lastArrival{}, false, err
 	}
+	if out.vat, err = parseDec(b.UnitVat); err != nil {
+		return lastArrival{}, false, err
+	}
 	// Without the feature what comes back is the point's own, as before.
 	if economicsOn(ctx) {
 		out.fromPoint = b.IsInternal
 		if out.made, err = optionalDec(b.MadePrice); err != nil {
+			return lastArrival{}, false, err
+		}
+		if out.madeVAT, err = parseDec(b.MadeVat); err != nil {
 			return lastArrival{}, false, err
 		}
 	}

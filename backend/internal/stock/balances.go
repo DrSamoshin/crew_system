@@ -66,9 +66,11 @@ type BatchRow struct {
 	ID            pgtype.UUID
 	UnitPrice     string
 	InternalPrice string
-	Quantity      string
-	Since         time.Time
-	Sum           string
+	// VATRate is the rate a correction of the price starts from, two decimals, empty when the batch takes none (#1320).
+	VATRate  string
+	Quantity string
+	Since    time.Time
+	Sum      string
 }
 
 // MovementRow is a movement as the page of a product shows it: its type, signed quantity, amount
@@ -470,6 +472,10 @@ func ProductAtPoint(ctx context.Context, conn db.DBTX, s *access.Subject, pointI
 	}
 	out := ProductStock{ContentQuantity: c.ContentQuantity, ContentUnit: c.ContentUnit,
 		Batches: make([]BatchRow, 0, len(rows)), Movements: []MovementRow{}}
+	rateOf, err := batchRates(ctx, q, conn, s, pointID)
+	if err != nil {
+		return ProductStock{}, err
+	}
 	onHand, cost := decimal.Zero, decimal.Zero
 	var last decimal.Decimal
 	var lastIn time.Time
@@ -500,6 +506,9 @@ func ProductAtPoint(ctx context.Context, conn db.DBTX, s *access.Subject, pointI
 					return ProductStock{}, err
 				}
 				b.InternalPrice = ip.Mul(per).Round(4).StringFixed(4)
+			}
+			if b.VATRate, err = rateOf(r); err != nil {
+				return ProductStock{}, err
 			}
 		}
 		out.Batches = append(out.Batches, b)

@@ -13,6 +13,7 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -59,6 +60,8 @@ type SupplyDraft struct {
 	// the restocking feature; RestComing says, when less came than was ordered, that the rest is still coming.
 	RestockLineID pgtype.UUID
 	RestComing    bool
+	// VAT is the rate of the VAT in the price or the total, given when the organisation pays it on the day (#1320).
+	VAT economics.Entry
 }
 
 // Supply is a supply as it is answered: its quantity in the card's base unit, its price per kilogram,
@@ -72,6 +75,8 @@ type Supply struct {
 	Quantity    string
 	Price       string
 	Amount      string
+	// VATRate is the rate it was entered with, two decimals, empty without one (#1320).
+	VATRate     string
 	OccurredOn  time.Time
 	EnteredAt   time.Time
 	EnteredBy   pgtype.UUID
@@ -137,7 +142,7 @@ func supplyOf(r db.LockSupplyRow, pointID pgtype.UUID, p db.StockProductRow) (Su
 		return Supply{}, fmt.Errorf("stock: the supply's amount %q: %w", r.Amount, err)
 	}
 	out := Supply{ID: r.ID, PointID: pointID, ProductID: r.ProductID, ProductName: p.Name, BaseUnit: p.BaseUnit,
-		Quantity: q.StringFixed(4), Amount: a.StringFixed(4), OccurredOn: r.OccurredOn.Time,
+		Quantity: q.StringFixed(4), Amount: a.StringFixed(4), VATRate: r.VatRate, OccurredOn: r.OccurredOn.Time,
 		EnteredAt: r.CreatedAt.Time, EnteredBy: r.UserID}
 	if q.IsPositive() {
 		out.Price = a.Mul(perPriceUnit(p.BaseUnit)).DivRound(q, 4).StringFixed(4)
@@ -165,7 +170,7 @@ func snapshot(ctx context.Context, q *db.Queries, point, product pgtype.UUID) (m
 	out := make(map[pgtype.UUID]audit.Fields, len(rows))
 	for _, r := range rows {
 		f := audit.Fields{"point_id": point, "product_id": product, "unit_price": r.UnitPrice,
-			"internal_price": nil, "quantity": r.Quantity, "last_in_at": r.LastInAt.Time}
+			"internal_price": nil, "unit_vat": r.UnitVat, "quantity": r.Quantity, "last_in_at": r.LastInAt.Time}
 		if r.InternalPrice != "" {
 			f["internal_price"] = r.InternalPrice
 		}
@@ -207,7 +212,8 @@ func unitPrice(quantity, amount decimal.Decimal) decimal.Decimal {
 // EnterSupply records goods received at a point: an ingredient, a quantity in its unit or in kg / l,
 // exactly one of a price per kilogram, litre or piece and a total for the quantity — zero allowed —
 // and a day, the point's today by default, not later and not before the product's last count. The
-// goods go into the batch at the price per base unit, with a supply movement. It needs
+// goods go into the batch at the price per base unit, with a supply movement. When the organisation pays VAT on the day it
+// is entered with its rate, and the batch and the movement keep the VAT in the price (#1320). It needs
 // point.stock.edit at the point and is recorded. See docs/operations/supply/supply.md.
 func EnterSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID, d SupplyDraft,
 	now time.Time) (Supply, error) {
@@ -227,9 +233,13 @@ func EnterSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 	if !ok {
 		return Supply{}, ErrSupplyPrice
 	}
+	request := map[string]any{"point_id": pointID, "product_id": d.ProductID, "quantity": d.Quantity, "unit": d.Unit,
+		"price": d.Price, "total": d.Total, "day": d.Day}
+	if d.VAT.On && d.VAT.Rate != nil {
+		request["vat_rate"] = *d.VAT.Rate
+	}
 	op := audit.Operation{Action: ActionEnterSupply, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
-		PointID: pointID, Request: map[string]any{"point_id": pointID, "product_id": d.ProductID,
-			"quantity": d.Quantity, "unit": d.Unit, "price": d.Price, "total": d.Total, "day": d.Day}}
+		PointID: pointID, Request: request}
 	var out Supply
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
@@ -266,7 +276,11 @@ func EnterSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		if byTotal {
 			price = paid.DivRound(quantity, 6)
 		}
-		m := Move{PointID: pointID, ProductID: d.ProductID, Type: MoveSupply, Day: day, UserID: s.UserID}
+		rate, err := economics.RateFor(ctx, q, s.OrgID, day, d.VAT, nil)
+		if err != nil {
+			return err
+		}
+		m := Move{PointID: pointID, ProductID: d.ProductID, Type: MoveSupply, Day: day, UserID: s.UserID, VATRate: rate}
 		// Receiving what was ordered (#1030): the line is an ordered one of this point and product.
 		var line *db.RestockLineInOrgRow
 		if d.RestockLineID.Valid && restockingOn(ctx) {
@@ -281,9 +295,13 @@ func EnterSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		}
 		// Entered by its total, the supply costs exactly that; by its price, the quantity times it.
 		amount := quantity.Mul(price.Round(6)).Round(4)
-		var id pgtype.UUID
 		if byTotal {
 			amount = paid
+		}
+		// Of the batch's own price, so equal prices with one rate are one batch.
+		m.UnitVAT, m.VATAmount = vatIn(price.Round(6), rate), vatIn(amount, rate).Round(4)
+		var id pgtype.UUID
+		if byTotal {
 			id, err = PutPaid(ctx, q, m, quantity, price, paid, now)
 		} else {
 			id, err = Put(ctx, q, m, quantity, price, nil, now)
@@ -300,6 +318,9 @@ func EnterSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 			"occurred_on": day.Format(time.DateOnly), "user_id": s.UserID}
 		if line != nil {
 			created["restock_line_id"] = line.ID
+		}
+		if rate != nil {
+			created["vat_rate"], created["vat_amount"] = rate.StringFixed(2), m.VATAmount.StringFixed(4)
 		}
 		change.Created("stock_movements", id, created)
 		if line != nil {
@@ -387,7 +408,14 @@ func CancelSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 		if err != nil {
 			return err
 		}
-		id, err := takeBack(ctx, q, m, quantity, amount, now)
+		cost := worth{amount: amount}
+		if cost.vat, err = parseDec(r.VatAmount); err != nil {
+			return err
+		}
+		if cost.rate, err = optionalDec(r.VatRate); err != nil {
+			return err
+		}
+		id, err := takeBackOf(ctx, q, m, quantity, cost, false, now)
 		if err != nil {
 			return err
 		}
@@ -418,38 +446,25 @@ func CancelSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 	return out, nil
 }
 
-// takeBack takes a supply's quantity out of the batch at its price, without walking the others, and
-// gives the batch back the arrival before the supply. The batch is the one whose price makes the
-// supply's amount; when it is gone, a batch at that price goes negative.
-func takeBack(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal.Decimal,
+// takeBackOf takes a quantity that came in, a supply's, out of the batch at its price, without walking the others, and
+// gives the batch back the arrival before it. The batch is the one whose prices make what the quantity cost: its amount,
+// what it really cost (#1336) and the VAT in both (#1320); when it is gone, a batch at those prices goes negative. With
+// made it takes back goods an order made, whose batch may carry an internal price (#798).
+func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decimal, w worth, made bool,
 	now time.Time) (pgtype.UUID, error) {
-	return takeBackOf(ctx, q, m, quantity, amount, nil, false, now)
-}
-
-// takeBackOf is takeBack; with made it takes back goods an order made, whose batch may carry an
-// internal price (#798). really is what the goods really cost, nil when not known: they leave the batch at both
-// their costs (#1336).
-func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal.Decimal,
-	really *decimal.Decimal, made bool, now time.Time) (pgtype.UUID, error) {
 	batches, err := lockBatches(ctx, q, m.PointID, m.ProductID)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
-	guess := unitPrice(quantity, amount)
-	var madePrice *decimal.Decimal
-	if really != nil {
-		d := unitPrice(quantity, *really)
-		madePrice = &d
-	}
+	price := w.per(quantity)
 	var at *batch
 	for i := range batches {
 		b := &batches[i]
 		// What is taken back came into the point's own batches, never one of goods from an own point (#1149).
-		if b.fromPoint || (b.internal != nil && !made) || !makes(quantity, b.price, amount) ||
-			!madeAt(quantity, b.made, really) {
+		if b.fromPoint || (b.internal != nil && !made) || !b.comeTo(quantity, w) {
 			continue
 		}
-		if at == nil || b.away(guess, madePrice).LessThan(at.away(guess, madePrice)) {
+		if at == nil || b.away(price).LessThan(at.away(price)) {
 			at = b
 		}
 	}
@@ -458,41 +473,30 @@ func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity, amount dec
 		return pgtype.UUID{}, err
 	}
 	var batchID pgtype.UUID
-	price := guess
 	if at != nil {
-		price, madePrice, batchID = at.price, at.made, at.id
+		price, batchID = at.prices, at.id
+	}
+	pn, vn, mn, mvn, err := price.stored()
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	if at != nil {
 		if err := q.TakeFromBatch(ctx, db.TakeFromBatchParams{ID: at.id, Quantity: qn, Now: ts(now)}); err != nil {
 			return pgtype.UUID{}, fmt.Errorf("stock: take the supply back: %w", err)
 		}
 	} else {
-		pn, err := numeric(price, 6)
-		if err != nil {
-			return pgtype.UUID{}, err
-		}
-		mn, err := optional(madePrice)
-		if err != nil {
-			return pgtype.UUID{}, err
-		}
 		neg, err := numeric(quantity.Neg(), 4)
 		if err != nil {
 			return pgtype.UUID{}, err
 		}
 		if batchID, err = q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID,
-			UnitPrice: pn, MadePrice: mn, Quantity: neg, Now: ts(now)}); err != nil {
+			UnitPrice: pn, MadePrice: mn, UnitVat: vn, MadeVat: mvn, Quantity: neg, Now: ts(now)}); err != nil {
 			return pgtype.UUID{}, fmt.Errorf("stock: take the supply back: %w", err)
 		}
 	}
 	// No longer an arrival: the batch keeps the arrival at its price before this one, or none.
-	pn, err := numeric(price, 6)
-	if err != nil {
-		return pgtype.UUID{}, err
-	}
-	mn, err := optional(madePrice)
-	if err != nil {
-		return pgtype.UUID{}, err
-	}
 	prev, err := q.PreviousArrival(ctx, db.PreviousArrivalParams{PointID: m.PointID, ProductID: m.ProductID,
-		Excluded: m.CancelsID, UnitPrice: pn, MadePrice: mn})
+		Excluded: m.CancelsID, UnitPrice: pn, MadePrice: mn, UnitVat: vn, MadeVat: mvn})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return pgtype.UUID{}, fmt.Errorf("stock: find the arrival before: %w", err)
 	}
@@ -506,21 +510,7 @@ func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity, amount dec
 	if err := restoreLastArrival(ctx, q, m, batches, made, now); err != nil {
 		return pgtype.UUID{}, err
 	}
-	if really != nil {
-		d := really.Neg()
-		really = &d
-	}
-	return record(ctx, q, m, quantity.Neg(), amount.Neg(), decimal.Zero, really, now)
-}
-
-// away is how far a batch's price, and what its goods really cost where both are known, stand from those read
-// from a movement (#1336).
-func (b *batch) away(price decimal.Decimal, made *decimal.Decimal) decimal.Decimal {
-	d := b.price.Sub(price).Abs()
-	if b.made != nil && made != nil {
-		d = d.Add(b.made.Sub(*made).Abs())
-	}
-	return d
+	return record(ctx, q, m, quantity.Neg(), w.neg(), decimal.Zero, now)
 }
 
 // restoreLastArrival makes the arrival before a cancelled supply the last one again: its batch holds
@@ -539,30 +529,23 @@ func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []ba
 	if err != nil {
 		return fmt.Errorf("stock: an arrival's quantity %q: %w", a.Quantity, err)
 	}
-	amount, err := decimal.NewFromString(a.Amount)
-	if err != nil {
-		return fmt.Errorf("stock: an arrival's amount %q: %w", a.Amount, err)
-	}
-	really, err := optionalDec(a.MadeAmount)
+	w, err := readWorth(a.Amount, a.VatAmount, a.MadeAmount, a.MadeVatAmount)
 	if err != nil {
 		return err
 	}
-	guess := unitPrice(quantity, amount)
-	var madePrice *decimal.Decimal
-	if really != nil {
-		d := unitPrice(quantity, *really)
-		madePrice = &d
+	if w.rate, err = optionalDec(a.VatRate); err != nil {
+		return err
 	}
+	price := w.per(quantity)
 	var at *batch
 	for i := range batches {
 		b := &batches[i]
 		// An arrival of goods from an own point holds its batch of such goods, at both prices (#1313), any other the
 		// point's own (#1149).
-		if b.fromPoint != a.FromPoint || (b.internal != nil && !made) || !makes(quantity, b.price, amount) ||
-			!madeAt(quantity, b.made, really) {
+		if b.fromPoint != a.FromPoint || (b.internal != nil && !made) || !b.comeTo(quantity, w) {
 			continue
 		}
-		if at == nil || b.away(guess, madePrice).LessThan(at.away(guess, madePrice)) {
+		if at == nil || b.away(price).LessThan(at.away(price)) {
 			at = b
 		}
 	}
@@ -570,7 +553,7 @@ func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []ba
 	if at != nil {
 		id = at.id
 	} else {
-		pn, err := numeric(guess, 6)
+		pn, vn, mn, mvn, err := price.stored()
 		if err != nil {
 			return err
 		}
@@ -578,12 +561,8 @@ func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []ba
 		if err != nil {
 			return err
 		}
-		mn, err := optional(madePrice)
-		if err != nil {
-			return err
-		}
 		if id, err = q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID,
-			UnitPrice: pn, IsInternal: a.FromPoint, MadePrice: mn, Quantity: zero, Now: ts(now)}); err != nil {
+			UnitPrice: pn, IsInternal: a.FromPoint, MadePrice: mn, UnitVat: vn, MadeVat: mvn, Quantity: zero, Now: ts(now)}); err != nil {
 			return fmt.Errorf("stock: bring the batch of the last arrival back: %w", err)
 		}
 	}

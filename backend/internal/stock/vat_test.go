@@ -1,0 +1,443 @@
+package stock
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/shopspring/decimal"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+)
+
+// The VAT in what is in stock (#1320, the vat feature). See docs/operations/economics/point-economics.md#vat.
+
+// paysVAT makes the organisation pay VAT from December 2026, 21% offered, on a database as after the contract step
+// (#1322): the key without the VAT is gone, so two batches may differ only by it.
+func paysVAT(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	for _, sql := range []string{
+		`DROP INDEX IF EXISTS stock_balances_made_identity_key`,
+		`INSERT INTO org_vat (id, org_id, starts_on, pays, rate, created_at, updated_at)
+			SELECT gen_random_uuid(), id, '2026-12-01', true, 21, now(), now() FROM organisations`,
+	} {
+		if _, err := pool.Exec(context.Background(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func at(rate string) economics.Entry { return economics.Entry{On: true, Rate: &rate} }
+
+// vatBatches describes a product's batches at a point, oldest first: quantity, price and the VAT in it, and after "+" for
+// goods from own points or "~" for the point's own made of them what they really cost and the VAT in that.
+func vatBatches(t *testing.T, pool *pgxpool.Pool, point, product pgtype.UUID) string {
+	t.Helper()
+	var s string
+	if err := pool.QueryRow(context.Background(), `SELECT COALESCE(string_agg(trim_scale(quantity)::text || '@' ||
+		trim_scale(unit_price)::text || '(' || trim_scale(unit_vat)::text || ')' ||
+		CASE WHEN made_price IS NULL THEN CASE WHEN is_internal THEN '+' ELSE '' END
+			ELSE CASE WHEN is_internal THEN '+' ELSE '~' END || trim_scale(made_price)::text || '(' ||
+				trim_scale(made_vat)::text || ')' END, ',' ORDER BY created_at, id), '')
+		FROM stock_balances WHERE point_id = $1 AND product_id = $2`, point, product).Scan(&s); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// vatMoved describes the movements of a query's id: the amount and the VAT in it, and what it really cost, "-" for none,
+// with the VAT in that.
+func vatMoved(t *testing.T, pool *pgxpool.Pool, where string, args ...any) string {
+	t.Helper()
+	var s string
+	if err := pool.QueryRow(context.Background(), `SELECT trim_scale(amount)::text || '(' || trim_scale(vat_amount)::text ||
+		')|' || COALESCE(trim_scale(made_amount)::text, '-') || '(' || trim_scale(made_vat_amount)::text || ')'
+		FROM stock_movements WHERE `+where, args...).Scan(&s); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestASupplyKeepsItsVAT(t *testing.T) {
+	pool := fixture(t)
+	paysVAT(t, pool)
+	ctx := context.Background()
+	q := db.New(pool)
+	s := subject(t, pool, keeper)
+	point, flour := uuid(t, mira), productID(t, pool, "flour")
+	minute := 0
+	enter := func(total string, vat economics.Entry, on *time.Time) (Supply, error) {
+		minute++
+		return EnterSupply(ctx, pool, s, point, SupplyDraft{ProductID: flour, Quantity: "1", Unit: "kg", Total: total,
+			Day: on, VAT: vat}, now.Add(time.Duration(minute)*time.Minute))
+	}
+	must := func(total string, vat economics.Entry, on *time.Time) Supply {
+		t.Helper()
+		got, err := enter(total, vat, on)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	check := func(when, want string) {
+		t.Helper()
+		if got := vatBatches(t, pool, point, flour); got != want {
+			t.Errorf("%s: %s, want %s", when, got, want)
+		}
+	}
+	// 12.10 with 2.10 of VAT in it; the same price from a seller who charged none is another batch.
+	if got := must("12.10", at("21"), nil); got.VATRate != "21.00" ||
+		vatMoved(t, pool, "id = $1", got.ID) != "12.1(2.1)|-(0)" {
+		t.Errorf("a supply = %+v", got)
+	}
+	must("12.10", at("0"), nil)
+	last := must("12.10", at("21.00"), nil)
+	check("two rates at one price", "2000@0.0121(0.0021),1000@0.0121(0)")
+
+	// The rate is asked for on a day when VAT is paid, and only then.
+	november := day("2026-11-30")
+	if _, err := enter("12.10", economics.Entry{On: true}, nil); !errors.Is(err, economics.ErrVATRateMissing) {
+		t.Errorf("without a rate: %v", err)
+	}
+	if _, err := enter("12.10", at("21"), &november); !errors.Is(err, economics.ErrVATNotTaken) {
+		t.Errorf("a rate before VAT is paid: %v", err)
+	}
+	if _, err := enter("12.10", at("101"), nil); !errors.Is(err, economics.ErrRate) {
+		t.Errorf("a rate above 100: %v", err)
+	}
+
+	// What leaves takes the VAT of the batches walked.
+	_, id, err := Take(ctx, q, Move{PointID: point, ProductID: flour, Type: MoveSale, Day: day("2026-12-27")},
+		dec("2500"), now.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := vatMoved(t, pool, "id = $1", id); got != "-30.25(-4.2)|-(0)" {
+		t.Errorf("what was sold = %s", got)
+	}
+	// A cancelled supply leaves its own batch with its VAT.
+	if _, err := CancelSupply(ctx, pool, s, point, last.ID, now.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := vatMoved(t, pool, "cancels_id = $1", last.ID); got != "-12.1(-2.1)|-(0)" {
+		t.Errorf("the cancellation = %s", got)
+	}
+	check("cancelled", "-1000@0.0121(0.0021),500@0.0121(0)")
+	arrival, ok, err := lastBatch(ctx, q, point, flour)
+	if err != nil || !ok || !arrival.vat.IsZero() {
+		t.Errorf("the last arrival = %+v %v %v, want the supply without VAT", arrival, ok, err)
+	}
+}
+
+// Goods entered for a day before VAT was paid have none, whenever they are used; and a price that does not divide evenly
+// is one batch however often it is entered and cancelled.
+func TestTheVATOfASupplyBeforeItWasPaidAndOfAnUnevenPrice(t *testing.T) {
+	pool := fixture(t)
+	paysVAT(t, pool)
+	ctx := context.Background()
+	s := subject(t, pool, keeper)
+	point, flour, milk := uuid(t, mira), productID(t, pool, "flour"), card(t, pool, "Milk", "g")
+	november := day("2026-11-30")
+	old, err := EnterSupply(ctx, pool, s, point, SupplyDraft{ProductID: milk, Quantity: "1", Unit: "kg", Total: "12.10",
+		Day: &november, VAT: economics.Entry{On: true}}, now)
+	if err != nil || old.VATRate != "" {
+		t.Fatalf("before VAT = %+v %v", old, err)
+	}
+	_, id, err := Take(ctx, db.New(pool), Move{PointID: point, ProductID: milk, Type: MoveSale, Day: day("2026-12-27")},
+		dec("1000"), now.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := vatMoved(t, pool, "id = $1", id); got != "-12.1(0)|-(0)" {
+		t.Errorf("used in a month with VAT = %s", got)
+	}
+
+	draft := SupplyDraft{ProductID: flour, Quantity: "3", Unit: "kg", Total: "10.00", VAT: at("21")}
+	for i := range 2 {
+		when := now.Add(time.Duration(i) * time.Hour)
+		got, err := EnterSupply(ctx, pool, s, point, draft, when)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b := vatBatches(t, pool, point, flour); b != "3000@0.003333(0.000578)" {
+			t.Errorf("round %d: %s", i, b)
+		}
+		if m := vatMoved(t, pool, "id = $1", got.ID); m != "10(1.7355)|-(0)" {
+			t.Errorf("round %d: the supply = %s", i, m)
+		}
+		if _, err := CancelSupply(ctx, pool, s, point, got.ID, when.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if b := vatBatches(t, pool, point, flour); b != "0@0.003333(0.000578)" {
+			t.Errorf("round %d cancelled: %s", i, b)
+		}
+	}
+}
+
+// Flour made for 1.20 with 0.20 of VAT is received from an own point at 2.00: no VAT for the point, 0.20 for the
+// organisation. With 0.10 of the point's sugar, 0.02 of it VAT, it becomes buns with 0.02 and 0.22 of VAT; a cancellation
+// brings everything back; sold, found over and sent on, the buns keep both.
+func TestWhatIsMadeCarriesTheVATOfWhatItWasMadeOf(t *testing.T) {
+	pool := fixture(t)
+	paysVAT(t, pool)
+	ctx := WithEconomics(WithSales(WithOrderReserve(context.Background())))
+	q := db.New(pool)
+	dough, bun, sugar := bakery(t, pool)
+	flour := productID(t, pool, "flour")
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit", "point.stock.view",
+		"point.prices.view")
+	point, receiver := uuid(t, mira), uuid(t, soho)
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true WHERE id = $1`, point); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Put(ctx, q, Move{PointID: point, ProductID: flour, Type: MoveTransferIn, Day: day("2026-12-26"),
+		FromPoint: true, Made: &Made{Price: dec("0.0012"), Amount: dec("1.2"), UnitVAT: dec("0.0002"),
+			VATAmount: dec("0.2")}}, dec("1000"), dec("0.002"), nil, now.Add(-2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Put(ctx, q, Move{PointID: point, ProductID: sugar, Type: MoveSupply, Day: day("2026-12-26"),
+		UnitVAT: dec("0.002"), VATAmount: dec("0.02")}, dec("10"), dec("0.01"), nil, now.Add(-2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string, product pgtype.UUID, want string) {
+		t.Helper()
+		if got := vatBatches(t, pool, point, product); got != want {
+			t.Errorf("%s: %s, want %s", when, got, want)
+		}
+	}
+	bake := func(at time.Time) pgtype.UUID {
+		t.Helper()
+		lines := []OrderLineDraft{{ProductID: dough, Quantity: "1", Unit: "kg"},
+			{ProductID: bun, Quantity: "10", Unit: "pcs"}}
+		o, err := OpenOrder(ctx, pool, s, point, lines, nil, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := CompleteOrder(ctx, pool, s, point, o.ID, lines, "", false, at); err != nil {
+			t.Fatal(err)
+		}
+		return o.ID
+	}
+	first := bake(now)
+	check("dough made", dough, "0@0.002(0)~0.0012(0.0002)")
+	check("buns made", bun, "10@0.21(0.002)~0.13(0.022)")
+	if _, err := CancelOrder(ctx, pool, s, point, first, false, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	check("flour brought back", flour, "1000@0.002(0)+0.0012(0.0002)")
+	check("sugar brought back", sugar, "10@0.01(0.002)")
+	check("buns taken back", bun, "0@0.21(0.002)~0.13(0.022)")
+	if n := countRows(t, pool, `SELECT count(*) FROM stock_movements c JOIN stock_movements m ON m.id = c.cancels_id
+		WHERE c.vat_amount <> -m.vat_amount OR c.made_vat_amount <> -m.made_vat_amount`); n != 0 {
+		t.Errorf("%d cancelling movements do not bring back the VAT of what they cancel", n)
+	}
+
+	bake(now.Add(2 * time.Minute))
+	_, sold, err := Take(ctx, q, Move{PointID: point, ProductID: bun, Type: MoveSale, Day: day("2026-12-27")}, dec("2"),
+		now.Add(3*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := vatMoved(t, pool, "id = $1", sold); got != "-0.42(-0.004)|-0.26(-0.044)" {
+		t.Errorf("sold = %s", got)
+	}
+	// The way a count and a refund bring goods in.
+	last, ok, err := lastBatch(ctx, q, point, bun)
+	if err != nil || !ok {
+		t.Fatalf("the last batch = %+v %v %v", last, ok, err)
+	}
+	back, err := Put(ctx, q, last.into(Move{PointID: point, ProductID: bun, Type: MoveRefund, Day: day("2026-12-27")},
+		dec("2")), dec("2"), last.price, last.internal, now.Add(4*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := vatMoved(t, pool, "id = $1", back); got != "0.42(0.004)|0.26(0.044)" {
+		t.Errorf("brought back = %s", got)
+	}
+	check("buns after the return", bun, "10@0.21(0.002)~0.13(0.022)")
+
+	when := now.Add(5 * time.Minute)
+	o, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: receiver, NeededOn: day("2026-12-28"),
+		Lines: []ShipLineDraft{{ProductID: bun, Quantity: "10", Unit: "pcs"}}}, when)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := CompleteOrder(ctx, pool, s, point, o.ID, nil, "", true, when)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReceiveShipment(ctx, pool, s, receiver, done.ShipmentID,
+		[]ShipmentLineDraft{{ProductID: bun, Quantity: "8", Unit: "pcs"}}, when); err != nil {
+		t.Fatal(err)
+	}
+	if got := vatBatches(t, pool, receiver, bun); got != "8@0.5(0)+0.13(0.022)" {
+		t.Errorf("buns at Soho = %s, want no VAT in the internal price", got)
+	}
+	if got := vatMoved(t, pool, "shipment_id = $1 AND type = 'transfer_in'", done.ShipmentID); got != "4(0)|1.04(0.176)" {
+		t.Errorf("the receipt = %s", got)
+	}
+}
+
+// A conversion carries the VAT over, and its cancellation brings it back.
+func TestAConversionCarriesTheVAT(t *testing.T) {
+	pool := fixture(t)
+	paysVAT(t, pool)
+	coffeeCards(t, pool)
+	ctx := context.Background()
+	point := uuid(t, mira)
+	pack, coffee := productID(t, pool, "Kenya pack"), productID(t, pool, "Coffee main")
+	s := subject(t, pool, keeper)
+	if _, err := EnterSupply(ctx, pool, s, point, SupplyDraft{ProductID: pack, Quantity: "1", Unit: "pcs", Total: "24.20",
+		VAT: at("21")}, now); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Convert(ctx, pool, s, point, ConversionDraft{FromProductID: pack, FromQuantity: "1", FromUnit: "pcs",
+		ToProductID: coffee, ToQuantity: "1000", ToUnit: "g"}, now.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := vatBatches(t, pool, point, coffee); got != "1000@0.0242(0.0042)" {
+		t.Errorf("coffee = %s", got)
+	}
+	if _, err := CancelConversion(ctx, pool, s, point, c.ID, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := vatBatches(t, pool, point, pack); got != "1@24.2(4.2)" {
+		t.Errorf("the pack after the cancellation = %s", got)
+	}
+	if got := vatBatches(t, pool, point, coffee); got != "0@0.0242(0.0042)" {
+		t.Errorf("coffee after the cancellation = %s", got)
+	}
+}
+
+func TestABatchsPriceIsCorrectedWithItsVAT(t *testing.T) {
+	pool := fixture(t)
+	paysVAT(t, pool)
+	ctx := WithVAT(WithEconomics(WithSales(context.Background())))
+	q := db.New(pool)
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit", "point.stock.view",
+		"point.prices.view", "point.prices.edit")
+	point, flour := uuid(t, mira), productID(t, pool, "flour")
+	enter := func(total, rate string, minute int) {
+		t.Helper()
+		if _, err := EnterSupply(ctx, pool, s, point, SupplyDraft{ProductID: flour, Quantity: "1", Unit: "kg", Total: total,
+			VAT: at(rate)}, now.Add(time.Duration(minute)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Goods from before VAT was paid, goods from an own point, and two supplies.
+	if _, err := Put(ctx, q, Move{PointID: point, ProductID: flour, Type: MoveSupply, Day: day("2026-11-20")}, dec("1000"),
+		dec("0.01"), nil, time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Put(ctx, q, Move{PointID: point, ProductID: flour, Type: MoveTransferIn, Day: day("2026-12-20"),
+		FromPoint: true}, dec("1000"), dec("0.02"), nil, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	enter("12.10", "21", 1)
+	enter("24.20", "0", 2)
+	read := func() []BatchRow {
+		t.Helper()
+		got, err := ProductAtPoint(ctx, pool, s, point, flour, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Batches
+	}
+	rows := read()
+	rates := ""
+	for _, b := range rows {
+		rates += b.VATRate + ";"
+	}
+	if rates != ";;21.00;0.00;" {
+		t.Fatalf("the rates of the batches = %s", rates)
+	}
+	change := func(b BatchRow, price string, vat economics.Entry) (BatchRow, error) {
+		return ChangeBatchPrice(ctx, pool, s, point, b.ID, price, vat, now.Add(time.Hour))
+	}
+	for name, b := range map[string]BatchRow{"before VAT": rows[0], "from an own point": rows[1]} {
+		if _, err := change(b, "30", at("21")); !errors.Is(err, economics.ErrVATNotTaken) {
+			t.Errorf("%s with a rate: %v", name, err)
+		}
+	}
+	if _, err := change(rows[2], "30", economics.Entry{On: true}); !errors.Is(err, economics.ErrVATRateMissing) {
+		t.Errorf("without a rate: %v", err)
+	}
+	// At the price of the other batch with another VAT they stay two; with its VAT it absorbs this one.
+	if got, err := change(rows[2], "24.20", at("21")); err != nil || got.VATRate != "21.00" || got.UnitPrice != "24.2000" {
+		t.Errorf("a new price = %+v %v", got, err)
+	}
+	const others = "1000@0.01(0),1000@0.02(0)+,"
+	if got := vatBatches(t, pool, point, flour); got != others+"1000@0.0242(0.0042),1000@0.0242(0)" {
+		t.Errorf("one price, two rates: %s", got)
+	}
+	if got, err := change(rows[2], "24.20", at("0")); err != nil || got.ID != rows[3].ID {
+		t.Errorf("the VAT alone = %+v %v", got, err)
+	}
+	if got := vatBatches(t, pool, point, flour); got != others+"2000@0.0242(0)" {
+		t.Errorf("absorbed: %s", got)
+	}
+}
+
+// Whoever enters supplies reads what the organisation offers; whoever only sees the stock does not.
+func TestTheVATOfferedIsReadByWhoEntersSupplies(t *testing.T) {
+	pool := fixture(t)
+	paysVAT(t, pool)
+	ctx := context.Background()
+	if all, err := economics.VATForEntry(ctx, pool, subject(t, pool, keeper)); err != nil || len(all) != 1 {
+		t.Errorf("with stock.edit: %v %v", all, err)
+	}
+	if _, err := economics.VATForEntry(ctx, pool, subject(t, pool, buyer)); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("with stock.view: %v", err)
+	}
+}
+
+func TestTheRateOfABatch(t *testing.T) {
+	for _, c := range []struct{ price, vat, want string }{
+		{"0.0085", "0.001475", "21"},
+		{"0.0085", "0.000737", "9.5"},
+		{"0.0085", "0", "0"},
+		{"0", "0", "21"},
+		{"0.00001", "0.000002", "21"},
+		{"0.21", "0.002", "0.96"}, // made of goods with and without VAT
+	} {
+		if got := batchRate(dec(c.price), dec(c.vat), dec("21")); got.String() != c.want {
+			t.Errorf("%s with %s of VAT = %s, want %s", c.price, c.vat, got, c.want)
+		}
+	}
+}
+
+// The parts of what a movement of both own goods and goods from own points really cost keep the VAT in them.
+func TestSplittingTheVATOfWhatAMovementReallyCost(t *testing.T) {
+	known := func(s string) *decimal.Decimal {
+		if s == "" {
+			return nil
+		}
+		d := dec(s)
+		return &d
+	}
+	made, vat := dec("1.5"), dec("0.25")
+	there := []batch{{prices: prices{price: dec("2"), made: &made, madeVAT: vat}, fromPoint: true}}
+	for _, c := range []struct {
+		name                               string
+		batches                            []batch
+		ownVAT, own, point, madeVAT, wants string
+	}{
+		{"one cost", nil, "3", "", "", "0", "0 0"},
+		{"own goods bought", nil, "3", "", "15", "5", "0 2"},
+		{"the others at one price", nil, "1", "12", "", "4", "4 0"},
+		{"both made, the others there", there, "1", "12", "15", "4", "1.5 2.5"},
+		{"both made, none there", nil, "1", "12", "12", "4", "2 2"},
+	} {
+		own, point := splitMadeVAT(c.batches, worth{amount: dec("20"), vat: dec(c.ownVAT), made: known(c.own)},
+			worth{amount: dec("20"), made: known(c.point)}, dec("10"), dec("10"), dec(c.madeVAT))
+		if got := own.String() + " " + point.String(); got != c.wants {
+			t.Errorf("%s = %s, want %s", c.name, got, c.wants)
+		}
+	}
+}

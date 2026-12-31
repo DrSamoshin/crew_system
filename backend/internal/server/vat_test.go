@@ -95,3 +95,77 @@ func TestVATOverHTTP(t *testing.T) {
 		t.Errorf("deleting one to come: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// The rate of a supply and of a batch's price over HTTP (#1320): asked for while the organisation pays VAT, and neither
+// asked for nor answered while the feature is off.
+func TestTheVATOfASupplyOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	const point, flour = "00000000-0000-0000-0000-0000000000c7", "00000000-0000-0000-0000-0000000000c8"
+	for _, c := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+			VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', now(), now())`, []any{point, costsOrgID}},
+		{`WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+				VALUES (gen_random_uuid(), $2, 'Bakery', now(), now()) RETURNING id)
+			INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+			SELECT $1, $2, id, 'Flour', 'g', true, now(), now() FROM c`, []any{flour, costsOrgID}},
+		{`INSERT INTO org_vat (id, org_id, starts_on, pays, rate, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, '2026-12-01', true, 21, now(), now())`, []any{costsOrgID}},
+	} {
+		if _, err := pool.Exec(t.Context(), c.sql, c.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	orgs := &Orgs{Pool: pool, Tokens: signer, Now: func() time.Time { return now }}
+	server := func() *Server { return New(pinger{}, "abc").WithOrgs(orgs).WithStock() }
+	off, on := Handler(server(), web), Handler(server().WithVAT(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	supply := func(vat string) string {
+		return `{"product_id":"` + flour + `","quantity":"1","unit":"kg","total":"12.10"` + vat + `}`
+	}
+	for _, c := range []struct {
+		h          http.Handler
+		body, want string
+		status     int
+	}{
+		{on, supply(""), "vat_rate_missing", http.StatusBadRequest},
+		{on, supply(`,"vat_rate":"21","date":"2026-11-30"`), "vat_not_taken", http.StatusConflict},
+		{on, supply(`,"vat_rate":"21"`), `"vat_rate":"21.00"`, http.StatusCreated},
+	} {
+		if rec := do(c.h, http.MethodPost, "/supplies", c.body); rec.Code != c.status ||
+			!strings.Contains(rec.Body.String(), c.want) {
+			t.Errorf("%s: %d %s, want %s", c.body, rec.Code, rec.Body, c.want)
+		}
+	}
+	var got api.ProductStock
+	if err := json.NewDecoder(do(on, http.MethodGet, "/products/"+flour, "").Body).Decode(&got); err != nil ||
+		len(got.Batches) != 1 || got.Batches[0].VatRate == nil || *got.Batches[0].VatRate != "21.00" {
+		t.Fatalf("the product = %+v %v", got, err)
+	}
+	price := "/batches/" + got.Batches[0].Id.String() + "/price"
+	if rec := do(on, http.MethodPut, price, `{"price":"10"}`); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), "vat_rate_missing") {
+		t.Errorf("a price without a rate: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPut, price, `{"price":"10","vat_rate":"9.5"}`); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"vat_rate":"9.50"`) {
+		t.Errorf("a price with a rate: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(off, http.MethodGet, "/products/"+flour, ""); rec.Code != http.StatusOK ||
+		strings.Contains(rec.Body.String(), "vat") {
+		t.Errorf("the product while off: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(off, http.MethodPost, "/supplies", strings.Replace(supply(`,"vat_rate":"21"`), "12.10", "7", 1)); rec.Code !=
+		http.StatusCreated || strings.Contains(rec.Body.String(), "vat") {
+		t.Errorf("a supply while off: %d %s", rec.Code, rec.Body)
+	}
+}

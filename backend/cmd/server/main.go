@@ -97,7 +97,7 @@ func run() error {
 			if flags.MonthEconomics {
 				api.WithMonthEconomics()
 			}
-			// VAT in the settings, and the rate of a cost and of equipment.
+			// VAT in the settings, and the rate of a cost, of equipment and of a supply.
 			if flags.VAT {
 				api.WithVAT()
 			}

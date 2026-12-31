@@ -125,6 +125,7 @@ func supplyToAPI(sp stock.Supply) api.Supply {
 		price := sp.Price
 		out.Price = &price
 	}
+	out.VatRate = opt(sp.VATRate)
 	if sp.EnteredBy.Valid {
 		by := openapi_types.UUID(sp.EnteredBy.Bytes)
 		out.EnteredBy = &by
@@ -152,7 +153,7 @@ func (s *Server) EnterSupply(w http.ResponseWriter, r *http.Request, orgID api.O
 		return
 	}
 	d := stock.SupplyDraft{ProductID: pgtype.UUID{Bytes: body.ProductId, Valid: true}, Quantity: body.Quantity,
-		Unit: string(body.Unit)}
+		Unit: string(body.Unit), VAT: s.vatEntry(body.VatRate)}
 	if body.Price != nil {
 		d.Price = *body.Price
 	}
@@ -303,7 +304,7 @@ func (s *Server) GetProductStock(w http.ResponseWriter, r *http.Request, orgID a
 		out.Reserving = &reserving
 	}
 	for _, b := range got.Batches {
-		out.Batches = append(out.Batches, api.StockBatch{Id: b.ID.Bytes, UnitPrice: opt(b.UnitPrice),
+		out.Batches = append(out.Batches, api.StockBatch{Id: b.ID.Bytes, UnitPrice: opt(b.UnitPrice), VatRate: opt(b.VATRate),
 			InternalPrice: opt(b.InternalPrice), Quantity: b.Quantity, Since: b.Since, Sum: opt(b.Sum)})
 	}
 	for _, m := range got.Movements {
@@ -340,12 +341,12 @@ func (s *Server) ChangeBatchPrice(w http.ResponseWriter, r *http.Request, orgID 
 		return
 	}
 	b, err := stock.ChangeBatchPrice(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		pgtype.UUID{Bytes: batchID, Valid: true}, body.Price, s.orgs.Now())
+		pgtype.UUID{Bytes: batchID, Valid: true}, body.Price, s.vatEntry(body.VatRate), s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, api.StockBatch{Id: b.ID.Bytes, UnitPrice: opt(b.UnitPrice),
+	writeJSON(w, http.StatusOK, api.StockBatch{Id: b.ID.Bytes, UnitPrice: opt(b.UnitPrice), VatRate: opt(b.VATRate),
 		InternalPrice: opt(b.InternalPrice), Quantity: b.Quantity, Since: b.Since, Sum: opt(b.Sum)})
 }
 

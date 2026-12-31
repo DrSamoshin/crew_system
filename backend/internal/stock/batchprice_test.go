@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -57,17 +58,17 @@ func TestABatchsPriceIsCorrected(t *testing.T) {
 	}
 
 	// The same price: untouched.
-	b, err := ChangeBatchPrice(ctx, pool, s, point, batchAt(t, ctx, q, point, flour, "0.0085"), "8.50", now)
+	b, err := ChangeBatchPrice(ctx, pool, s, point, batchAt(t, ctx, q, point, flour, "0.0085"), "8.50", economics.Entry{}, now)
 	if err != nil || b.UnitPrice != "8.5000" || b.Quantity != "1000.0000" {
 		t.Fatalf("the same price = %+v %v", b, err)
 	}
 	// Corrected in place.
-	b, err = ChangeBatchPrice(ctx, pool, s, point, batchAt(t, ctx, q, point, flour, "0.0085"), "8.00", now)
+	b, err = ChangeBatchPrice(ctx, pool, s, point, batchAt(t, ctx, q, point, flour, "0.0085"), "8.00", economics.Entry{}, now)
 	if err != nil || b.UnitPrice != "8.0000" || stockOf(t, pool, point, flour) != "0.008000×1000.0000,0.009500×500.0000" {
 		t.Fatalf("in place = %+v %v, stock %s", b, err, stockOf(t, pool, point, flour))
 	}
 	// To a price another batch has: that one absorbs it, keeping the later arrival.
-	b, err = ChangeBatchPrice(ctx, pool, s, point, batchAt(t, ctx, q, point, flour, "0.0095"), "8", now)
+	b, err = ChangeBatchPrice(ctx, pool, s, point, batchAt(t, ctx, q, point, flour, "0.0095"), "8", economics.Entry{}, now)
 	if err != nil || b.Quantity != "1500.0000" || stockOf(t, pool, point, flour) != "0.008000×1500.0000" {
 		t.Fatalf("merged = %+v %v, stock %s", b, err, stockOf(t, pool, point, flour))
 	}
@@ -82,11 +83,11 @@ func TestABatchsPriceIsCorrected(t *testing.T) {
 		AND payload::text LIKE '%"unit_price": "0.008500"%' AND payload::text LIKE '%"unit_price": "0.008000"%'`); n != 1 {
 		t.Errorf("audit records with the old and the new price = %d, want 1", n)
 	}
-	if _, err := ChangeBatchPrice(ctx, pool, s, point, b.ID, "8.005", now); !errors.Is(err, ErrBatchPrice) {
+	if _, err := ChangeBatchPrice(ctx, pool, s, point, b.ID, "8.005", economics.Entry{}, now); !errors.Is(err, ErrBatchPrice) {
 		t.Errorf("three decimals: %v", err)
 	}
 	// Without prices.edit it is refused.
-	if _, err := ChangeBatchPrice(ctx, pool, subject(t, pool, keeper), point, b.ID, "7", now); !errors.Is(err, access.ErrNotFound) {
+	if _, err := ChangeBatchPrice(ctx, pool, subject(t, pool, keeper), point, b.ID, "7", economics.Entry{}, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without prices.edit: %v", err)
 	}
 }

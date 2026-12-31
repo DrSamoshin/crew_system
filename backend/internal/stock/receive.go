@@ -195,9 +195,9 @@ type orderShare struct {
 	cost *sentCost
 }
 
-// sentCost is what a quantity sent to another point really cost.
+// sentCost is what a quantity sent to another point really cost, with the VAT in it (#1320).
 type sentCost struct {
-	quantity, amount decimal.Decimal
+	quantity, amount, vat decimal.Decimal
 }
 
 // of is what a part of the quantity sent really cost, and a base unit of it.
@@ -206,7 +206,8 @@ func (c *sentCost) of(quantity decimal.Decimal) *Made {
 		return nil
 	}
 	amount := c.amount.Mul(quantity).Div(c.quantity).Round(4)
-	return &Made{Price: c.amount.DivRound(c.quantity, 6), Amount: amount}
+	return &Made{Price: c.amount.DivRound(c.quantity, 6), Amount: amount, UnitVAT: c.vat.DivRound(c.quantity, 6),
+		VATAmount: c.vat.Mul(quantity).Div(c.quantity).Round(4)}
 }
 
 // of is a quantity's share of the line's sum, two decimals.
@@ -242,7 +243,11 @@ func orderSharesOf(ctx context.Context, q *db.Queries, orderID pgtype.UUID) (map
 			if err != nil {
 				return nil, err
 			}
-			costs[r.ProductID] = &sentCost{quantity: quantity, amount: *made}
+			vat, err := parseDec(r.MadeVatAmount)
+			if err != nil {
+				return nil, err
+			}
+			costs[r.ProductID] = &sentCost{quantity: quantity, amount: *made, vat: vat}
 		}
 	}
 	out := make(map[pgtype.UUID]orderShare, len(lines))
@@ -279,7 +284,7 @@ func receiveOrderLine(ctx context.Context, q *db.Queries, s *access.Subject, cha
 			return err
 		}
 		// Goods from an own point: with the sales feature they keep to batches of their own (#1149), and with
-		// month_economics both prices (#1313).
+		// month_economics both prices (#1313). Their price has no VAT, what they really cost keeps its own (#1320).
 		in := Move{PointID: receiverID, ProductID: productID, Type: MoveTransferIn, Day: receiverDay, UserID: s.UserID,
 			ShipmentID: shipmentID, FromPoint: true, Made: share.cost.of(accepted)}
 		id, err := PutPaid(ctx, q, in, accepted, pays.Div(accepted).Round(6), pays, now)

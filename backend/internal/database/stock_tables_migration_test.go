@@ -31,6 +31,8 @@ func TestStockTablesAsDocumented(t *testing.T) {
 			"inventory_id uuid NULL",
 			// Added by #1313 with month_economics.
 			"made_amount numeric(14,4) NULL",
+			// Added by #1320 with vat.
+			"made_vat_amount numeric(14,4) NOT NULL",
 			"occurred_on date NOT NULL",
 			// Added by #794 with orders.
 			"order_id uuid NULL",
@@ -43,6 +45,9 @@ func TestStockTablesAsDocumented(t *testing.T) {
 			"shipment_id uuid NULL",
 			"type character varying(20) NOT NULL",
 			"user_id uuid NULL",
+			// Added by #1320 with vat.
+			"vat_amount numeric(14,4) NOT NULL",
+			"vat_rate numeric(5,2) NULL",
 		},
 		"inventories": {
 			"applied_at timestamp with time zone NULL",

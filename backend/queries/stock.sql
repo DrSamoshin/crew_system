@@ -35,11 +35,11 @@ ORDER BY LOWER(c.name), c.id;
 -- A movement, append-only (#777): every change to a balance writes one. See
 -- docs/operations/stock/stock-movements.md.
 INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, internal_amount, made_amount,
-                             user_id, inventory_id, cancels_id, order_id, shipment_id, converts_id, restock_line_id, occurred_on,
+                             vat_amount, made_vat_amount, vat_rate, user_id, inventory_id, cancels_id, order_id, shipment_id, converts_id, restock_line_id, occurred_on,
                              created_at)
 VALUES (gen_random_uuid(), @point_id, @product_id, @type, @quantity::numeric, @amount::numeric,
         @internal_amount::numeric, sqlc.narg(made_amount)::numeric,
-        sqlc.narg(user_id)::uuid, sqlc.narg(inventory_id)::uuid, sqlc.narg(cancels_id)::uuid,
+        @vat_amount::numeric, @made_vat_amount::numeric, sqlc.narg(vat_rate)::numeric, sqlc.narg(user_id)::uuid, sqlc.narg(inventory_id)::uuid, sqlc.narg(cancels_id)::uuid,
         sqlc.narg(order_id)::uuid, sqlc.narg(shipment_id)::uuid, sqlc.narg(converts_id)::uuid,
         sqlc.narg(restock_line_id)::uuid, @occurred_on, @now)
 RETURNING id;
@@ -48,7 +48,8 @@ RETURNING id;
 -- A product's batches at a point, oldest first by when they were created — the FIFO order — locked
 -- until the transaction ends (#779). See docs/operations/stock/stock-balances.md.
 SELECT id, unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price,
-       quantity::text AS quantity, last_in_at, is_internal, COALESCE(made_price::text, '')::text AS made_price
+       quantity::text AS quantity, last_in_at, created_at, is_internal,
+       COALESCE(made_price::text, '')::text AS made_price, unit_vat::text AS unit_vat, made_vat::text AS made_vat
 FROM stock_balances
 WHERE point_id = @point_id AND product_id = @product_id
 ORDER BY created_at, id
@@ -57,13 +58,15 @@ FOR UPDATE;
 -- name: InsertBatch :one
 -- A batch of goods from an own point is is_internal (#1149), apart from the point's own goods at the same price;
 -- made_price is what a base unit of them really cost the point that made it, null when not known (#1313). The point's
--- own goods made or converted of such goods have it too, where it differs from their price (#1336).
-INSERT INTO stock_balances (id, point_id, product_id, unit_price, internal_price, is_internal, made_price, quantity,
-                            last_in_at, created_at, updated_at)
+-- own goods made or converted of such goods have it too, where it differs from their price (#1336). unit_vat and
+-- made_vat are the VAT in the two prices, none when not given (#1320).
+INSERT INTO stock_balances (id, point_id, product_id, unit_price, internal_price, is_internal, made_price, unit_vat,
+                            made_vat, quantity, last_in_at, created_at, updated_at)
 VALUES (gen_random_uuid(), @point_id, @product_id, @unit_price::numeric, sqlc.narg(internal_price)::numeric,
-        @is_internal, sqlc.narg(made_price)::numeric, @quantity::numeric, @now, @now, @now)
+        @is_internal, sqlc.narg(made_price)::numeric, COALESCE(sqlc.narg(unit_vat)::numeric, 0),
+        COALESCE(sqlc.narg(made_vat)::numeric, 0), @quantity::numeric, @now, @now, @now)
 -- Two first arrivals, or two first deductions, at once: the second tops up the batch the first made.
-ON CONFLICT (point_id, product_id, unit_price, internal_price, is_internal, made_price)
+ON CONFLICT (point_id, product_id, unit_price, internal_price, is_internal, made_price, unit_vat, made_vat)
 DO UPDATE SET quantity = stock_balances.quantity + EXCLUDED.quantity, last_in_at = EXCLUDED.last_in_at,
               updated_at = EXCLUDED.updated_at
 RETURNING id;
@@ -76,11 +79,13 @@ WHERE id = @id;
 
 -- name: RepriceBatch :exec
 -- A supply into a negative batch: it pays the debt at its own price, and the batch takes that price; it is the
--- point's own goods (#1149), with what they really cost when they were converted of goods from own points (#1336).
+-- point's own goods (#1149), with what they really cost when they were converted of goods from own points (#1336), and
+-- the VAT in both (#1320).
 UPDATE stock_balances
 SET unit_price = @unit_price::numeric, internal_price = sqlc.narg(internal_price)::numeric,
     quantity = quantity + @quantity::numeric, is_internal = false,
-    made_price = sqlc.narg(made_price)::numeric, last_in_at = @now, updated_at = @now
+    made_price = sqlc.narg(made_price)::numeric, unit_vat = @unit_vat::numeric, made_vat = @made_vat::numeric,
+    last_in_at = @now, updated_at = @now
 WHERE id = @id;
 
 -- name: TakeFromBatch :exec
@@ -116,7 +121,8 @@ FROM products WHERE org_id = @org_id AND id = @id;
 -- A supply — its movement — at the point, with its cancellation if any, locked until the transaction
 -- ends.
 SELECT m.id, m.product_id, m.quantity::text AS quantity, m.amount::text AS amount, m.occurred_on, m.created_at,
-       m.user_id, c.created_at AS cancelled_at, c.user_id AS cancelled_by, m.restock_line_id
+       m.user_id, c.created_at AS cancelled_at, c.user_id AS cancelled_by, m.restock_line_id,
+       m.vat_amount::text AS vat_amount, COALESCE(m.vat_rate::text, '')::text AS vat_rate
 FROM stock_movements m
 LEFT JOIN stock_movements c ON c.cancels_id = m.id
 WHERE m.id = @id AND m.point_id = @point_id AND m.type = 'supply'
@@ -136,7 +142,8 @@ SELECT EXISTS (
 -- whatever was cancelled: the arrival before a cancelled supply. What a conversion brought in is an arrival
 -- too (#995). A movement's price is read from its
 -- amount: its quantity times the price, within what rounding the price to six decimals and the amount
--- to four can move it. Batches at one price may differ by what they really cost (#1336), read the same way.
+-- to four can move it. Batches at one price may differ by what they really cost (#1336) and by the VAT in both (#1320),
+-- read the same way; a VAT is rounded twice, after the price and after itself, so it may be off by twice as much.
 SELECT max(m.created_at)::timestamptz AS last_in
 FROM stock_movements m
 WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.id <> @excluded AND m.quantity > 0
@@ -144,6 +151,8 @@ WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.id <> @exclude
   AND abs((m.quantity * sqlc.arg(unit_price)::numeric) - m.amount) <= (m.quantity * 0.0000005) + 0.00005
   AND ((sqlc.narg(made_price)::numeric IS NULL AND m.made_amount IS NULL)
        OR abs((m.quantity * sqlc.narg(made_price)::numeric) - m.made_amount) <= (m.quantity * 0.0000005) + 0.00005)
+  AND abs((m.quantity * @unit_vat::numeric) - m.vat_amount) <= (m.quantity * 0.000001) + 0.0001
+  AND abs((m.quantity * @made_vat::numeric) - m.made_vat_amount) <= (m.quantity * 0.000001) + 0.0001
   AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = m.id);
 
 -- name: SetBatchLastIn :exec
@@ -154,11 +163,12 @@ UPDATE stock_balances SET last_in_at = @last_in, updated_at = @now WHERE id = @i
 -- conversion's included (#995); whether it brought goods from an own point (#1149) and what they really cost,
 -- empty when not known (#1313). Goods from own points at no price have no internal_amount: a receipt that keeps what
 -- they really cost, or a count's surplus at a zero sum, is of such goods; what was made or converted of them is the
--- point's own (#1336).
+-- point's own (#1336). With the VAT in both amounts (#1320).
 SELECT m.created_at, m.quantity::text AS quantity, m.amount::text AS amount,
        (m.internal_amount <> 0 OR (m.made_amount IS NOT NULL
          AND (m.type = 'transfer_in' OR (m.type = 'inventory' AND m.amount = 0))))::boolean AS from_point,
-       COALESCE(m.made_amount::text, '')::text AS made_amount
+       COALESCE(m.made_amount::text, '')::text AS made_amount, m.vat_amount::text AS vat_amount,
+       m.made_vat_amount::text AS made_vat_amount, COALESCE(m.vat_rate::text, '')::text AS vat_rate
 FROM stock_movements m
 WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.id <> @excluded AND m.quantity > 0
   AND m.type IN ('supply', 'opening', 'inventory', 'made', 'transfer_in', 'converted_in')
@@ -182,7 +192,7 @@ SELECT EXISTS (SELECT 1 FROM stock_movements WHERE cancels_id = @id);
 -- name: BatchesOf :many
 -- A product's batches at a point as the audit log records them.
 SELECT id, unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price,
-       quantity::text AS quantity, last_in_at
+       quantity::text AS quantity, last_in_at, unit_vat::text AS unit_vat
 FROM stock_balances
 WHERE point_id = @point_id AND product_id = @product_id;
 
@@ -221,7 +231,7 @@ WHERE p.org_id = @org_id AND p.id = @id;
 -- name: ProductBatches :many
 -- A product's batches at a point, oldest first, with since when each is there.
 SELECT id, unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price,
-       quantity::text AS quantity, created_at, last_in_at
+       quantity::text AS quantity, created_at, last_in_at, is_internal, unit_vat::text AS unit_vat
 FROM stock_balances
 WHERE point_id = @point_id AND product_id = @product_id
 ORDER BY created_at, id;
@@ -244,7 +254,8 @@ ORDER BY m.created_at DESC, m.id DESC;
 SELECT id, product_id FROM stock_balances WHERE id = @id AND point_id = @point_id;
 
 -- name: SetBatchPrice :exec
-UPDATE stock_balances SET unit_price = @unit_price::numeric, updated_at = @now WHERE id = @id;
+UPDATE stock_balances SET unit_price = @unit_price::numeric, unit_vat = @unit_vat::numeric, updated_at = @now
+WHERE id = @id;
 
 -- name: AbsorbBatch :exec
 -- A batch takes another's quantity, keeping the later of the two arrivals.
@@ -354,9 +365,9 @@ SELECT id, name FROM product_categories WHERE org_id = @org_id AND id = @id;
 
 -- name: StockLastBatch :one
 -- The batch of the last price of a product at a point, with its internal price: a count's surplus comes
--- into it (#784). Whether it holds goods from an own point, and what they really cost (#1313).
+-- into it (#784). Whether it holds goods from an own point, what they really cost (#1313) and the VAT in both (#1320).
 SELECT unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price, is_internal,
-       COALESCE(made_price::text, '')::text AS made_price
+       COALESCE(made_price::text, '')::text AS made_price, unit_vat::text AS unit_vat, made_vat::text AS made_vat
 FROM stock_balances
 WHERE point_id = @point_id AND product_id = @product_id AND last_in_at > '0001-01-02'
 ORDER BY last_in_at DESC, created_at DESC, id DESC
@@ -586,9 +597,12 @@ GROUP BY o.point_id, COALESCE(l.discount_name, '');
 -- name: LockConversion :one
 -- A conversion at the point (#997): its converted_out, locked until the transaction ends, with the
 -- converted_in joined to it and the cancellation of the converted_out if any; the part of its amount from goods of
--- own points (#1149), and what it really cost, empty when not known (#1313); the same of the converted_in (#1336).
+-- own points (#1149), and what it really cost, empty when not known (#1313); the same of the converted_in (#1336); and
+-- the VAT in each (#1320).
 SELECT o.id, o.product_id AS from_product_id, (-o.quantity)::text AS from_quantity, (-o.amount)::text AS amount,
        (-o.internal_amount)::text AS internal_amount, COALESCE((-o.made_amount)::text, '')::text AS made_amount,
+       (-o.vat_amount)::text AS vat_amount, (-o.made_vat_amount)::text AS made_vat_amount,
+       i.vat_amount::text AS to_vat_amount, i.made_vat_amount::text AS to_made_vat_amount,
        o.occurred_on, o.created_at, o.user_id, i.id AS in_id, i.product_id AS to_product_id,
        i.quantity::text AS to_quantity, COALESCE(i.made_amount::text, '')::text AS to_made_amount,
        c.created_at AS cancelled_at, c.user_id AS cancelled_by

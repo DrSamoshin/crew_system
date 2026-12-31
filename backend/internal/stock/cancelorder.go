@@ -153,27 +153,30 @@ func sortedNamed(list []NamedProduct) []NamedProduct {
 // own points (#1149) goes back into a batch of such goods, the rest into the point's own. That part is non-zero
 // only for movements written while sales were on, so with the feature off everything goes back as before. made is
 // what the movement took really cost, nil when not known: the part from own points goes back at both its prices
-// (#1313), and so does the point's own part made of such goods (#1336).
-func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromPoints decimal.Decimal,
-	made *decimal.Decimal, now time.Time) (pgtype.UUID, error) {
+// (#1313), and so does the point's own part made of such goods (#1336). The VAT in the amount is all of the own part,
+// goods from own points having none (#1320).
+func putBack(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decimal, w worth, fromPoints decimal.Decimal,
+	now time.Time) (pgtype.UUID, error) {
 	batches, err := lockBatches(ctx, q, m.PointID, m.ProductID)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
-	ownQty, ownAmount, pointQty, pointAmount := splitBack(quantity, amount, fromPoints)
+	ownQty, ownAmount, pointQty, pointAmount := splitBack(quantity, w.amount, fromPoints)
 	ownMayDiffer := false
-	if made != nil && !ownQty.IsZero() && !pointQty.IsZero() {
+	if w.made != nil && !ownQty.IsZero() && !pointQty.IsZero() {
 		if ownMayDiffer, err = q.MadeOfOwnPoints(ctx, db.MadeOfOwnPointsParams{PointID: m.PointID,
 			ProductID: m.ProductID}); err != nil {
 			return pgtype.UUID{}, fmt.Errorf("stock: look for goods made of goods from own points: %w", err)
 		}
 	}
-	ownMade, pointMade := splitMade(batches, ownQty, ownAmount, pointQty, pointAmount, made, ownMayDiffer)
+	own, point := worth{amount: ownAmount, vat: w.vat}, worth{amount: pointAmount}
+	own.made, point.made = splitMade(batches, ownQty, ownAmount, pointQty, pointAmount, w.made, ownMayDiffer)
+	own.madeVAT, point.madeVAT = splitMadeVAT(batches, own, point, ownQty, pointQty, w.madeVAT)
 	for _, part := range []struct {
-		quantity, amount decimal.Decimal
-		fromPoint        bool
-		made             *decimal.Decimal
-	}{{ownQty, ownAmount, false, ownMade}, {pointQty, pointAmount, true, pointMade}} {
+		quantity  decimal.Decimal
+		fromPoint bool
+		worth
+	}{{ownQty, false, own}, {pointQty, true, point}} {
 		if part.quantity.IsZero() {
 			continue
 		}
@@ -183,8 +186,7 @@ func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromP
 		}
 		var at *batch
 		for i := range batches {
-			if batches[i].fromPoint == part.fromPoint && makes(part.quantity, batches[i].price, part.amount) &&
-				madeAt(part.quantity, batches[i].made, part.made) {
+			if batches[i].fromPoint == part.fromPoint && batches[i].comeTo(part.quantity, part.worth) {
 				at = &batches[i]
 				break
 			}
@@ -195,21 +197,12 @@ func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromP
 			}
 			continue
 		}
-		pn, err := numeric(unitPrice(part.quantity, part.amount), 6)
-		if err != nil {
-			return pgtype.UUID{}, err
-		}
-		var madePrice *decimal.Decimal
-		if part.made != nil {
-			d := unitPrice(part.quantity, *part.made)
-			madePrice = &d
-		}
-		mn, err := optional(madePrice)
+		pn, vn, mn, mvn, err := part.per(part.quantity).stored()
 		if err != nil {
 			return pgtype.UUID{}, err
 		}
 		id, err := q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID, UnitPrice: pn,
-			IsInternal: part.fromPoint, MadePrice: mn, Quantity: qn, Now: ts(now)})
+			IsInternal: part.fromPoint, MadePrice: mn, UnitVat: vn, MadeVat: mvn, Quantity: qn, Now: ts(now)})
 		if err != nil {
 			return pgtype.UUID{}, fmt.Errorf("stock: put the goods back: %w", err)
 		}
@@ -217,7 +210,7 @@ func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromP
 			return pgtype.UUID{}, fmt.Errorf("stock: mark the batch as no arrival: %w", err)
 		}
 	}
-	return record(ctx, q, m, quantity, amount, pointAmount, made, now)
+	return record(ctx, q, m, quantity, w, pointAmount, now)
 }
 
 // splitMade divides what a movement took really cost between the point's own goods and goods from own points
@@ -329,7 +322,7 @@ func cancelCompleted(ctx context.Context, q *db.Queries, s *access.Subject, chan
 		if err != nil {
 			return err
 		}
-		really, err := optionalDec(r.MadeAmount)
+		w, err := readWorth(r.Amount, r.VatAmount, r.MadeAmount, r.MadeVatAmount)
 		if err != nil {
 			return err
 		}
@@ -341,13 +334,9 @@ func cancelCompleted(ctx context.Context, q *db.Queries, s *access.Subject, chan
 			CancelsID: r.ID, OrderID: o.ID}
 		var id pgtype.UUID
 		if r.Type == MoveMade {
-			id, err = takeBackOf(ctx, q, m, qty, amount, really, true, now)
+			id, err = takeBackOf(ctx, q, m, qty, w, true, now)
 		} else {
-			if really != nil {
-				d := really.Neg()
-				really = &d
-			}
-			id, err = putBack(ctx, q, m, qty.Neg(), amount.Neg(), fromPoints.Neg(), really, now)
+			id, err = putBack(ctx, q, m, qty.Neg(), w.neg(), fromPoints.Neg(), now)
 		}
 		if err != nil {
 			return err

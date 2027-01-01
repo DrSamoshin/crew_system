@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, catalogue, recipes, prices]
 sources: []
 related: [../operations/catalog/product-fields.md, _index.md, stock.md, costs.md, design.md, languages.md, ../operations/catalog/product.md, ../operations/catalog/recipes.md, ../operations/catalog/pricing.md, ../operations/catalog/units.md, ../operations/access/rights-and-roles.md, design/screens/catalogue/_index.md, ../first-feature.md, ../operations/stock/conversion.md, sales.md, ../operations/catalog/consumables.md, schedule.md]
-updated: 2026-12-31
+updated: 2027-01-01
 stable: false
 ---
 
@@ -17,9 +17,12 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 `prices.edit` at the point — see
 [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-catalogue).
 
+Two tabs under the title, as [Employees](staff.md) has them: **Cards** and **Categories**, both with `catalog.view`. The first is not called Products:
+ingredients and consumables are there too, and Products is a filter in it. Decided 2027-01-01, was: one list, and the categories in a window.
+
 ## The list
 
-`/orgs/{org_id}/catalogue`
+`/orgs/{org_id}/catalogue`, the tab Cards
 
 - **A row**: name with its category, the marks, the unit, at how many points it is sold. It opens the card.
   What its recipe is for is said on the card and not here, on a phone either. Decided 2026-12-30
@@ -27,7 +30,6 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
   in the [schedule](schedule.md). On a phone the search and the filters stay at the top and the cards scroll under them. Decided 2026-12-31
 - **Search by name, a category, All / Ingredients / Products / Consumables**. Hidden cards are seen with [Show only hidden](design.md#patterns), alone and
   without the others. All of it is kept when a card is opened and one [comes back](design.md#patterns)
-- **Categories** — a window as [costs have](costs.md#costs): New, Rename, Hide, Delete an empty one
 - **VAT of its sales**, on a card with the mark Product, in Add a card and Edit, as soon as the organisation has set it; the organisation's rate while it is not changed — see
   [where a rate is entered](../operations/economics/point-economics.md#vat)
 - **Add a card**: one form for all of them — name, category, unit — grams, millilitres or pieces — and the marks. **Consumable
@@ -100,9 +102,22 @@ One look here and in [Balances](stock.md#balances); the rules are in [product-fi
 - **What is chosen stands over the list**, each with a cross, and Clear all at the end. On a phone the line scrolls sideways
 - Kept, as every filter, when a card is opened and one [comes back](design.md#patterns)
 
+## The categories
+
+`/orgs/{org_id}/catalogue/categories`, the tab Categories. It looks and works as the tab Cards does.
+
+- **A row**: the name, the fields of the category in their order, a dash when it has none, and how many cards it has. The whole row opens
+  [its card](#a-category). By name, as the cards are. On a phone the first three fields and how many more, or No fields
+- **Nothing is changed in the list**: Rename, Hide, Show again and Delete are on the card only
+- **Search by name** and [Show only hidden](design.md#patterns), kept when a card is opened and one comes back
+- **Add a category**, with `org.catalog.edit`, where Add a card stands on the other tab: at the top right, on a phone pinned to the bottom. It opens a window with the
+  name alone; a refused name is said there. When it is added, the card of the new category opens, where its fields are added
+- **While there is no category**, the list says so and offers to add one to whoever may
+- The categories of [costs](costs.md#costs) keep their window: they have no card. Decided 2027-01-01
+
 ## A category
 
-`/orgs/{org_id}/catalogue/categories/{category_id}`, opened from the window Categories. What the fields are is in
+`/orgs/{org_id}/catalogue/categories/{category_id}`, opened from the tab Categories, and the link over the title leads back there. What the fields are is in
 [product-fields](../operations/catalog/product-fields.md).
 
 - **The title** with Rename in Edit, and Hide; Delete in place of Hide while it has no products
@@ -137,6 +152,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [catalogue add a card phone](design/screens/catalogue/catalogue-add-a-card-phone.png)
 - [catalogue add a card with vat desktop](design/screens/catalogue/catalogue-add-a-card-with-vat-desktop.png)
 - [catalogue add a card with vat phone](design/screens/catalogue/catalogue-add-a-card-with-vat-phone.png)
+- [catalogue add a category desktop](design/screens/catalogue/catalogue-add-a-category-desktop.png)
+- [catalogue add a category phone](design/screens/catalogue/catalogue-add-a-category-phone.png)
 - [catalogue add a consumable desktop](design/screens/catalogue/catalogue-add-a-consumable-desktop.png)
 - [catalogue add a consumable phone](design/screens/catalogue/catalogue-add-a-consumable-phone.png)
 - [catalogue add a field desktop](design/screens/catalogue/catalogue-add-a-field-desktop.png)
@@ -149,6 +166,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [catalogue card with consumables phone](design/screens/catalogue/catalogue-card-with-consumables-phone.png)
 - [catalogue card with fields desktop](design/screens/catalogue/catalogue-card-with-fields-desktop.png)
 - [catalogue card with fields phone](design/screens/catalogue/catalogue-card-with-fields-phone.png)
+- [catalogue categories desktop](design/screens/catalogue/catalogue-categories-desktop.png)
+- [catalogue categories phone](design/screens/catalogue/catalogue-categories-phone.png)
 - [catalogue category desktop](design/screens/catalogue/catalogue-category-desktop.png)
 - [catalogue category phone](design/screens/catalogue/catalogue-category-phone.png)
 - [catalogue change the limits desktop](design/screens/catalogue/catalogue-change-the-limits-desktop.png)

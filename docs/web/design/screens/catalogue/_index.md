@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../catalogue.md]
-updated: 2026-12-31
+updated: 2027-01-01
 stable: false
 ---
 
@@ -22,6 +22,8 @@ The list of cards, a card with its recipe and prices, a new card, the recipe. Ex
 | [catalogue add a card phone](catalogue-add-a-card-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue add a card with vat desktop](catalogue-add-a-card-with-vat-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue add a card with vat phone](catalogue-add-a-card-with-vat-phone.png) | [catalogue](../../../catalogue.md) |
+| [catalogue add a category desktop](catalogue-add-a-category-desktop.png) | [catalogue](../../../catalogue.md) |
+| [catalogue add a category phone](catalogue-add-a-category-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue add a consumable desktop](catalogue-add-a-consumable-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue add a consumable phone](catalogue-add-a-consumable-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue add a field desktop](catalogue-add-a-field-desktop.png) | [catalogue](../../../catalogue.md) |
@@ -34,6 +36,8 @@ The list of cards, a card with its recipe and prices, a new card, the recipe. Ex
 | [catalogue card with consumables phone](catalogue-card-with-consumables-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue card with fields desktop](catalogue-card-with-fields-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue card with fields phone](catalogue-card-with-fields-phone.png) | [catalogue](../../../catalogue.md) |
+| [catalogue categories desktop](catalogue-categories-desktop.png) | [catalogue](../../../catalogue.md) |
+| [catalogue categories phone](catalogue-categories-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue category desktop](catalogue-category-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue category phone](catalogue-category-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue change the limits desktop](catalogue-change-the-limits-desktop.png) | [catalogue](../../../catalogue.md) |

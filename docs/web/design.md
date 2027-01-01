@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, design-system, mock-ups]
 sources: []
 related: [_index.md, ../_index.md, ../_todo.md, design/_index.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, languages.md, costs.md, stock.md, catalogue.md, economics.md]
-updated: 2026-12-31
+updated: 2027-01-01
 stable: false
 ---
 
@@ -172,6 +172,7 @@ sign-in buttons use the providers' official assets.
   | List | Toggle | По-русски | When there is nothing |
   |---|---|---|---|
   | Catalogue | Show only hidden | Показать только скрытые | Nothing hidden / Скрытых нет |
+  | Categories of the catalogue | Show only hidden | Показать только скрытые | Nothing hidden / Скрытых нет |
   | Points | Show only closed | Показать только закрытые | No closed points / Закрытых точек нет |
   | Employees | Show only former | Показать только бывших | No former employees / Бывших сотрудников нет |
   | Roles | Show only archived | Показать только архивные | No archived roles / Архивных ролей нет |

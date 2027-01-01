@@ -7,7 +7,6 @@
 
 export const salesEn = {
   tabs: {
-    new: "New order",
     inProgress: "In progress",
     inProgressCount: "In progress {n}",
     completed: "Completed",
@@ -17,6 +16,11 @@ export const salesEn = {
   noPoints: "No point sells here",
   pointsFailed: "The points could not be loaded",
   new: {
+    title: "New order",
+    dropTitle: "Drop the order?",
+    dropText: "Nothing in it is kept.",
+    keep: "Back to the order",
+    drop: "Drop the order",
     search: "Search by name",
     categories: "Categories",
     products: "Products",
@@ -131,6 +135,7 @@ export const salesEn = {
     backInStock: "Back in stock",
     of: "of {quantity}",
     delivery: "The delivery price",
+    method: "How it was given back",
     reason: "Reason",
     optional: "Optional",
     giveBackTotal: "Give back",
@@ -145,7 +150,6 @@ export const salesEn = {
 
 export const salesRu: typeof salesEn = {
   tabs: {
-    new: "Новый заказ",
     inProgress: "В процессе",
     inProgressCount: "В процессе {n}",
     completed: "Завершённые",
@@ -155,6 +159,11 @@ export const salesRu: typeof salesEn = {
   noPoints: "Ни одна точка здесь не продаёт",
   pointsFailed: "Не удалось загрузить точки",
   new: {
+    title: "Новый заказ",
+    dropTitle: "Сбросить заказ?",
+    dropText: "Ничего из него не сохранится.",
+    keep: "Вернуться к заказу",
+    drop: "Сбросить заказ",
     search: "Поиск по названию",
     categories: "Категории",
     products: "Продукты",
@@ -269,6 +278,7 @@ export const salesRu: typeof salesEn = {
     backInStock: "Вернулся на склад",
     of: "из {quantity}",
     delivery: "Стоимость доставки",
+    method: "Как вернули деньги",
     reason: "Причина",
     optional: "Необязательно",
     giveBackTotal: "Вернуть",

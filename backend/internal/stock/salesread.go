@@ -20,7 +20,8 @@ import (
 // and #an-order, and docs/operations/selling/refunds.md#two-totals-both-correct.
 
 // SaleRefund is a refund row of a guest's order: the line it gives back, how much in the base unit, at what sum,
-// whether the goods came back into stock, the point's day it is dated, the reason, when and who made it.
+// whether the goods came back into stock, the point's day it is dated, the reason, when and who made it, and the method
+// the money was given back by, empty when nothing was (#1364).
 type SaleRefund struct {
 	ID             pgtype.UUID
 	LineID         pgtype.UUID
@@ -34,6 +35,7 @@ type SaleRefund struct {
 	Reason         string
 	RefundedAt     time.Time
 	RefundedByName string
+	Method         string
 }
 
 // SaleOrders answers the guests' orders of the point on site or to go that are in progress, the oldest first,
@@ -98,7 +100,7 @@ func saleRefunds(ctx context.Context, q *db.Queries, out *SaleOrder) error {
 		out.Refunds = append(out.Refunds, SaleRefund{ID: r.ID, LineID: r.OriginalLineID, ProductID: r.ProductID,
 			Name: r.Name, BaseUnit: r.BaseUnit, Quantity: quantity.StringFixed(4), Total: r.Total,
 			BackInStock: r.ReturnedToStock, Day: r.RefundedOn.Time, Reason: r.Reason, RefundedAt: r.CreatedAt.Time,
-			RefundedByName: r.RefundedByName})
+			RefundedByName: r.RefundedByName, Method: r.Method})
 	}
 	left := false
 	netted := make([]SaleLine, 0, len(out.Lines))
@@ -182,11 +184,12 @@ type SaleDay struct {
 // cash, card or transfer, in the filters of a day.
 var ErrSaleDayFilter = errors.New("stock: a day is filtered by on site, takeaway or delivery and by cash, card or transfer")
 
-// ReadSaleDay answers a point's day in Sales (#1122): the guests' orders on site or to go completed on the day,
-// of the filters, the latest first; and what the day brought of the same filters. Money stands on the day it was
-// paid and refunds on the day they were made: the sum is what orders paid that day came to, an order still in
-// progress included, less what refunds made that day gave back, whatever day those orders were paid; each method
-// apart by the method the order was paid with. It needs point.sales.view. See docs/web/sales.md#completed.
+// ReadSaleDay answers a point's day in Sales (#1122): the guests' orders on site or to go completed on the day, of
+// the filters, the latest first; and what the day brought of the same filters. Money stands on the day it was paid
+// and refunds on the day they were made: the sum is what orders paid that day came to, an order still in progress
+// included, less what refunds made that day gave back, whatever day those orders were paid; each method apart, a
+// refund under the method it was given back by, which may not be that of the order (#1364). It needs
+// point.sales.view. See docs/web/sales.md#completed.
 func ReadSaleDay(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, f SaleDayFilter,
 	now time.Time) (SaleDay, error) {
 	q := db.New(conn)

@@ -1,15 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
-import { Navigate, useNavigate, useParams } from "react-router";
+import { useState } from "react";
+import {
+  Navigate,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
+import { Banner } from "../components/ui/Banner";
+import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
+import { PinnedAction } from "../components/ui/PinnedAction";
 import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
 import type { Dictionary } from "../lib/dictionaries/en";
 import { CodedError, refused } from "../lib/errors";
 import { fill, useT } from "../lib/language";
+import { useIsPhone } from "../lib/phone";
 import type { Tab } from "../lib/sections";
 import { SalesCompleted } from "./SalesCompleted";
 import { inProgressKey, SalesInProgress } from "./SalesInProgress";
@@ -19,14 +29,16 @@ import { SalesNewOrder } from "./SalesNew";
 
 // The Sales section (the sales feature, #1128): the orders of guests at a chosen point. The point is chosen at
 // the top, of those where the reader holds sales and that work with On site, Takeaway or Shipment; the tabs are
-// New order — with sales.edit — In progress with how many there are, and Completed, at their addresses. No
+// In progress with how many there are, and Completed, at their addresses. New order, with sales.edit, is a button
+// on every tab — at the top right, on a phone pinned to the bottom — that opens the till in a window over the tab
+// (the `new` parameter of the address, #1366); when the order is written, a message names its number. No
 // explanations stand on these screens: what a rule means is in the documentation, not in the interface. What
 // each tab shows comes with its own task. See docs/web/sales.md#sales.
 
 type SalePoint = components["schemas"]["SalePoint"];
 
 /** The tabs of Sales. */
-export type SalesTab = "new" | "inProgress" | "completed";
+export type SalesTab = "inProgress" | "completed";
 
 /** The address of a tab of Sales at a point. */
 export function salesPath(
@@ -35,11 +47,7 @@ export function salesPath(
   tab: SalesTab = "inProgress",
 ): string {
   const base = `/orgs/${orgId}/points/${pointId}/sales`;
-  return tab === "new"
-    ? `${base}/new`
-    : tab === "completed"
-      ? `${base}/completed`
-      : base;
+  return tab === "completed" ? `${base}/completed` : base;
 }
 
 /** The points the reader opens in Sales, by name. */
@@ -73,34 +81,27 @@ function useInProgressCount(orgId: string, pointId: string) {
   });
 }
 
-/** The tabs of a point in Sales: New order with sales.edit there, In progress with its count, Completed. */
+/** The tabs of a point in Sales: In progress with its count, Completed. */
 export function salesTabs(
   t: Dictionary,
   orgId: string,
   pointId: string,
-  point: SalePoint | undefined,
   count: number | undefined,
 ): Tab[] {
-  const tabs: Tab[] = [];
-  if (point?.edit === true) {
-    tabs.push({
-      label: t.sales.tabs.new,
-      to: salesPath(orgId, pointId, "new"),
-    });
-  }
-  tabs.push({
-    label:
-      count === undefined
-        ? t.sales.tabs.inProgress
-        : fill(t.sales.tabs.inProgressCount, { n: String(count) }),
-    to: salesPath(orgId, pointId),
-    end: true,
-  });
-  tabs.push({
-    label: t.sales.tabs.completed,
-    to: salesPath(orgId, pointId, "completed"),
-  });
-  return tabs;
+  return [
+    {
+      label:
+        count === undefined
+          ? t.sales.tabs.inProgress
+          : fill(t.sales.tabs.inProgressCount, { n: String(count) }),
+      to: salesPath(orgId, pointId),
+      end: true,
+    },
+    {
+      label: t.sales.tabs.completed,
+      to: salesPath(orgId, pointId, "completed"),
+    },
+  ];
 }
 
 /** The point chosen at the top; choosing another opens the same tab there. */
@@ -126,14 +127,7 @@ function SalesPointChooser({
       onChange={(v) => {
         const chosen = points.find((p) => p.id === v);
         if (chosen !== undefined) {
-          // New order only where the reader may write one.
-          navigate(
-            salesPath(
-              orgId,
-              chosen.id,
-              tab === "new" && !chosen.edit ? "inProgress" : tab,
-            ),
-          );
+          navigate(salesPath(orgId, chosen.id, tab));
         }
       }}
       search
@@ -201,16 +195,32 @@ export function SalesLanding() {
   );
 }
 
+/** `/orgs/{org_id}/points/{point_id}/sales/new`: the window New order over In progress. */
+export function SalesNewAddress() {
+  const { orgId = "", pointId = "" } = useParams();
+  return <Navigate to={`${salesPath(orgId, pointId)}?new=1`} replace />;
+}
+
 /**
- * A tab of Sales at the chosen point: the header with the point chosen and the tabs, and under them New order —
- * the till (#1129), In progress — the cards (#1132) — or Completed, a day's orders (#1133).
+ * A tab of Sales at the chosen point: the header with the point chosen, New order and the tabs, and under them
+ * In progress — the cards (#1132) — or Completed, a day's orders (#1133).
  */
 export function SalesPage({ tab }: { tab: SalesTab }) {
   const { orgId = "", pointId = "" } = useParams();
   const t = useT();
+  const phone = useIsPhone();
+  const [params, setParams] = useSearchParams();
   const points = useSalePoints(orgId);
   const count = useInProgressCount(orgId, pointId);
   const point = points.data?.find((p) => p.id === pointId);
+  // The order just written, named over the tab it was written from until that tab is left.
+  const place = salesPath(orgId, pointId, tab);
+  const [paid, setPaid] = useState<
+    { number: number; place: string } | undefined
+  >();
+  if (paid !== undefined && paid.place !== place) {
+    setPaid(undefined);
+  }
   if (points.isError) {
     return (
       <section>
@@ -227,26 +237,55 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
     return <Navigate to={`/orgs/${orgId}/sales`} replace />;
   }
   // New order only with sales.edit at the point.
-  if (tab === "new" && point !== undefined && !point.edit) {
-    return <Navigate to={salesPath(orgId, pointId)} replace />;
-  }
+  const edit = point?.edit === true;
+  const closeNew = () =>
+    setParams(
+      (p) => {
+        p.delete("new");
+        return p;
+      },
+      { replace: true },
+    );
+  const newOrder = edit && (
+    <Button
+      variant="primary"
+      large={phone}
+      className={phone ? "w-full" : "shrink-0"}
+      onClick={() => {
+        setPaid(undefined);
+        setParams((p) => {
+          p.set("new", "1");
+          return p;
+        });
+      }}
+    >
+      {t.sales.new.title}
+    </Button>
+  );
   return (
-    <section>
+    <section className={edit ? "max-md:pb-20" : undefined}>
       <SectionHeader
-        tabs={salesTabs(t, orgId, pointId, point, count.data?.count)}
+        tabs={salesTabs(t, orgId, pointId, count.data?.count)}
         action={
           points.data !== undefined && (
-            <SalesPointChooser
-              orgId={orgId}
-              points={points.data}
-              pointId={pointId}
-              tab={tab}
-            />
+            <div className="flex items-center gap-3">
+              <SalesPointChooser
+                orgId={orgId}
+                points={points.data}
+                pointId={pointId}
+                tab={tab}
+              />
+              {!phone && newOrder}
+            </div>
           )
         }
       />
-      {tab === "new" && point?.edit === true && (
-        <SalesNewOrder key={point.id} orgId={orgId} point={point} />
+      {paid !== undefined && (
+        <div className="mb-4">
+          <Banner tone="success">
+            {fill(t.sales.new.paid, { n: String(paid.number) })}
+          </Banner>
+        </div>
       )}
       {tab === "inProgress" &&
         point !== undefined &&
@@ -266,6 +305,19 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
         ))}
       {tab === "completed" && point !== undefined && (
         <SalesCompleted key={point.id} orgId={orgId} point={point} />
+      )}
+      {phone && edit && <PinnedAction>{newOrder}</PinnedAction>}
+      {edit && params.has("new") && (
+        <SalesNewOrder
+          key={point.id}
+          orgId={orgId}
+          point={point}
+          onClose={closeNew}
+          onWritten={(number) => {
+            setPaid({ number, place });
+            closeNew();
+          }}
+        />
       )}
       {/* The order a card or a row opens (#1134). */}
       {point !== undefined && <SaleOrderView orgId={orgId} point={point} />}

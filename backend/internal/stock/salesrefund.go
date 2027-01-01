@@ -19,9 +19,10 @@ import (
 // Refunding a guest's order on site or to go (#1123, the sales feature): a completed one, with point.sales.edit,
 // by line and quantity, several times until nothing is left. Each line given back is a refund row dated the
 // point's day, copying the name, the price and the discount and pointing back at the line, at its share of the
-// line's sum; a reason of up to 300 characters may be written, the same on every row. For a product kept in stock
-// the goods are lost, by default, or back in stock at the last price; consumables never come back. The refund
-// says who made it through the audit log. See docs/operations/selling/refunds.md.
+// line's sum; a reason of up to 300 characters may be written, the same on every row. How the money was given back
+// is said, and may differ from how it was paid: the refund is one transaction below zero by that method (#1364).
+// For a product kept in stock the goods are lost, by default, or back in stock at the last price; consumables
+// never come back. The refund says who made it through the audit log. See docs/operations/selling/refunds.md.
 
 // ActionRefundSaleOrder is the operationId of refunding a guest's order, recorded as its action.
 const ActionRefundSaleOrder = "refundSaleOrder"
@@ -35,9 +36,11 @@ type SaleRefundLineDraft struct {
 	BackInStock bool
 }
 
-// SaleRefundDraft is a refund of a guest's order: the lines given back and an optional reason.
+// SaleRefundDraft is a refund of a guest's order: the lines given back, the method the money was given back by —
+// cash, card or transfer — and an optional reason.
 type SaleRefundDraft struct {
 	Lines  []SaleRefundLineDraft
+	Method string
 	Reason string
 }
 
@@ -52,6 +55,9 @@ func RefundSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 	if utf8.RuneCountInString(d.Reason) > 300 {
 		return SaleOrder{}, ErrRefundReason
 	}
+	if !paymentMethods[d.Method] {
+		return SaleOrder{}, ErrRefundMethod
+	}
 	drafts := make([]map[string]any, 0, len(d.Lines))
 	for _, l := range d.Lines {
 		drafts = append(drafts, map[string]any{"line_id": l.LineID, "quantity": l.Quantity, "unit": l.Unit,
@@ -59,7 +65,7 @@ func RefundSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 	}
 	op := audit.Operation{Action: ActionRefundSaleOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
 		PointID: pointID, Request: map[string]any{"point_id": pointID, "order_id": orderID, "lines": drafts,
-			"reason": d.Reason}}
+			"method": d.Method, "reason": d.Reason}}
 	var out SaleOrder
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
@@ -146,13 +152,19 @@ func RefundSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 			return ErrRefund
 		}
 		change.Target("orders", orderID)
+		sum := decimal.Zero
 		for _, g := range gives {
 			row := db.OrderLinesRow{ID: g.line.ID, Position: g.line.Position, ProductID: g.line.ProductID,
 				Name: g.line.Name, BaseUnit: g.line.BaseUnit, Quantity: g.line.Quantity, FromStock: g.line.FromStock,
 				UnitPrice: g.line.UnitPrice, Total: g.line.Total, DiscountAmount: g.line.DiscountAmount}
-			if err := refundLine(ctx, q, s, change, pointID, orderID, row, g.share, day, now); err != nil {
+			back, err := refundLine(ctx, q, s, change, pointID, orderID, row, g.share, day, now)
+			if err != nil {
 				return err
 			}
+			sum = sum.Add(back)
+		}
+		if err := writeRefund(ctx, q, s, change, pointID, orderID, sum, d.Method, day, now); err != nil {
+			return err
 		}
 		out, err = readSaleOrder(ctx, q, pointID, orderID)
 		return err

@@ -56,12 +56,13 @@ DELETE FROM org_card_fees WHERE id = $1;
 -- What guests paid by card at each point of an organisation between two days, deliveries with their price: what the
 -- card fee is counted from. A refund does not lower it, since the bank keeps the fee of what was paid. See
 -- docs/operations/economics/point-economics.md#the-card-fee.
-SELECT o.point_id, sum(o.total)::text AS paid
-FROM orders o
-JOIN points p ON p.id = o.point_id
-WHERE p.org_id = @org_id AND o.customer = 'guest' AND o.status <> 'cancelled' AND o.payment_method = 'card'
-  AND o.total IS NOT NULL AND o.paid_on BETWEEN @from_day AND @to_day
-GROUP BY o.point_id;
+SELECT t.point_id, sum(t.amount)::text AS paid
+FROM order_transactions t
+JOIN orders o ON o.id = t.order_id
+JOIN points p ON p.id = t.point_id
+WHERE p.org_id = @org_id AND t.type = 'payment' AND t.method = 'card' AND o.status <> 'cancelled'
+  AND t.occurred_on BETWEEN @from_day AND @to_day
+GROUP BY t.point_id;
 
 -- name: OrgVats :many
 -- Every change of the organisation's VAT, the latest month first (#1319).

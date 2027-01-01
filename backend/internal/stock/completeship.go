@@ -271,6 +271,12 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 		"completed_on": nil, "payment_method": nil, "total": wasTotal}, became); err != nil {
 		return nil, err
 	}
+	// A guest's order without the sales feature is paid as it is completed (#1364).
+	if toGuest {
+		if err := writePayment(ctx, q, s, change, pointID, orderID, total, payment, day, now); err != nil {
+			return nil, err
+		}
+	}
 	// Its shipment, ready, with exactly what the order holds.
 	shipmentID, err := q.InsertOrderShipment(ctx, db.InsertOrderShipmentParams{PointID: pointID, OrderID: orderID,
 		CreatedBy: s.UserID, Now: ts(now)})

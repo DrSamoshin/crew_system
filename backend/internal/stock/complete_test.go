@@ -103,6 +103,10 @@ func TestCompletingAnOrderWritesWhatItTookAndMade(t *testing.T) {
 	if done.Lines[1].Cost != "1.33" || done.Cost != "3.33" || len(done.Ingredients) != 3 {
 		t.Errorf("costs = %+v %s %+v", done.Lines, done.Cost, done.Ingredients)
 	}
+	// Nobody pays for it (#1364).
+	if got := transactionsOf(t, pool, o.ID); got != "" {
+		t.Errorf("the money of an order to stock = %s", got)
+	}
 	// It stands on its own day (#936).
 	if n := countRows(t, pool, `SELECT count(*) FROM orders WHERE id = '`+uuidText(o.ID)+`'
 		AND completed_on = occurred_on`); n != 1 {

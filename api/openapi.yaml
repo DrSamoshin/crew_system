@@ -13624,6 +13624,13 @@ components:
           description: The whole stock at cost, two decimals; absent without point.prices.view
         bought:
           $ref: "#/components/schemas/BoughtInMonth"
+        with_vat:
+          type: boolean
+          description: >-
+            Whether the organisation pays VAT in the point's current month: the sum
+            of the whole stock and what was bought are then with it. Needs
+            point.prices.view and nothing more; absent without it and until vat is
+            on (#1357). See docs/web/stock.md#balances
         low:
           type: integer
           description: >-
@@ -13783,6 +13790,12 @@ components:
       properties:
         balance:
           $ref: "#/components/schemas/StockBalance"
+        with_vat:
+          type: boolean
+          description: >-
+            Whether the organisation pays VAT in the point's current month: the sum
+            of the balance is then with it. Needs point.prices.view and nothing
+            more; absent without it and until vat is on (#1357). See docs/web/stock.md#balances
         content_quantity:
           type: string
           description: >-

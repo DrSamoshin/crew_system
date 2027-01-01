@@ -244,7 +244,8 @@ func (s *Server) GetPointStock(w http.ResponseWriter, r *http.Request, orgID api
 		fail(w, r, err)
 		return
 	}
-	out := api.StockBalances{Products: make([]api.StockBalance, 0, len(got.Products)), Sum: opt(got.Sum)}
+	out := api.StockBalances{Products: make([]api.StockBalance, 0, len(got.Products)), Sum: opt(got.Sum),
+		WithVat: got.PaysVAT}
 	if got.Month != "" {
 		out.Bought = &api.BoughtInMonth{Month: got.Month, Sum: got.Bought}
 	}
@@ -289,7 +290,7 @@ func (s *Server) GetProductStock(w http.ResponseWriter, r *http.Request, orgID a
 		return
 	}
 	out := api.ProductStock{Balance: balanceToAPI(got.Balance, s.stockLimits), Batches: make([]api.StockBatch, 0, len(got.Batches)),
-		Movements: make([]api.StockMovement, 0, len(got.Movements))}
+		Movements: make([]api.StockMovement, 0, len(got.Movements)), WithVat: got.PaysVAT}
 	if got.CountedOn != nil {
 		out.CountedOn = &openapi_types.Date{Time: *got.CountedOn}
 	}

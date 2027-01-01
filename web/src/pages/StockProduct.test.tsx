@@ -231,6 +231,31 @@ test("without prices.view and the edit rights: no prices, no Change price, no Ca
   expect(screen.queryByRole("button", { name: "Add a supply" })).toBeNull();
 });
 
+test("while VAT is paid the sum at cost says so, and no other sum", async () => {
+  const answer = (with_vat: boolean) => ({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}": {
+      ...butter,
+      with_vat,
+    },
+  });
+  stub(answer(true));
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true });
+  await screen.findByText("At cost, with VAT");
+  expect(screen.getAllByText(/VAT/)).toHaveLength(1);
+  cleanup();
+
+  window.localStorage.setItem("crew.language", "ru");
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true });
+  await screen.findByText("По себестоимости, с НДС");
+  cleanup();
+  window.localStorage.clear();
+
+  stub(answer(false));
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true });
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  expect(screen.queryByText(/VAT/)).toBeNull();
+});
+
 test("a supply of the day of the last count is offered; cancelled, the product is read again", async () => {
   const get = stub({
     "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}": {

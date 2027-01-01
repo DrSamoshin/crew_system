@@ -27,6 +27,7 @@ export const vatEn = {
   intoMonth: "{amount} of VAT in the price goes into the VAT of {month}",
   // Sums and totals
   labelWith: "{label}, with VAT",
+  sumWith: "{sum} with VAT",
   // A product's card
   productRate: "VAT of its sales",
   follows: "The rate of the organisation until it is changed",
@@ -63,6 +64,7 @@ export const vatRu: typeof vatEn = {
   saleNone: "0%, если продано без НДС",
   intoMonth: "НДС в цене, {amount}, войдёт в НДС за месяц: {month}",
   labelWith: "{label}, с НДС",
+  sumWith: "{sum} с НДС",
   productRate: "НДС с продаж",
   follows: "Ставка организации, пока её не изменили",
   followsShort: "Ставка организации",

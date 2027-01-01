@@ -246,6 +246,42 @@ test("what was bought this month in Russian", async () => {
   screen.getByText("Куплено за декабрь 184.50");
 });
 
+test("while VAT is paid the whole stock and what was bought say so, and no other sum", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": {
+      ...balances,
+      with_vat: true,
+    },
+  });
+  renderAt("/orgs/o1/points/m1/stock", { stock: true });
+
+  await screen.findByText("In stock at cost: 226.36 with VAT");
+  screen.getByText("Bought in December: 184.50 with VAT");
+  screen.getByText("In stock 226.36 with VAT");
+  screen.getByText("Bought in December 184.50 with VAT");
+  expect(screen.getAllByText(/VAT/)).toHaveLength(4);
+  cleanup();
+
+  window.localStorage.setItem("crew.language", "ru");
+  renderAt("/orgs/o1/points/m1/stock", { stock: true });
+  await screen.findByText("На складе по себестоимости: 226.36 с НДС");
+  screen.getByText("Куплено за декабрь: 184.50 с НДС");
+  screen.getByText("На складе 226.36 с НДС");
+  screen.getByText("Куплено за декабрь 184.50 с НДС");
+  cleanup();
+  window.localStorage.clear();
+
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": {
+      ...balances,
+      with_vat: false,
+    },
+  });
+  renderAt("/orgs/o1/points/m1/stock", { stock: true });
+  await screen.findByText("In stock at cost: 226.36");
+  expect(screen.queryByText(/VAT/)).toBeNull();
+});
+
 test("several points ask which; the feature off shows no Stock", async () => {
   stub({ "/v1/orgs/{org_id}/stock/points": [kitchen, soho] });
   const router = renderAt("/orgs/o1/stock", { stock: true });

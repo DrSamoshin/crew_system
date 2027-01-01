@@ -3,7 +3,7 @@
 // progress / Completed — Новый заказ / В процессе / Завершённые. No explanations stand on these screens
 // (docs/web/sales.md#sales). {n} marks a value filled in by fill(). The till (#1129): On site / Takeaway — На месте /
 // С собой; Cash / Card / Transfer — Наличные / Карта / Перевод; Take payment / Paid and completed — Оплатить /
-// Оплатить и завершить.
+// Оплатить и выдать.
 
 export const salesEn = {
   tabs: {
@@ -413,7 +413,7 @@ export const salesRu: typeof salesEn = {
     payment: "Оплата",
     payments: { cash: "Наличные", card: "Карта", transfer: "Перевод" },
     takePayment: "Оплатить",
-    paidAndCompleted: "Оплатить и завершить",
+    paidAndCompleted: "Оплатить и выдать",
     paid: "Заказ {n} оплачен",
     toOrder: "{n} · {sum} — к заказу",
     discount: "Скидка",

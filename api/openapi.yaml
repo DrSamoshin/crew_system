@@ -6406,7 +6406,8 @@ paths:
       description: >-
         Needs point.sales.view at a point; the sales feature. The points where
         the reader holds it that work with On site, Takeaway or Shipment, or
-        from which a shipment has not ended (#1368), by name, closed ones with their closing date; each says which of the
+        from which a shipment has not ended (#1368), or where a request of
+        another point waits for an answer (#1369), by name, closed ones with their closing date; each says which of the
         three it works with, whether the reader holds point.sales.edit there,
         and its time zone, on whose clock its times and days are shown.
         Whoever has none is not found. See docs/web/sales.md#sales.

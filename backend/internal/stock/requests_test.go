@@ -329,9 +329,34 @@ func TestAPointAsksAnotherForGoods(t *testing.T) {
 		t.Errorf("the answered ones = %v", got)
 	}
 
-	// Every write is recorded, and no refused one: 5 asked, 2 changed, 1 cancelled, 2 accepted, 2 declined.
+	// With every order type off the point stays in Sales while a request waits for its answer.
+	inSales := func() bool {
+		t.Helper()
+		points, err := SalePoints(ctx, pool, watcher)
+		if err != nil && !errors.Is(err, access.ErrNotFound) {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(points, func(p SalePoint) bool { return p.ID == asked })
+	}
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_on_site = false, orders_takeaway = false, orders_shipment = false
+		WHERE id = $1`, soho); err != nil {
+		t.Fatal(err)
+	}
+	if !inSales() {
+		t.Error("the point is gone from Sales while requests wait there")
+	}
+	for _, q := range []Request{fourth, fifth} {
+		if _, err := DeclineRequest(ctx, pool, seller, asked, q.ID, "", now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if inSales() {
+		t.Error("the point stays in Sales with nothing left there")
+	}
+
+	// Every write is recorded, and no refused one: 5 asked, 2 changed, 1 cancelled, 2 accepted, 4 declined.
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action IN ('createRequest', 'changeRequest',
-		'cancelRequest', 'acceptRequest', 'declineRequest')`); n != 12 {
-		t.Errorf("%d audit records, want 12", n)
+		'cancelRequest', 'acceptRequest', 'declineRequest')`); n != 14 {
+		t.Errorf("%d audit records, want 14", n)
 	}
 }

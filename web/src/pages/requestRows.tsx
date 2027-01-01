@@ -74,7 +74,9 @@ export function useRequestWhat(): (r: Request) => string {
     const items = requestItems(r).map((i) => {
       const quantity = (q: string) =>
         quantityOf(q, i.unit, t, language, locale);
-      let text = `${i.name} ${quantity(i.asked ?? i.ordered ?? "0")}`;
+      // The quantity the row says last: what came is said when it is another one.
+      let last = i.asked ?? i.ordered ?? "0";
+      let text = `${i.name} ${quantity(last)}`;
       if (i.asked === undefined) {
         differs = true;
         text = fill(f.added, { line: text });
@@ -88,11 +90,9 @@ export function useRequestWhat(): (r: Request) => string {
       ) {
         differs = true;
         text = fill(f.inOrder, { asked: text, quantity: quantity(i.ordered) });
+        last = i.ordered;
       }
-      if (
-        i.came !== undefined &&
-        !same(i.came, i.asked ?? i.ordered ?? i.came)
-      ) {
+      if (i.came !== undefined && !same(i.came, last)) {
         differs = true;
         text = fill(f.came, { asked: text, came: quantity(i.came) });
       }

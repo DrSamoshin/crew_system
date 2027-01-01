@@ -106,6 +106,20 @@ const answered = [
     },
     shipment: { id: "h4", status: "received" },
   }),
+  // More was put in the order than was asked, and what was asked came.
+  request({
+    id: "q6",
+    customer_point: { id: "m8", name: "Basanaviciaus 8" },
+    lines: [{ ...brownie, came: "10.0000" }],
+    status: "accepted",
+    order: {
+      id: "k6",
+      number: 6,
+      status: "completed",
+      lines: [line("p1", "Brownie", "pcs", "12.0000", { came: "10.0000" })],
+    },
+    shipment: { id: "h6", status: "received" },
+  }),
   request({
     id: "q5",
     customer_point: { id: "m7", name: "Antakalnio 7" },
@@ -287,6 +301,9 @@ test("Accepted and declined: how far the order has got, what differs, the reason
   within(rowOf("Zirmunu 6")).getByText("Received");
   within(rowOf("Zirmunu 6")).getByText(
     "Brownie 10 pcs, 8 pcs in the order, 7 pcs came",
+  );
+  within(rowOf("Basanaviciaus 8")).getByText(
+    "Brownie 10 pcs, 12 pcs in the order, 10 pcs came",
   );
   within(rowOf("Antakalnio 7")).getByText("Declined: No flour");
   expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();

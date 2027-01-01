@@ -47,22 +47,26 @@ func TestTheTaxAndTheCardFeeInTheProfit(t *testing.T) {
 		t.Helper()
 		var id string
 		if err := pool.QueryRow(ctx, `INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status,
-			payment_method, paid_on, total, completed_on, completed_at, created_by, created_at, updated_at)
-			VALUES (gen_random_uuid(), $1, $2, $5::date, 'on_site', 'guest', 'completed', $3, $5::date, $4::numeric,
-			$5::date, now(), $6, now(), now()) RETURNING id::text`, point, number, method, total, on, owner).
-			Scan(&id); err != nil {
+			total, completed_on, completed_at, created_by, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, $4::date, 'on_site', 'guest', 'completed', $3::numeric, $4::date, now(),
+			$5, now(), now()) RETURNING id::text`, point, number, total, on, owner).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
+		payOrder(t, pool, id, method)
 		return id
 	}
 	card := sale(pointB, 1, "card", "900", "2026-11-12")
 	sale(pointB, 2, "cash", "30", "2026-11-12")
 	sale(pointB, 3, "transfer", "20", "2026-11-12")
 	sale(pointB, 4, "card", "400", "2026-10-31")
-	exec(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, guest_name, guest_phone,
-		guest_address, delivery_price, payment_method, paid_on, needed_on, total, created_by, created_at, updated_at)
+	var delivery string
+	if err := pool.QueryRow(ctx, `INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status,
+		guest_name, guest_phone, guest_address, delivery_price, needed_on, total, created_by, created_at, updated_at)
 		VALUES (gen_random_uuid(), $1, 5, '2026-11-14', 'shipment', 'guest', 'open', 'Anna', '+100', 'Main st 1', 3.50,
-		'card', '2026-11-14', '2026-11-14', 100, $2, now(), now())`, pointB, owner)
+		'2026-11-14', 100, $2, now(), now()) RETURNING id::text`, pointB, owner).Scan(&delivery); err != nil {
+		t.Fatal(err)
+	}
+	payOrder(t, pool, delivery, "card")
 	exec(`WITH l AS (INSERT INTO order_lines (id, order_id, position, product_id, quantity, total, created_at)
 			VALUES (gen_random_uuid(), $1, 1, $2, 9, 900, now()) RETURNING id)
 		INSERT INTO order_lines (id, order_id, position, product_id, quantity, total, is_refund, original_line_id,

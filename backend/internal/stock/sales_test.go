@@ -122,11 +122,6 @@ func TestAGuestsOrderIsWrittenWhenTheGuestPays(t *testing.T) {
 			t.Errorf("line %d = %+v, want %+v", i+1, o.Lines[i], w)
 		}
 	}
-	// Nothing writes the part from stock nor the method and day of payment in their old columns any more (#1367).
-	if n := countRows(t, pool, `SELECT count(*) FROM order_lines WHERE from_stock IS NOT NULL`) + countRows(t, pool,
-		`SELECT count(*) FROM orders WHERE paid_on IS NOT NULL OR payment_method IS NOT NULL`); n != 0 {
-		t.Errorf("%d rows of the old columns written", n)
-	}
 
 	// It reserves as an open order does: the croissants and the cookies themselves, the cappuccinos' flour,
 	// nothing for the tea.
@@ -637,7 +632,7 @@ func TestAGuestsOrderIsCompletedWhateverTheStockSays(t *testing.T) {
 	next := now.Add(24 * time.Hour)
 	lateDone, err := CompleteSaleOrder(ctx, pool, seller, point, late.ID, next)
 	if err != nil || lateDone.CompletedOn == nil || lateDone.CompletedOn.Format(time.DateOnly) != "2026-12-28" ||
-		lateDone.PaidOn.Format(time.DateOnly) != "2026-12-27" || lateDone.Total != "3.00" {
+		lateDone.PaidOn.Format(time.DateOnly) != "2026-12-27" || !lateDone.PaidAt.Equal(now) || lateDone.Total != "3.00" {
 		t.Errorf("completed the next day = %+v %v", lateDone, err)
 	}
 	var lateMoves string

@@ -87,6 +87,19 @@ export function formatDay(
   );
 }
 
+/** A day without its year: `1 Dec`, `1 дек.`. */
+export function formatShortDate(
+  moment: Date,
+  locale: string = ENGLISH,
+  timeZone?: string,
+): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    timeZone,
+  }).format(moment);
+}
+
 /** A 24-hour time: `07:30`. */
 export function formatTime(
   moment: Date,

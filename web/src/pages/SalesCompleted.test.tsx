@@ -56,6 +56,7 @@ const line = (id: string, name: string, quantity: string, unit = "pcs") => ({
 const done = (o: Record<string, unknown>) => ({
   status: "completed",
   paid_on: today,
+  paid_at: `${today}T10:24:00Z`,
   created_by_name: "Tomas",
   created_at: "2026-12-01T10:30:00Z",
   completed_at: "2026-12-01T10:38:00Z",

@@ -65,10 +65,10 @@ func vatFixture(t *testing.T) *vatWorld {
 func (w *vatWorld) sale(total, on string) string {
 	w.t.Helper()
 	w.orders++
-	return w.id(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, payment_method, paid_on,
-		total, completed_on, completed_at, created_by, created_at, updated_at)
-		VALUES (gen_random_uuid(), $1, $2, $3::date, 'on_site', 'guest', 'completed', 'cash', $3::date, $4::numeric,
-		$3::date, now(), $5, now(), now()) RETURNING id::text`, pointB, w.orders, on, total, owner)
+	return w.id(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, total, completed_on,
+		completed_at, created_by, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, $3::date, 'on_site', 'guest', 'completed', $4::numeric, $3::date, now(), $5,
+		now(), now()) RETURNING id::text`, pointB, w.orders, on, total, owner)
 }
 
 func (w *vatWorld) line(order, total string, rate any) string {
@@ -187,10 +187,10 @@ func TestWhatTheVATOfAMonthIsMadeOf(t *testing.T) {
 	}{{day, nil}, {"2026-10-30", "2026-11-02"}} {
 		w.orders++
 		w.exec(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, guest_name, guest_phone,
-			guest_address, delivery_price, delivery_refunded_on, payment_method, paid_on, needed_on, total, completed_on,
+			guest_address, delivery_price, delivery_refunded_on, needed_on, total, completed_on,
 			completed_at, created_by, created_at, updated_at)
 			VALUES (gen_random_uuid(), $1, $2, $3::date, 'shipment', 'guest', 'completed', 'Anna', '+100', 'Main st 1', 12,
-			$4::date, 'cash', $3::date, $3::date, 12, $3::date, now(), $5, now(), now())`, pointB, w.orders, c.paid, c.back,
+			$4::date, $3::date, 12, $3::date, now(), $5, now(), now())`, pointB, w.orders, c.paid, c.back,
 			owner)
 	}
 	// A sends B goods it bought for 120.00 with 20.00 of VAT; B sells them at the internal 200.00, which has none.

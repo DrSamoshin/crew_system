@@ -882,7 +882,8 @@ test.each([
         },
       },
     );
-    expect(till()).toBeNull();
+    // The window goes with its parameter of the address, a moment after the message.
+    await waitFor(() => expect(till()).toBeNull());
   },
 );
 

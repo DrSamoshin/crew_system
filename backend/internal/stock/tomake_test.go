@@ -69,8 +69,8 @@ func TestWhatIsOrderedFromAPoint(t *testing.T) {
 	// A guest's order without a day stands on the day it was written; two lines of one product are named once.
 	var guest pgtype.UUID
 	if err := pool.QueryRow(plain, `INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, total,
-		paid_on, payment_method, created_at, updated_at) VALUES (gen_random_uuid(), $1, 50, '2026-12-27', 'takeaway',
-		'guest', 'open', 10, '2026-12-27', 'cash', $2, $2) RETURNING id`, workshop, now.Add(6*time.Minute)).Scan(&guest); err != nil {
+		created_at, updated_at) VALUES (gen_random_uuid(), $1, 50, '2026-12-27', 'takeaway',
+		'guest', 'open', 10, $2, $2) RETURNING id`, workshop, now.Add(6*time.Minute)).Scan(&guest); err != nil {
 		t.Fatal(err)
 	}
 	for position, quantity := range []int{2, 1} {

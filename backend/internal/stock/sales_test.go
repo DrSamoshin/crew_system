@@ -122,9 +122,9 @@ func TestAGuestsOrderIsWrittenWhenTheGuestPays(t *testing.T) {
 			t.Errorf("line %d = %+v, want %+v", i+1, o.Lines[i], w)
 		}
 	}
-	// Nothing writes the part from stock nor the day of payment in their old columns any more (#1367).
+	// Nothing writes the part from stock nor the method and day of payment in their old columns any more (#1367).
 	if n := countRows(t, pool, `SELECT count(*) FROM order_lines WHERE from_stock IS NOT NULL`) + countRows(t, pool,
-		`SELECT count(*) FROM orders WHERE paid_on IS NOT NULL`); n != 0 {
+		`SELECT count(*) FROM orders WHERE paid_on IS NOT NULL OR payment_method IS NOT NULL`); n != 0 {
 		t.Errorf("%d rows of the old columns written", n)
 	}
 
@@ -616,14 +616,15 @@ func TestAGuestsOrderIsCompletedWhateverTheStockSays(t *testing.T) {
 		t.Errorf("croissant after paid and completed = %s", got)
 	}
 
-	// The order paid and completed in one act is recorded once, created as it stands at the end.
+	// The order paid and completed in one act is recorded once, created as it stands at the end, and completed without a
+	// method of its own: that is in its payment (#1367).
 	var after string
 	if err := pool.QueryRow(plain, `SELECT (payload->'after'->('orders/' || $1::uuid::text)->>'status') || ':' ||
-		(payload->'after'->('orders/' || $1::uuid::text)->>'payment_method') || ':' ||
+		(payload->'after'->('orders/' || $1::uuid::text) ? 'payment_method')::text || ':' ||
 		(NOT COALESCE(payload->'before' ? ('orders/' || $1::uuid::text), false))::text
 		FROM audit_records WHERE action = 'createSaleOrder' AND target_id = $1::uuid`, both.ID).Scan(&after); err != nil {
 		t.Errorf("the audit record of paid and completed: %v", err)
-	} else if after != "completed:card:true" {
+	} else if after != "completed:false:true" {
 		t.Errorf("the audit record of paid and completed = %s", after)
 	}
 
@@ -1144,7 +1145,7 @@ func TestADeliveryIsWrittenPaidInSales(t *testing.T) {
 	if _, err := OpenShipmentOrder(ctx, pool, seller, point, ShipOrderDraft{Guest: &Guest{Name: "Anna", Phone: "+1",
 		Address: "Main 1", DeliveryPrice: "0"}, NeededOn: day("2026-12-28"),
 		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"}}}, now); !errors.Is(err, ErrOrderGuestInSales) {
-		t.Errorf("a guest's order in Stock under sales: %v", err)
+		t.Errorf("a guest's order written as one for a point under sales: %v", err)
 	}
 	orders, err := Orders(ctx, pool, keeper, point, "", "", true, now)
 	if err != nil {
@@ -1173,7 +1174,7 @@ func TestADeliveryIsWrittenPaidInSales(t *testing.T) {
 		t.Errorf("a delivery cancelled: %v", err)
 	}
 	if _, err := CompleteOrder(ctx, pool, seller, point, o.ID, nil, PaymentCash, true, now); !errors.Is(err, ErrOrderGuestInSales) {
-		t.Errorf("completed in Stock: %v", err)
+		t.Errorf("completed as one for a point: %v", err)
 	}
 	// A discount on the whole order goes to its lines, as on any guest's order; the delivery price is not discounted.
 	var ten pgtype.UUID
@@ -1191,7 +1192,7 @@ func TestADeliveryIsWrittenPaidInSales(t *testing.T) {
 
 // A delivery written in Sales is completed as any guest's order (#1125): with point.sales.edit, whatever the stock
 // says; its Delivery consumables leave and it gets its shipment, ready, with exactly what the order holds. Its cost
-// stands on the day of completion, its income on paid_on. Its shipment is sent and marked delivered or not
+// stands on the day of completion, its income on the day of its payment. Its shipment is sent and marked delivered or not
 // accepted with point.sales.edit as well as point.stock.edit. See docs/operations/selling/order.md#completing-an-order
 // and docs/operations/transfers/shipment-and-receipt.md#rights.
 func TestADeliveryIsCompletedInSales(t *testing.T) {

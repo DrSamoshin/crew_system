@@ -255,7 +255,7 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 		return nil, err
 	}
 	if err := q.MarkShipmentOrderCompleted(ctx, db.MarkShipmentOrderCompletedParams{ID: orderID, Now: ts(now),
-		CompletedOn: on, PaymentMethod: textOf(payment), Total: n}); err != nil {
+		CompletedOn: on, Total: n}); err != nil {
 		return nil, fmt.Errorf("stock: complete the order: %w", err)
 	}
 	wasTotal := any(nil)
@@ -264,11 +264,8 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 	}
 	became := audit.Fields{"status": OrderCompleted, "completed_at": now, "completed_on": day.Format(time.DateOnly),
 		"total": total.StringFixed(2)}
-	if payment != "" {
-		became["payment_method"] = payment
-	}
 	if err := change.Updated("orders", orderID, audit.Fields{"status": OrderOpen, "completed_at": nil,
-		"completed_on": nil, "payment_method": nil, "total": wasTotal}, became); err != nil {
+		"completed_on": nil, "total": wasTotal}, became); err != nil {
 		return nil, err
 	}
 	// A guest's order without the sales feature is paid as it is completed (#1364).

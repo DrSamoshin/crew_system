@@ -76,6 +76,11 @@ func TestAnOrderForAPointIsSales(t *testing.T) {
 	if o.CreatedAt == nil || !o.CreatedAt.Equal(now) {
 		t.Errorf("opened at = %v", o.CreatedAt)
 	}
+	// Nothing writes the old columns of the payment and the part from stock (#1367).
+	if n := countRows(t, pool, `SELECT count(*) FROM orders o LEFT JOIN order_lines l ON l.order_id = o.id
+		WHERE o.payment_method IS NOT NULL OR o.paid_on IS NOT NULL OR l.from_stock IS NOT NULL`); n != 0 {
+		t.Errorf("%d rows of the old columns written", n)
+	}
 	// What it reserves is no longer available.
 	if from, err = ReadForPoint(ctx, pool, seller, point, now); err != nil || have(from, flour) != "3000.0000" {
 		t.Errorf("available once it is open = %+v %v", from, err)

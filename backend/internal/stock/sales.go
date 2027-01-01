@@ -762,7 +762,8 @@ type saleWrite struct {
 }
 
 // writeSaleOrder writes a guest's order paid and open, on w.day, with its lines, tags and comment, and records
-// it. Its total is the sum of the lines and a delivery's price. It answers the order's id and the fields it was recorded with.
+// it. Its total is the sum of the lines and a delivery's price. It answers the order's id and the fields it was
+// recorded with.
 func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change,
 	pointID pgtype.UUID, w saleWrite, now time.Time) (pgtype.UUID, audit.Fields, error) {
 	none := pgtype.UUID{}
@@ -779,7 +780,7 @@ func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, chang
 		return none, nil, fmt.Errorf("stock: lock the point: %w", err)
 	}
 	params := db.InsertGuestOrderParams{PointID: pointID, OccurredOn: pgtype.Date{Time: w.day, Valid: true},
-		Type: w.kind, PaymentMethod: pgtype.Text{String: w.method, Valid: true}, Total: totalN,
+		Type: w.kind, Total: totalN,
 		RequestID: w.requestID, CreatedBy: s.UserID, Now: ts(now)}
 	if w.delivery != nil {
 		price, err := numeric(w.deliveryPrice, 2)
@@ -796,7 +797,7 @@ func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, chang
 	}
 	change.Target("orders", row.ID)
 	created := audit.Fields{"point_id": pointID, "number": row.Number, "occurred_on": w.day.Format(time.DateOnly),
-		"type": w.kind, "customer": CustomerGuest, "status": OrderOpen, "payment_method": w.method,
+		"type": w.kind, "customer": CustomerGuest, "status": OrderOpen,
 		"total": total.StringFixed(2), "created_by": s.UserID,
 		"comment": w.comment, "tag_ids": w.tags}
 	if w.delivery != nil {

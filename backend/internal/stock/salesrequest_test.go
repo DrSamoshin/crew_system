@@ -174,7 +174,8 @@ func TestAGuestsRequestMayBePaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	var unpaidOrder bool
-	if err := pool.QueryRow(plain, `SELECT payment_method IS NULL AND paid_on IS NULL FROM orders WHERE request_id = $1`,
+	if err := pool.QueryRow(plain, `SELECT NOT EXISTS (SELECT FROM order_transactions t WHERE t.order_id = o.id)
+		FROM orders o WHERE o.request_id = $1`,
 		old.ID).Scan(&unpaidOrder); err != nil || !unpaidOrder {
 		t.Errorf("the order of a request with sales off is unpaid: %v %v", unpaidOrder, err)
 	}

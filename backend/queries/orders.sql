@@ -205,9 +205,10 @@ WHERE id = @id;
 UPDATE order_lines SET total = @total::numeric WHERE id = @id;
 
 -- name: MarkShipmentOrderCompleted :exec
--- An order to ship completed on the point's day, with a guest's method of payment and the order's total (#926).
+-- An order to ship completed on the point's day, with the order's total (#926); how a guest paid is in its payment, not
+-- here (#1367).
 UPDATE orders SET status = 'completed', completed_at = @now, completed_on = @completed_on,
-    payment_method = sqlc.narg(payment_method), total = @total::numeric, updated_at = @now
+    total = @total::numeric, updated_at = @now
 WHERE id = @id;
 
 -- name: InsertOrderShipment :one
@@ -319,13 +320,13 @@ WHERE p.org_id = @org_id AND p.id = @id;
 -- A guest's order on site or to go, written paid and open, its number taken inside the insert as InsertOrder
 -- takes it (#1117); a delivery with the guest, the day needed and the delivery price (#1124). See
 -- docs/operations/selling/order.md#a-guest-pays-first. A delivery from a guest's request carries the request and
--- is paid on the day of the request, which may be before the day it is written (#1126): its payment says so. Of the old
--- columns payment_method is still written, as orders_payment_check asks it of a completed order; nothing reads it (#1367).
-INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, payment_method, total,
+-- is paid on the day of the request, which may be before the day it is written (#1126): its payment says so,
+-- and the order keeps no mark of its own (#1367).
+INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, total,
                     guest_name, guest_phone, guest_address, delivery_price, needed_on, request_id, created_by,
                     created_at, updated_at)
 SELECT gen_random_uuid(), @point_id, COALESCE(max(o.number), 0) + 1, @occurred_on, @type, 'guest', 'open',
-       @payment_method, @total::numeric, sqlc.narg(guest_name), sqlc.narg(guest_phone),
+       @total::numeric, sqlc.narg(guest_name), sqlc.narg(guest_phone),
        sqlc.narg(guest_address), sqlc.narg(delivery_price)::numeric, sqlc.narg(needed_on), sqlc.narg(request_id),
        sqlc.narg(created_by), @now, @now
 FROM orders o WHERE o.point_id = @point_id AND o.occurred_on = @occurred_on

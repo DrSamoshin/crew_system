@@ -194,12 +194,18 @@ func TestAnOrderToShipIsCompletedAndGetsItsShipment(t *testing.T) {
 		t.Errorf("an order short of the flour it hands over = %+v %v", both, err)
 	}
 
+	// Nothing writes the old columns of the payment and the part from stock (#1367).
+	if n := countRows(t, pool, `SELECT count(*) FROM orders o LEFT JOIN order_lines l ON l.order_id = o.id
+		WHERE o.payment_method IS NOT NULL OR o.paid_on IS NOT NULL OR l.from_stock IS NOT NULL`); n != 0 {
+		t.Errorf("%d rows of the old columns written", n)
+	}
+
 	// Every write of a completion is in its record: the order's payment and day, its sale and the shipment.
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'completeOrder'`); n != 4 {
 		t.Errorf("audit records of completions = %d, want 4", n)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'completeOrder'
-		AND payload::text LIKE '%"payment_method": "card"%' AND payload::text LIKE '%"completed_on": "2026-12-27"%' AND payload::text LIKE '%"shipments/%'
+		AND payload::text LIKE '%"method": "card"%' AND payload::text LIKE '%"completed_on": "2026-12-27"%' AND payload::text LIKE '%"shipments/%'
 		AND payload::text LIKE '%"shipment_lines/%' AND payload::text LIKE '%"type": "sale"%'`); n != 1 {
 		t.Errorf("the guest's completion record = %d, want 1", n)
 	}

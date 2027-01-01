@@ -23,7 +23,7 @@ import (
 // itself, one that is not runs its recipe — its ingredients leave — and one without a recipe takes nothing;
 // each leaves as a sale with the order, oldest batches first, at cost, and the balance may go below zero. Then
 // the consumables of the order's type at that moment leave stock. Its cost stands on the day of completion; no
-// income is written then — it stood on paid_on. While it is in progress its type changes between on site and
+// income is written then — it stands on the day of its payment. While it is in progress its type changes between on site and
 // takeaway; of a completed order only its tags and comment change. A delivery (#1125) is completed the same way,
 // takes the consumables of a delivery and gets its shipment, ready, with exactly what the order holds. See
 // docs/operations/selling/order.md#completing-an-order, #four-types and

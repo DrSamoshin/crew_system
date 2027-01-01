@@ -197,7 +197,8 @@ func changeToStock(ctx context.Context, q *db.Queries, s *access.Subject, change
 		"comment": nil, "total": nil}, nil
 }
 
-// changeToShip changes an order to ship, checked as OpenShipmentOrder checks a new one; a guest's line of a product the order already priced keeps its price.
+// changeToShip changes an order to ship, checked as OpenShipmentOrder checks a new one; a guest's line of a product
+// the order already priced keeps its price.
 func changeToShip(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change, pointID pgtype.UUID,
 	o db.LockOrderOfTypesRow, before []db.OrderLinesRow, d ShipOrderDraft, day time.Time,
 	now time.Time) (audit.Fields, error) {
@@ -211,7 +212,7 @@ func changeToShip(ctx context.Context, q *db.Queries, s *access.Subject, change 
 	if toGuest == d.CustomerPointID.Valid {
 		return nil, ErrOrderCustomer
 	}
-	// With sales an order to ship in Stock is for another point only (#1124).
+	// With sales an order to ship changed here is for another point only (#1124).
 	if salesOn(ctx) && toGuest {
 		return nil, ErrOrderGuestInSales
 	}

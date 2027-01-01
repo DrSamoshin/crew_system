@@ -27,7 +27,8 @@ The type says how the result is handed over. An order has one.
 
 - **A point's settings say which types it works with** — see [order types](../points/capabilities.md)
 - **The type does not depend on where the order came from**: with a request or without one, any type that is on may be chosen
-- **The type of an open order may be changed.** A guest's order changes between on site and takeaway while it is in progress: the
+- **Only on site and takeaway change into each other**, while the order is in progress. An order for a point is not made one to stock, nor the other way: it is cancelled and a
+  new one written. Decided 2027-01-01. Of the two the
   type decides which [consumables](../catalog/consumables.md) leave stock. What was paid does not change. Of a completed order nothing changes but its tags and comment. Decided
   2026-12-30
 
@@ -50,7 +51,7 @@ A coffee shop asks for 30 croissants and 2 cheesecakes; the workshop has 10 croi
 - **It reserves at once**, by the rule of [completing](#completing-an-order): ready goods as far as they are available, and by recipe the ingredients of the rest. The system counts it and
   asks nobody. Decided 2026-12-28
 - **A shortage of ingredients warns and does not block**: the order is opened, and the shortage says what to buy
-- **It may be changed until it is completed**: products, quantities, the type and to whom; or cancelled, and a new one
+- **It may be changed until it is completed**: products, quantities, the day and to whom; or cancelled, and a new one
   written. Nothing has left stock, so nothing returns. **A guest's order is paid already**, so its lines are fixed and it is not
   cancelled — see [a guest pays first](#a-guest-pays-first)
 - **A product without a recipe is never made.** An order to ship may hold more of it than is available: the rest is

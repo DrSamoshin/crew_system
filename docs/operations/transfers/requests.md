@@ -76,8 +76,9 @@ declined and cancelled freely while it is new and unpaid. **A paid one is not**:
 **A paid one becomes an order as it is**: its products, quantities and prices are not changed, and what the guest wants besides is an order of its own. In the order by an unpaid one a product
 that was asked for keeps the price of the request in any quantity, and an added one has the price of the day. Decided 2027-01-01.
 
-Requests are not taken by telephone. Decided 2027-01-01. A member of staff may write one down at the counter, with `sales.edit` at the asked point. A guest who
-asks by themselves, from a telephone, comes later with paying online.
+**A guest asks by themselves**, from a telephone, with paying online, or in another way that is still to be decided. It is not built yet, and nothing of this section is built before it. Staff
+write no requests for guests, neither from a telephone call nor at the counter: whoever is at the counter pays, and that is an [order without a
+request](../selling/order.md#from-a-request-or-without-one). Decided 2027-01-01, was: a member of staff wrote it down.
 
 ## What is ordered from a point
 

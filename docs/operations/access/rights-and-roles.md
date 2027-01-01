@@ -76,7 +76,7 @@ Come with the first release of stock. Decided 2026-12-27:
 |---|---|---|---|
 | `catalog` | org | Products, categories, recipes | Changing them |
 | `stock` | point | Balances and reserves, supplies, [conversions](../stock/conversion.md), orders to stock, what the point asks for and what comes to it — quantities | Entering a supply, converting one ingredient into another, making and completing an order to stock, asking for goods, receiving |
-| `sales` | point | The requests to the point, its orders for guests and for other points, what leaves it, and what guests brought | Accepting and declining requests, taking orders and payment, choosing discounts and tags, completing, sending, refunding; writing down a guest's request. Added 2026-12-30, other points 2027-01-01 |
+| `sales` | point | The requests to the point, its orders for guests and for other points, what leaves it, and what guests brought | Accepting and declining requests, taking orders and payment, choosing discounts and tags, completing, sending, refunding. Added 2026-12-30, other points 2027-01-01 |
 | `purchasing` | point | The [restock requests](../supply/restocking.md) of the point and what was decided | Deciding them, setting limits. Added 2026-12-29 |
 | `inventory` | point | Counts and their differences | Counting and applying |
 | `prices` | point | Costs, batch prices, internal prices, sums between points | Setting external and internal prices, correcting a batch's price |

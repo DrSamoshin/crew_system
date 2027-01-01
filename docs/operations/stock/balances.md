@@ -49,6 +49,8 @@ Three figures of a product at a point. Decided 2026-12-27:
 
 - **A reserve appears when the order is opened** and ends when it is completed, which takes the goods out of stock, or
   cancelled. A shipment reserves nothing: its goods have already left. Decided 2026-12-28
+- **The ingredients of the rest are reserved for an order for another point**, as it takes them. A guest's order reserves the product itself when it is kept in stock, all of it: of 3 croissants
+  with 1 on the shelf 3 are reserved, and available is −2. Decided 2027-01-01
 - **What an earlier line of the same order makes** is not reserved for a later one: dough made for its croissants
 - **It is a quantity only.** What the goods cost is known when they leave, by batches
 - **Ready goods are reserved only while available**, the order opened earlier first, so two orders are never promised one cake. **Ingredients

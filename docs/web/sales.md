@@ -28,7 +28,7 @@ and New order a tab.
 - **Each of the first three says how many** there are: new requests, orders, shipments not ended. The section opens on In progress
 - **Requests and Shipments are shown** at a point with the order type [Shipment](../operations/points/capabilities.md) on, or while anything is left there
 - **New order** is a button and not a tab: at the top right of every tab, on a phone pinned to the bottom, with `sales.edit`
-- **Requests are not written here**: a point asks, and a guest's wish is written down, in [Stock](stock.md#requests). What a point makes for its
+- **Requests are not written here**: a point asks in [Stock](stock.md#requests), and a guest will ask by themselves. An order needs no request. What a point makes for its
   own stock is there too
 
 Shown with `sales.view` at any point, changed with `sales.edit`, one right for the whole section — see
@@ -67,6 +67,8 @@ those with On site, Takeaway or Shipment on.
 
 `/orgs/{org_id}/points/{point_id}/sales/requests`
 
+- **Guests cannot ask yet**: until [their own way of asking](../operations/transfers/requests.md#a-guests-request) is built, all requests here are of points, and what these pages say of a
+  guest's request is built with it
 - **A row**: from whom — a guest or a point — for which day, what, a comment, and for a guest whether it is paid. The nearest day first
 - **It is not changed and not cancelled here**: whoever wrote it does that [where it was written](stock.md#requests), until it is accepted or declined
 - **Accept** opens the window [New order](#new-order) filled in from the request — see [an order by a request](#an-order-by-a-request). Nothing is written by the press itself
@@ -76,7 +78,7 @@ those with On site, Takeaway or Shipment on.
 
 ### An order by a request
 
-The window New order, titled "Order by the request of" and the name. For whom and the type are fixed by the request; the day, the address and the comment come from it and may
+The window New order, titled "Order by the request of" and the name. For whom and the type are fixed by the request; the day, the address, the delivery price and the comment come from it and may
 be corrected. Decided 2027-01-01, was: Accept wrote the order at once and it was changed afterwards.
 
 - **The products are those of the request, and may be changed before the order is written**: another quantity, one taken away, one added, one in place of

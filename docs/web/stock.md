@@ -78,12 +78,11 @@ Change opens the two fields. Emptying both removes them.
 - **The list: what this point asks others for** — of whom, for which day, what, the status and how far it has got: being made, ready, on the way, received. Open
   ones first; those received, declined and cancelled behind a switch. A received one shows what was asked and, on a line where it differs, what came: "30, 25
   came". An accepted one shows what is in the order where that differs from what was asked. A declined one shows its reason. **What others ask this point for is in [Sales](sales.md#requests)**. Decided 2027-01-01, was: both in one list
-- **A press on a request opens it.** While it is new, and a guest's is not paid, it opens in the form it was written in, to be changed, with Cancel the request inside, confirmed.
+- **A press on a request opens it.** While it is new it opens in the form it was written in, to be changed, with Cancel the request inside, confirmed.
   Accepted, declined or cancelled, it is only read. Decided 2027-01-01, was: Change and Cancel in the row
-- **New request**: who asks — this point or, with `sales.edit`, a guest — which point is asked, of those that ship, for which day, products with what
-  is left here, a comment. For a guest a name, a telephone, an address, the external prices, the delivery price, and
-  the payment: not paid yet, cash, card or transfer. It then waits in Sales of the point that is asked, and stands in this list too:
-  whoever writes a request finds it here
+- **New request** asks another point: which one, of those that ship, for which day, products with what is left here, a comment. It then waits in Sales of that point, and stands in this
+  list. **Nobody writes a request for a guest**: a guest at the counter pays at once, and that is a [new order](sales.md#new-order). Decided 2027-01-01, was: this point or a guest
+- **Ask to restock** asks the organisation instead: whoever [buys for every point](#purchasing) decides where the goods come from
 
 ## Orders
 
@@ -202,8 +201,6 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [stock receive a shipment phone](design/screens/stock/stock-receive-a-shipment-phone.png)
 - [stock receive what was ordered desktop](design/screens/stock/stock-receive-what-was-ordered-desktop.png)
 - [stock receive what was ordered phone](design/screens/stock/stock-receive-what-was-ordered-phone.png)
-- [stock request from a guest desktop](design/screens/stock/stock-request-from-a-guest-desktop.png)
-- [stock request from a guest phone](design/screens/stock/stock-request-from-a-guest-phone.png)
 - [stock restocking of a point desktop](design/screens/stock/stock-restocking-of-a-point-desktop.png)
 - [stock restocking of a point phone](design/screens/stock/stock-restocking-of-a-point-phone.png)
 - [stock shipments desktop](design/screens/stock/stock-shipments-desktop.png)

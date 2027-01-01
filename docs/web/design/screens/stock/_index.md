@@ -50,8 +50,6 @@ Balances, a supply, counts, requests, orders, shipments. Exports of the Sketch f
 | [stock receive a shipment phone](stock-receive-a-shipment-phone.png) | [stock](../../../stock.md#shipments) |
 | [stock receive what was ordered desktop](stock-receive-what-was-ordered-desktop.png) | [stock](../../../stock.md#requests) |
 | [stock receive what was ordered phone](stock-receive-what-was-ordered-phone.png) | [stock](../../../stock.md#requests) |
-| [stock request from a guest desktop](stock-request-from-a-guest-desktop.png) | [stock](../../../stock.md#requests) |
-| [stock request from a guest phone](stock-request-from-a-guest-phone.png) | [stock](../../../stock.md#requests) |
 | [stock restocking of a point desktop](stock-restocking-of-a-point-desktop.png) | [stock](../../../stock.md#requests) |
 | [stock restocking of a point phone](stock-restocking-of-a-point-phone.png) | [stock](../../../stock.md#requests) |
 | [stock shipments desktop](stock-shipments-desktop.png) | [stock](../../../stock.md#shipments) |

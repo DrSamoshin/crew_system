@@ -419,6 +419,10 @@ func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 	if o.DeliveryRefundedOn != nil {
 		out.DeliveryRefundedOn = &openapi_types.Date{Time: *o.DeliveryRefundedOn}
 	}
+	if o.ShipmentStatus != "" {
+		status := api.SaleOrderShipmentStatus(o.ShipmentStatus)
+		out.ShipmentStatus = &status
+	}
 	if o.Refunded != "" {
 		state := api.SaleOrderRefunded(o.Refunded)
 		out.Refunded = &state

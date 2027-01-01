@@ -6059,16 +6059,17 @@ paths:
   /v1/orgs/{org_id}/stock/points/{point_id}/shipments:
     get:
       operationId: listShipments
-      summary: The shipments of a point, out and in
+      summary: The shipments that come to a point
       description: >-
-        Needs point.stock.view at the point; the shipments feature. Out of the
-        point and into it, as `direction` asks — both when absent — and of one
-        status group when asked: open (ready or on the way), received or
-        cancelled — with those not accepted. Each says by which order (#911),
-        to or from whom, the day needed, what, the status and since when: the
-        day it was made, sent, received or closed. One on the way for more than a day
-        stands first, the longest waiting first, with the days it has waited;
-        the rest newest first. No sum. See docs/web/stock.md#shipments and
+        Needs point.stock.view at the point; the shipments feature. What comes
+        to the point, and of one status group when asked: open (ready or on the
+        way), received or cancelled; what leaves it is listSaleShipments
+        (#1368). Each says from whom, by which order (#911) and whether that
+        came from a request, the day needed, what, the status and since when:
+        it was made, sent, received or closed. One on the way for more than a
+        day stands first, the longest waiting first, with the days it has
+        waited; the rest newest first. No sum. See
+        docs/web/stock.md#shipments and
         docs/operations/transfers/shipment-and-receipt.md#shipments-nobody-received.
       security:
         - bearer: []
@@ -6081,12 +6082,6 @@ paths:
           schema:
             type: string
             enum: [open, received, cancelled]
-        - name: direction
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [in, out, both]
       responses:
         "200":
           description: The shipments
@@ -6110,8 +6105,8 @@ paths:
       operationId: getShipment
       summary: A shipment of a point with its lines
       description: >-
-        Needs point.stock.view at the point, the sender or the receiver; the
-        shipments feature. As listShipments answers it, with its lines: what
+        Needs point.stock.view at the receiving point, or point.sales.view at
+        the sending one (#1368); the shipments feature. As listShipments answers it, with its lines: what
         was sent and, once received, what was accepted, and with
         point.prices.view at the point the sum the receipt settled per line and
         in total, the same at both points. Before the receipt, to
@@ -6157,8 +6152,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
-            Not found — no such point, or no shipment of the point, no stock
-            right at the point, or the feature is not released
+            Not found — no such point, or no shipment of the point, no
+            right to it at the point, or the feature is not released
           content:
             application/json:
               schema:
@@ -6170,8 +6165,8 @@ paths:
       operationId: sendShipment
       summary: Sends a ready shipment
       description: >-
-        Needs point.stock.edit at the sending point, the one in the path — with
-        the sales feature point.sales.edit there for a delivery to a guest; the
+        Needs point.sales.edit at the sending point, the one in the path
+        (#1368), point.stock.edit without the sales feature; the
         shipments feature. A ready shipment is on the way. On the way may be
         skipped: a ready shipment may be received at once. It answers the
         shipment and is recorded in the audit log.
@@ -6192,8 +6187,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
-            Not found — no such point, or no shipment of the point, no stock
-            right at the point, or the feature is not released
+            Not found — no such point, or no shipment of the point, no
+            right to it at the point, or the feature is not released
           content:
             application/json:
               schema:
@@ -6212,7 +6207,8 @@ paths:
       operationId: cancelShipment
       summary: Cancels a shipment
       description: >-
-        Needs point.stock.edit at the sending point, the one in the path; the
+        Needs point.sales.edit at the sending point, the one in the path
+        (#1368), point.stock.edit without the sales feature; the
         shipments feature. While it is not received, a delivery to a guest
         too: it moves no goods and its order stays completed (#911), to be
         shipped again or refunded. It answers the shipment and is recorded in
@@ -6234,8 +6230,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
-            Not found — no such point, or no shipment of the point, no stock
-            right at the point, or the feature is not released
+            Not found — no such point, or no shipment of the point, no
+            right to it at the point, or the feature is not released
           content:
             application/json:
               schema:
@@ -6254,7 +6250,8 @@ paths:
       operationId: changeDeliveryGuest
       summary: Corrects the guest of a ready delivery
       description: >-
-        Needs point.stock.edit at the sending point, the one in the path; the
+        Needs point.sales.edit at the sending point, the one in the path
+        (#1368), point.stock.edit without the sales feature; the
         shipments feature. The guest's name, telephone and address and the
         comment of a delivery to a guest are replaced on its order (#911)
         while it is ready, and not after it left; what was paid does not
@@ -6291,7 +6288,7 @@ paths:
         "404":
           description: >-
             Not found — no such point, or no delivery to a guest the point
-            sends, no stock right at the point, or the feature is not released
+            sends, no right to it at the point, or the feature is not released
           content:
             application/json:
               schema:
@@ -6310,8 +6307,8 @@ paths:
       operationId: notAcceptShipment
       summary: Marks a delivery to a guest not accepted
       description: >-
-        Needs point.stock.edit at the sending point, the one in the path — with
-        the sales feature point.sales.edit there for a delivery to a guest; the
+        Needs point.sales.edit at the sending point, the one in the path
+        (#1368), point.stock.edit without the sales feature; the
         shipments feature (#911). A delivery to a guest on the way that the
         guest did not take is not accepted. It moves no stock and writes no
         money; its order stays completed, to be shipped again or refunded. It
@@ -6335,7 +6332,7 @@ paths:
         "404":
           description: >-
             Not found — no such point, or no delivery to a guest the point
-            sends, no stock right at the point, or the feature is not released
+            sends, no right to it at the point, or the feature is not released
           content:
             application/json:
               schema:
@@ -6354,8 +6351,8 @@ paths:
       operationId: deliverShipment
       summary: Marks a delivery to a guest delivered
       description: >-
-        Needs point.stock.edit at the sending point, the one in the path — with
-        the sales feature point.sales.edit there for a delivery to a guest; the
+        Needs point.sales.edit at the sending point, the one in the path
+        (#1368), point.stock.edit without the sales feature; the
         shipments feature. A delivery to a guest, ready or on the way, is
         received, shown as Delivered, whole: accepted equals sent on every
         line, received_on the point's day. It moves no stock and writes no
@@ -6381,7 +6378,7 @@ paths:
         "404":
           description: >-
             Not found — no such point, or no delivery to a guest the point
-            sends, no stock right at the point, or the feature is not released
+            sends, no right to it at the point, or the feature is not released
           content:
             application/json:
               schema:
@@ -6608,13 +6605,14 @@ paths:
       summary: A point's completed orders of a day and what the day brought
       description: >-
         Needs point.sales.view at the point; the sales feature. The guests'
-        orders on site or to go completed on the point's day — today when no
-        date is given — the latest first, of the number, type, payment method
-        and tag when given, each with everything it carries and Refunded or
+        orders on site, to go or delivered completed on the point's day — today
+        when no date is given — the latest first, of the number, type, payment
+        method and tag when given; one whose shipment is ready or on the way is
+        not among them until that ends (#1368), nor is one for a point. Each with everything it carries and Refunded or
         Partly refunded. What the day brought, of the same filters: money
         stands on the day it was paid and refunds on the day they were made,
         so the sum is what orders paid that day came to — an order still in
-        progress included — less what refunds made that day gave back, how
+        progress or on the way included — less what refunds made that day gave back, how
         many orders were paid, and cash, card and transfer apart: a payment
         under the method it was paid by, a refund under the method it was
         given back by. The filter by payment is the method the order was paid
@@ -6677,6 +6675,43 @@ paths:
         "404":
           description: >-
             Not found — no such point, no sales.view at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/shipments:
+    get:
+      operationId: listSaleShipments
+      summary: The shipments that leave a point and have not ended
+      description: >-
+        Needs point.sales.view at the point; the sales and shipments features
+        (#1368). What the point sends to guests and to other points that is
+        ready or on the way: to whom, by which order, the day needed, what, the
+        status and since when. One on the way for more than a day stands first,
+        the longest waiting first, with the days it has waited; then those
+        ready, by the day they are needed; then the rest on the way, the
+        longest first. Once it ends, its order is in getSaleDay. See
+        docs/web/sales.md#shipments.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      responses:
+        "200":
+          description: The shipments
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShipmentList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no sales.view at the point, or a
             feature is not released
           content:
             application/json:
@@ -14884,7 +14919,17 @@ components:
     Shipment:
       type: object
       required:
-        [id, direction, point, customer, lines, status, since, created_at]
+        [
+          id,
+          direction,
+          point,
+          customer,
+          lines,
+          status,
+          since,
+          since_at,
+          created_at,
+        ]
       properties:
         id:
           type: string
@@ -14928,8 +14973,7 @@ components:
           type: string
           format: uuid
           description: >-
-            A shipment made by hand before #911: the request it was made from;
-            absent when nobody asked
+            The request its order was made from; absent when nobody asked
         order_id:
           type: string
           format: uuid
@@ -14937,6 +14981,10 @@ components:
         order_number:
           type: integer
           description: That order's number
+        order_date:
+          type: string
+          format: date
+          description: The sender's day that order was written
         needed_on:
           type: string
           format: date
@@ -14956,6 +15004,10 @@ components:
           description: >-
             The sender's day it was made, sent, received or cancelled, as its
             status says
+        since_at:
+          type: string
+          format: date-time
+          description: The moment of it (#1368)
         days_waiting:
           type: integer
           description: On the way for more than a day — the whole days it has waited
@@ -14972,8 +15024,12 @@ components:
           format: date-time
     ShipmentList:
       type: object
-      required: [shipments]
+      required: [shipments, timezone]
       properties:
+        timezone:
+          type: string
+          description: >-
+            The time zone of the point read, on whose clock the times are shown
         shipments:
           type: array
           items:
@@ -15666,6 +15722,10 @@ components:
           description: >-
             A completed delivery whose latest shipment was cancelled or not
             accepted, with something not refunded: it may be shipped again
+        shipment_status:
+          type: string
+          enum: [ready, on_the_way, received, cancelled, not_accepted]
+          description: The status of a completed delivery's latest shipment (#1368)
     OrderLineDraft:
       type: object
       required: [product_id, quantity, unit]

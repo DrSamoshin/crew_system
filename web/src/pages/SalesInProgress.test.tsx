@@ -306,7 +306,7 @@ test("in Russian: Complete and Delivery follow the glossary", async () => {
   screen.getByText("Доставка");
 });
 
-test("completing a delivery refreshes Stock's Shipments", async () => {
+test("completing a delivery refreshes Shipments (#1368)", async () => {
   stub();
   vi.spyOn(client, "POST").mockResolvedValue({
     data: {},
@@ -319,7 +319,7 @@ test("completing a delivery refreshes Stock's Shipments", async () => {
   fireEvent.click(within(card(16)).getByRole("button", { name: "Complete" }));
   await waitFor(() =>
     expect(invalidate).toHaveBeenCalledWith({
-      queryKey: ["orgs", "o1", "stock", "points", "m1", "shipments"],
+      queryKey: ["orgs", "o1", "sales", "points", "m1", "shipments"],
     }),
   );
 });

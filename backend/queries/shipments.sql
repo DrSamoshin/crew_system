@@ -67,7 +67,8 @@ UPDATE shipments SET status = 'cancelled', updated_at = @now WHERE id = @id;
 -- status group and one direction when asked — cancelled with those not accepted; only one when its id is given.
 -- To whom, the guest, the payment, the comment and the request are its order's (#911, #945). The list is ordered
 -- by the caller.
-SELECT s.id, s.point_id, sp.name AS point_name, o.request_id, s.order_id, o.number AS order_number, o.needed_on,
+SELECT s.id, s.point_id, sp.name AS point_name, o.request_id, s.order_id, o.number AS order_number,
+       o.occurred_on AS order_date, o.needed_on,
        o.customer, o.customer_point_id, COALESCE(cp.name, '')::text AS customer_point_name,
        COALESCE(o.guest_name, '')::text AS guest_name, COALESCE(o.guest_phone, '')::text AS guest_phone,
        COALESCE(o.guest_address, '')::text AS guest_address,

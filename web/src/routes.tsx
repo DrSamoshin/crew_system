@@ -456,6 +456,11 @@ export function routes(flags: Flags): RouteObject[] {
                   path: "points/:pointId/sales/new",
                   element: <SalesNewAddress />,
                 },
+                // What leaves the point and has not ended (#1368).
+                {
+                  path: "points/:pointId/sales/shipments",
+                  element: <SalesPage tab="shipments" />,
+                },
                 {
                   path: "points/:pointId/sales/completed",
                   element: <SalesPage tab="completed" />,

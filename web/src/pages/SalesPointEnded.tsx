@@ -23,7 +23,7 @@ import {
 import { PointRefundDialog } from "./SalesPointRefund";
 import { quantityOf } from "./Stock";
 
-// An order for another point once it is not open (#1367), in Completed of Sales: a drawer on a desktop, a page on a
+// An order for another point once it is not open (#1367), in Shipments (#1368) and Completed of Sales: a drawer on a desktop, a page on a
 // phone, opened by the `point_order` parameter of the address. For whom and the day, its request, what was sent and what
 // came, its shipment with the status, the refunds, the system's for a shortage included, and with prices.view the
 // material cost and the sum at internal prices. Ship again and Refund, with sales.edit, when its shipment was cancelled
@@ -44,32 +44,52 @@ const SHIPMENT_TONES: Record<
   BadgeTone
 > = {
   ready: "info",
-  on_the_way: "info",
+  on_the_way: "warning",
   received: "positive",
   cancelled: "neutral",
   not_accepted: "neutral",
 };
 
-/**
- * How an order for a point stands once it is not open: Cancelled; Refunded or Partly refunded; else how far its
- * shipment has got.
- */
-export function PointOrderBadge({ order: o }: { order: Order }) {
+/** How a shipment stands; one that a guest received is Delivered (#1368). */
+export function ShipmentBadge({
+  status,
+  guest = false,
+}: {
+  status: NonNullable<Order["shipment_status"]>;
+  guest?: boolean;
+}) {
+  const t = useT();
+  return (
+    <Badge tone={SHIPMENT_TONES[status]}>
+      {guest && status === "received"
+        ? t.sales.completed.delivered
+        : t.sales.completed.shipments[status]}
+    </Badge>
+  );
+}
+
+/** How an order for a point stands once it is not open: Cancelled, or Refunded or Partly refunded; else nothing. */
+function PointOrderBadge({ order: o }: { order: Order }) {
   const t = useT();
   if (o.status === "cancelled") {
     return <Badge>{t.sales.completed.cancelled}</Badge>;
   }
-  if (o.refunded !== undefined) {
-    return (
-      <Badge tone={o.refunded === "refunded" ? "neutral" : "warning"}>
-        {t.sales.completed.refunded[o.refunded]}
-      </Badge>
-    );
-  }
-  return o.shipment_status === undefined ? null : (
-    <Badge tone={SHIPMENT_TONES[o.shipment_status]}>
-      {t.sales.completed.shipments[o.shipment_status]}
+  return o.refunded === undefined ? null : (
+    <Badge tone={o.refunded === "refunded" ? "neutral" : "warning"}>
+      {t.sales.completed.refunded[o.refunded]}
     </Badge>
+  );
+}
+
+/** What a row of Completed says of an order for a point: Cancelled, or how its shipment ended and how far it is refunded. */
+export function PointOrderBadges({ order: o }: { order: Order }) {
+  return (
+    <span className="flex flex-wrap gap-1">
+      {o.shipment_status !== undefined && (
+        <ShipmentBadge status={o.shipment_status} />
+      )}
+      <PointOrderBadge order={o} />
+    </span>
   );
 }
 
@@ -283,9 +303,7 @@ function EndedOrder({
           <span className="text-body-strong text-text-primary">
             {f.shipment}
           </span>
-          <Badge tone={SHIPMENT_TONES[o.shipment_status]}>
-            {t.sales.completed.shipments[o.shipment_status]}
-          </Badge>
+          <ShipmentBadge status={o.shipment_status} />
         </div>
       )}
       {(o.cost !== undefined || o.brings !== undefined) && (

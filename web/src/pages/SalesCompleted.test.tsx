@@ -154,6 +154,7 @@ const day = {
       payment_method: "transfer",
       total: "12.50",
       refunded: "partly_refunded",
+      shipment_status: "received",
       tags: [{ id: "t3", name: "Instagram" }],
       lines: [line("d", "Beans", "250.0000", "g")],
     }),
@@ -243,6 +244,8 @@ test("what the day brought above the list, and a row for each order", async () =
   within(rowOf("11")).getByText("Beans, 250 g");
   within(rowOf("11")).getByText("Delivery");
   within(rowOf("11")).getByText("Partly refunded");
+  // A delivery that has ended says how (#1368).
+  within(rowOf("11")).getByText("Delivered");
 });
 
 test("today by default; the arrows, the number and the filters ask for what is shown", async () => {
@@ -331,6 +334,7 @@ test("in Russian the filters and the statuses follow the glossary", async () => 
   expect(shown(payment as HTMLElement)).toBe("Все оплаты");
   expect(shown(tags as HTMLElement)).toBe("Все маркеры");
   screen.getAllByText("Частично возвращён");
+  screen.getAllByText("Доставлен");
   screen.getAllByText("Доставка");
 });
 

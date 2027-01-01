@@ -12,12 +12,13 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
-// The reserve from open orders (#923, the shipments feature): what the open orders of a point — to ship
-// and to stock — will take. Each line reserves what it takes from stock, and by recipe the ingredients of
-// what it has to make: quantity less from stock, all of it for an order to stock; what an earlier line of
-// the same order makes is not reserved for a later one. A shipment reserves nothing. No table holds it.
-// Without the feature the reserve is what open shipments hold, as before, and an order reserves nothing.
-// See docs/operations/stock/balances.md#on-hand-reserved-available.
+// The reserve from open orders (#923, the shipments feature; counted since #1365): what the open orders of a
+// point will take when they are completed, the order opened earlier first. Of an order for another point the
+// ready goods that are still free, and by recipe the ingredients of the rest; of a guest's order the product
+// itself when it is kept in stock, all of it, else its ingredients; of an order to stock the ingredients of all
+// it makes. What an earlier line of the same order makes is not reserved for a later one. A shipment reserves
+// nothing. No table holds it. Without the feature the reserve is what open shipments hold, as before, and an
+// order reserves nothing. See docs/operations/stock/balances.md#on-hand-reserved-available.
 
 type orderReserveKey struct{}
 
@@ -67,14 +68,26 @@ type reservation struct {
 	quantity decimal.Decimal
 }
 
-// orderReservations reads what each open order of the point reserves, oldest order first, line by line.
-func orderReservations(ctx context.Context, q *db.Queries, pointID pgtype.UUID) ([]reservation, error) {
-	rows, err := q.OpenOrderLinesAt(ctx, pointID)
+// shareKey is a line of an open order for another point, by its order and product.
+type shareKey struct{ order, product pgtype.UUID }
+
+// orderReservations counts what each open order of the point reserves, oldest order first, one order left out
+// when given, and how much of each line of an order for another point is ready goods: the rest is made by
+// recipe or, of a product without one, missing.
+func orderReservations(ctx context.Context, q *db.Queries, pointID, except pgtype.UUID) ([]reservation,
+	map[shareKey]decimal.Decimal, error) {
+	all, err := q.OpenOrderLinesAt(ctx, pointID)
 	if err != nil {
-		return nil, fmt.Errorf("stock: read the open orders: %w", err)
+		return nil, nil, fmt.Errorf("stock: read the open orders: %w", err)
+	}
+	rows := make([]db.OpenOrderLinesAtRow, 0, len(all))
+	for _, r := range all {
+		if !except.Valid || r.OrderID != except {
+			rows = append(rows, r)
+		}
 	}
 	if len(rows) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	// The recipes; they do not depend on the day, only prices do, which the reserve does not read.
 	products := make([]pgtype.UUID, 0, len(rows))
@@ -83,49 +96,98 @@ func orderReservations(ctx context.Context, q *db.Queries, pointID pgtype.UUID) 
 	}
 	making, err := catalogue.MakingAt(ctx, q, products, pointID, rows[0].OccurredOn)
 	if err != nil {
+		return nil, nil, err
+	}
+	onHand, err := q.OnHandOf(ctx, db.OnHandOfParams{PointID: pointID, Ids: products})
+	if err != nil {
+		return nil, nil, fmt.Errorf("stock: read what is on hand: %w", err)
+	}
+	free := make(map[pgtype.UUID]decimal.Decimal, len(onHand))
+	for _, h := range onHand {
+		if free[h.ProductID], err = parseDec(h.OnHand); err != nil {
+			return nil, nil, err
+		}
+	}
+	return shareOut(rows, making.Recipe, free)
+}
+
+// shareOut shares what is free among the lines of open orders, as orderReservations describes: the rows by
+// order, the order opened earlier first. Within an order its ready goods are set aside before the ingredients
+// of the rest, as completing takes them. free is used up on the way.
+func shareOut(rows []db.OpenOrderLinesAtRow, recipeOf func(pgtype.UUID) ([]catalogue.MakingLine, bool),
+	free map[pgtype.UUID]decimal.Decimal) ([]reservation, map[shareKey]decimal.Decimal, error) {
+	var out []reservation
+	shares := map[shareKey]decimal.Decimal{}
+	reserve := func(r db.OpenOrderLinesAtRow, product pgtype.UUID, use string, quantity decimal.Decimal) {
+		if quantity.IsPositive() {
+			out = append(out, reservation{row: r, product: product, use: use, quantity: quantity})
+			free[product] = free[product].Sub(quantity)
+		}
+	}
+	for start := 0; start < len(rows); {
+		end := start
+		for end < len(rows) && rows[end].OrderID == rows[start].OrderID {
+			end++
+		}
+		lines := rows[start:end]
+		start = end
+		rest := make([]decimal.Decimal, len(lines))
+		for i, r := range lines {
+			quantity, err := parseDec(r.Quantity)
+			if err != nil {
+				return nil, nil, err
+			}
+			ready := decimal.Zero
+			switch {
+			case r.Customer == CustomerGuest:
+				if r.IsStored {
+					ready = quantity
+				}
+			case r.Type == OrderTypeShipment:
+				ready = decimal.Max(decimal.Zero, decimal.Min(quantity, free[r.ProductID].Truncate(4)))
+				shares[shareKey{r.OrderID, r.ProductID}] = ready
+			}
+			reserve(r, r.ProductID, ReserveTakes, ready)
+			rest[i] = quantity.Sub(ready)
+		}
+		made := map[pgtype.UUID]decimal.Decimal{}
+		for i, r := range lines {
+			// Without a recipe nothing is made: the rest is missing and reserves nothing (#954).
+			recipe, ok := recipeOf(r.ProductID)
+			if !ok || !rest[i].IsPositive() {
+				continue
+			}
+			for _, l := range recipe {
+				need := l.PerUnit.Mul(rest[i])
+				// What an earlier line of the order makes goes into this one first.
+				use := decimal.Min(made[l.Input], need)
+				made[l.Input] = made[l.Input].Sub(use)
+				reserve(r, l.Input, ReserveMakes, need.Sub(use))
+			}
+			made[r.ProductID] = made[r.ProductID].Add(rest[i])
+		}
+	}
+	return out, shares, nil
+}
+
+// readyOf answers how much of each product of an open order for another point is ready goods.
+func readyOf(ctx context.Context, q *db.Queries, pointID, orderID pgtype.UUID) (map[pgtype.UUID]decimal.Decimal, error) {
+	_, shares, err := orderReservations(ctx, q, pointID, pgtype.UUID{})
+	if err != nil {
 		return nil, err
 	}
-	var out []reservation
-	var order pgtype.UUID
-	made := map[pgtype.UUID]decimal.Decimal{}
-	for _, r := range rows {
-		if r.OrderID != order {
-			order, made = r.OrderID, map[pgtype.UUID]decimal.Decimal{}
+	return readyIn(shares, orderID), nil
+}
+
+// readyIn picks an order's lines out of the shares.
+func readyIn(shares map[shareKey]decimal.Decimal, orderID pgtype.UUID) map[pgtype.UUID]decimal.Decimal {
+	out := map[pgtype.UUID]decimal.Decimal{}
+	for k, ready := range shares {
+		if k.order == orderID {
+			out[k.product] = ready
 		}
-		quantity, err := parseDec(r.Quantity)
-		if err != nil {
-			return nil, err
-		}
-		fromStock := decimal.Zero
-		if r.FromStock != "" && r.Type != OrderTypeToStock {
-			if fromStock, err = parseDec(r.FromStock); err != nil {
-				return nil, err
-			}
-		}
-		if fromStock.IsPositive() {
-			out = append(out, reservation{row: r, product: r.ProductID, use: ReserveTakes, quantity: fromStock})
-		}
-		toMake := quantity.Sub(fromStock)
-		if !toMake.IsPositive() {
-			continue
-		}
-		recipe, ok := making.Recipe(r.ProductID)
-		if !ok {
-			// Without a recipe nothing is made: the rest is missing and reserves nothing (#954).
-			continue
-		}
-		for _, l := range recipe {
-			need := l.PerUnit.Mul(toMake)
-			// What an earlier line of the order makes goes into this one first.
-			use := decimal.Min(made[l.Input], need)
-			made[l.Input] = made[l.Input].Sub(use)
-			if rest := need.Sub(use); rest.IsPositive() {
-				out = append(out, reservation{row: r, product: l.Input, use: ReserveMakes, quantity: rest})
-			}
-		}
-		made[r.ProductID] = made[r.ProductID].Add(toMake)
 	}
-	return out, nil
+	return out
 }
 
 // reservedAt answers the reserve of each product at the point: with the shipments feature (ordersReserve)
@@ -133,15 +195,12 @@ func orderReservations(ctx context.Context, q *db.Queries, pointID pgtype.UUID) 
 // shipment left out when given.
 func reservedAt(ctx context.Context, q *db.Queries, pointID, except pgtype.UUID) (map[pgtype.UUID]decimal.Decimal, error) {
 	if ordersReserve(ctx) {
-		list, err := orderReservations(ctx, q, pointID)
+		list, _, err := orderReservations(ctx, q, pointID, except)
 		if err != nil {
 			return nil, err
 		}
 		out := map[pgtype.UUID]decimal.Decimal{}
 		for _, r := range list {
-			if except.Valid && r.row.OrderID == except {
-				continue
-			}
 			out[r.product] = out[r.product].Add(r.quantity)
 		}
 		return out, nil
@@ -181,7 +240,7 @@ func reservingAt(ctx context.Context, q *db.Queries, pointID, productID pgtype.U
 		}
 		return out, nil
 	}
-	list, err := orderReservations(ctx, q, pointID)
+	list, _, err := orderReservations(ctx, q, pointID, pgtype.UUID{})
 	if err != nil {
 		return nil, err
 	}

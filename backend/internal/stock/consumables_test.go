@@ -121,12 +121,12 @@ func TestAConsumableHasLimitsAndIsAskedForButNeverConverted(t *testing.T) {
 		t.Errorf("a request of a consumable: %v", err)
 	}
 
-	ship := []ShipLineDraft{{ProductID: cup, Quantity: "100", Unit: "pcs", FromStock: "0"}}
+	ship := []ShipLineDraft{{ProductID: cup, Quantity: "100", Unit: "pcs"}}
 	if _, err := shipLines(off, q, s, uuid(t, mira), ship, false, now, nil); !errors.Is(err, ErrRequestProduct) {
 		t.Errorf("an order for a point without the feature: error %v, want %v", err, ErrRequestProduct)
 	}
 	got, err := shipLines(on, q, s, uuid(t, mira), ship, false, now, nil)
-	if err != nil || len(got) != 1 || !got[0].fromStock.IsZero() {
+	if err != nil || len(got) != 1 || !got[0].ready.IsZero() {
 		t.Errorf("an order for a point carrying a consumable, all missing: %+v, %v", got, err)
 	}
 

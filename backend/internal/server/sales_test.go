@@ -283,6 +283,20 @@ func TestCompletingASaleOrderOverHTTP(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || got.Type != api.SaleOrderTypeTakeaway {
 		t.Fatalf("the type: %d %s", rec.Code, rec.Body)
 	}
+	// What a line takes of the product itself, which alone may come back (#1135): only of one kept in stock.
+	for _, c := range []struct {
+		kept bool
+	}{{true}, {false}} {
+		if _, err := pool.Exec(ctx, `UPDATE products SET is_stored = $2 WHERE id = $1`, tea, c.kept); err != nil {
+			t.Fatal(err)
+		}
+		var open api.SaleOrder
+		if rec := do(on, http.MethodGet, base, ""); rec.Code != http.StatusOK ||
+			json.Unmarshal(rec.Body.Bytes(), &open) != nil || (open.Lines[0].FromStock != nil) != c.kept ||
+			c.kept && *open.Lines[0].FromStock != open.Lines[0].Quantity {
+			t.Errorf("the tea, kept in stock %v: %d %s", c.kept, rec.Code, rec.Body)
+		}
+	}
 	rec = do(on, http.MethodPost, base+"/complete", "")
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK ||
 		got.Status != api.SaleOrderStatusCompleted || got.CompletedOn == nil || got.CompletedAt == nil {
@@ -314,20 +328,6 @@ func TestCompletingASaleOrderOverHTTP(t *testing.T) {
 	var first api.SaleOrder
 	if rec := do(on, http.MethodGet, base, ""); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &first) != nil {
 		t.Fatalf("the first order: %d %s", rec.Code, rec.Body)
-	}
-	// What a line took from stock, which alone may come back (#1135): the tea took nothing.
-	if first.Lines[0].FromStock != nil {
-		t.Errorf("the tea took from stock %s", *first.Lines[0].FromStock)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE order_lines SET from_stock = 1 WHERE id = $1`, first.Lines[0].Id.String()); err != nil {
-		t.Fatal(err)
-	}
-	if rec := do(on, http.MethodGet, base, ""); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &first) != nil ||
-		first.Lines[0].FromStock == nil || *first.Lines[0].FromStock != "1.0000" {
-		t.Errorf("a line taken from stock: %d %s", rec.Code, rec.Body)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE order_lines SET from_stock = 0 WHERE id = $1`, first.Lines[0].Id.String()); err != nil {
-		t.Fatal(err)
 	}
 	refund := `{"reason":"Cold","method":"card","lines":[{"line_id":"` + first.Lines[0].Id.String() + `","quantity":"1","unit":"pcs"}]}`
 	if rec := do(off, http.MethodPost, base+"/refund", refund); rec.Code != http.StatusNotFound {

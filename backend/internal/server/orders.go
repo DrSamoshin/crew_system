@@ -30,7 +30,7 @@ func (s *Server) ordersSubject(w http.ResponseWriter, r *http.Request, orgID api
 func orderLineToAPI(l stock.OrderLine) api.OrderLine {
 	return api.OrderLine{ProductId: l.ProductID.Bytes, Name: l.Name, BaseUnit: api.OrderLineBaseUnit(l.BaseUnit),
 		Planned: l.Planned, Made: opt(l.Made), UnitCost: opt(l.UnitCost), Cost: opt(l.Cost), Asked: opt(l.Asked),
-		FromStock: opt(l.FromStock), ToMake: opt(l.ToMake), Missing: opt(l.Missing), UnitPrice: opt(l.UnitPrice), Total: opt(l.Total)}
+		Missing: opt(l.Missing), UnitPrice: opt(l.UnitPrice), Total: opt(l.Total)}
 }
 
 // optDate is a day, absent when not set.
@@ -357,12 +357,8 @@ func shipDraft(neededOn *openapi_types.Date, customerPointID *openapi_types.UUID
 		if !l.Unit.Valid() {
 			return stock.ShipOrderDraft{}, false
 		}
-		line := stock.ShipLineDraft{ProductID: pgtype.UUID{Bytes: l.ProductId, Valid: true}, Quantity: l.Quantity,
-			Unit: string(l.Unit)}
-		if l.FromStock != nil {
-			line.FromStock = *l.FromStock
-		}
-		d.Lines = append(d.Lines, line)
+		d.Lines = append(d.Lines, stock.ShipLineDraft{ProductID: pgtype.UUID{Bytes: l.ProductId, Valid: true},
+			Quantity: l.Quantity, Unit: string(l.Unit)})
 	}
 	if customerPointID != nil {
 		d.CustomerPointID = pgtype.UUID{Bytes: *customerPointID, Valid: true}
@@ -377,7 +373,7 @@ func shipDraft(neededOn *openapi_types.Date, customerPointID *openapi_types.UUID
 	return d, true
 }
 
-// ChangeOrder changes an open order, its type included (#925): only with the shipments feature; an order to
+// ChangeOrder changes an open order (#925), which keeps its type (#1365): only with the shipments feature; an order to
 // ship needs the day needed.
 func (s *Server) ChangeOrder(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
 	orderID openapi_types.UUID) {

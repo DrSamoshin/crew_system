@@ -11,9 +11,9 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/stock"
 )
 
-// What a point has to make, from its open orders (#811, #928), while the stock and shipments features are on.
+// What is ordered from a point, from its open orders (#811, #928, #1365), while the stock and shipments features are on.
 
-// GetToMake answers what a point with the order type Shipment or To stock has to make for a day.
+// GetToMake answers what is ordered for a day from a point with the order type Shipment or To stock.
 func (s *Server) GetToMake(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
 	params api.GetToMakeParams) {
 	subject := s.requestsSubject(w, r, orgID)
@@ -34,19 +34,13 @@ func (s *Server) GetToMake(w http.ResponseWriter, r *http.Request, orgID api.Org
 	out := api.ToMake{Date: openapi_types.Date{Time: got.Day}, Products: make([]api.ToMakeProduct, 0, len(got.Products))}
 	for _, p := range got.Products {
 		product := api.ToMakeProduct{ProductId: p.ProductID.Bytes, Name: p.Name,
-			BaseUnit: api.ToMakeProductBaseUnit(p.BaseUnit), Quantity: p.Quantity, FromStock: p.FromStock,
-			ToMake: p.ToMake, Missing: p.Missing, Orders: make([]api.ToMakeOrder, 0, len(p.Orders))}
+			BaseUnit: api.ToMakeProductBaseUnit(p.BaseUnit), Quantity: p.Quantity,
+			Orders: make([]api.ToMakeOrder, 0, len(p.Orders))}
 		for _, o := range p.Orders {
 			order := api.ToMakeOrder{OrderId: o.OrderID.Bytes, Number: int(o.Number), Type: api.ToMakeOrderType(o.Type),
-				Quantity: o.Quantity, FromStock: o.FromStock, ToMake: o.ToMake, Missing: o.Missing}
-			switch o.Customer {
-			case stock.CustomerPoint:
-				c := api.ToMakeOrderCustomer(o.Customer)
-				order.Customer = &c
+				Customer: api.ToMakeOrderCustomer(o.Customer), GuestName: opt(o.GuestName), Quantity: o.Quantity}
+			if o.Customer == stock.CustomerPoint {
 				order.CustomerPoint = &api.NamedCard{Id: o.CustomerPointID.Bytes, Name: o.CustomerPointName}
-			case stock.CustomerGuest:
-				c := api.ToMakeOrderCustomer(o.Customer)
-				order.Customer, order.GuestName = &c, opt(o.GuestName)
 			}
 			product.Orders = append(product.Orders, order)
 		}

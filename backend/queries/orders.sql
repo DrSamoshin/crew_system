@@ -31,13 +31,18 @@ FOR UPDATE OF o;
 
 -- name: OrderLines :many
 -- The lines of an order in their order, with each product's name and unit; refund rows left out. Of an
--- order to ship what is taken from stock and, for a guest, the price and total (#938).
+-- order to ship for a guest the price and total (#938), and as from_stock what it takes of the product itself,
+-- as GuestOrderLines says. The column order_lines.from_stock is only written (#1365).
 SELECT l.id, l.position, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.made_quantity::text, '')::text AS made_quantity,
-       COALESCE(l.from_stock::text, '')::text AS from_stock,
+       (l.quantity * (CASE WHEN o.status = 'completed'
+            THEN EXISTS (SELECT 1 FROM stock_movements m
+                WHERE m.order_id = o.id AND m.product_id = l.product_id AND m.type = 'sale')
+            ELSE p.is_stored END)::int)::text AS from_stock,
        COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total,
        COALESCE(l.discount_amount::text, '')::text AS discount_amount
 FROM order_lines l
+JOIN orders o ON o.id = l.order_id
 JOIN products p ON p.id = l.product_id
 WHERE l.order_id = $1 AND NOT l.is_refund
 ORDER BY l.position;
@@ -87,7 +92,8 @@ FROM orders o WHERE o.point_id = @point_id AND o.occurred_on = @occurred_on
 RETURNING id, number;
 
 -- name: InsertShipmentOrderLine :one
--- A line of an order to ship: what is taken from stock, and for a guest the external price and total (#938).
+-- A line of an order to ship, and for a guest the external price and total (#938). from_stock, the ready goods
+-- that were free when the line was written, is kept for the version before #1365 and read nowhere.
 INSERT INTO order_lines (id, order_id, position, product_id, quantity, from_stock, unit_price, total, created_at)
 VALUES (gen_random_uuid(), @order_id, @position, @product_id, @quantity::numeric, @from_stock::numeric,
         sqlc.narg(unit_price)::numeric, sqlc.narg(total)::numeric, @now)
@@ -159,7 +165,7 @@ UPDATE stock_balances SET quantity = quantity + @quantity::numeric, updated_at =
 SELECT o.id AS order_id, o.number, o.type, o.customer, o.occurred_on, o.created_at,
        COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(o.guest_name, '')::text AS guest_name,
        l.position, l.product_id, p.name AS product_name, l.quantity::text AS quantity,
-       COALESCE(l.from_stock::text, '')::text AS from_stock
+       p.is_stored
 FROM orders o
 JOIN order_lines l ON l.order_id = o.id AND NOT l.is_refund
 JOIN products p ON p.id = l.product_id
@@ -240,20 +246,19 @@ WHERE l.id = @original_id
 RETURNING id;
 
 -- name: ToMakeOrderLines :many
--- The lines of the open orders of a point for a day (#928): to ship by the day they are needed, to stock by their
--- own day; with for whom, the product's name and unit, and what is from stock. By product name, then the order
--- opened first.
+-- The lines of the open orders of a point for guests and for other points for a day (#1365): the day they are needed,
+-- or the day they were written when none is said; with for whom, the product's name and unit. By product name, then
+-- the order opened first. Orders to stock are not in it.
 SELECT o.id AS order_id, o.number, o.type, o.customer, o.customer_point_id,
        COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(o.guest_name, '')::text AS guest_name,
-       l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
-       COALESCE(l.from_stock::text, '')::text AS from_stock
+       l.product_id, p.name, p.base_unit, l.quantity::text AS quantity
 FROM orders o
 JOIN order_lines l ON l.order_id = o.id AND NOT l.is_refund
 JOIN products p ON p.id = l.product_id
 LEFT JOIN points cp ON cp.id = o.customer_point_id
-WHERE o.point_id = @point_id AND o.status IN ('open', 'assembled')
-  AND (o.type = 'shipment' AND o.needed_on = @day OR o.type = 'to_stock' AND o.occurred_on = @day)
-ORDER BY p.name, p.id, o.created_at, o.number, o.id;
+WHERE o.point_id = @point_id AND o.status IN ('open', 'assembled') AND o.type <> 'to_stock'
+  AND COALESCE(o.needed_on, o.occurred_on) = @day
+ORDER BY p.name, p.id, o.created_at, o.number, o.id, l.position;
 
 -- name: OrderRefunds :many
 -- The refund rows of an order (#927), the system's included, in the order they were made: what of which line
@@ -341,13 +346,19 @@ WHERE o.id = @id AND o.point_id = @point_id AND o.customer = 'guest' AND o.type 
 
 -- name: GuestOrderLines :many
 -- The lines of a guest's order in their order, as they were snapshotted; refund rows left out (#1117).
+-- from_stock is what the line takes of the product itself: all of it when the product is kept in stock, else
+-- nothing; of a completed order what really left, by its sale movements. The column order_lines.from_stock is only written (#1365).
 SELECT l.id, l.position, l.product_id, COALESCE(l.name, '')::text AS name,
        COALESCE(l.category_name, '')::text AS category_name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total,
        l.discount_id, COALESCE(l.discount_name, '')::text AS discount_name,
        COALESCE(l.discount_amount::text, '')::text AS discount_amount,
-       COALESCE(l.from_stock::text, '')::text AS from_stock
+       (l.quantity * (CASE WHEN o.status = 'completed'
+            THEN EXISTS (SELECT 1 FROM stock_movements m
+                WHERE m.order_id = o.id AND m.product_id = l.product_id AND m.type = 'sale')
+            ELSE p.is_stored END)::int)::text AS from_stock
 FROM order_lines l
+JOIN orders o ON o.id = l.order_id
 JOIN products p ON p.id = l.product_id
 WHERE l.order_id = $1 AND NOT l.is_refund
 ORDER BY l.position;

@@ -2,7 +2,6 @@ package stock
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -90,11 +89,21 @@ func TestTheReserveIsReadFromOpenOrders(t *testing.T) {
 	if r, a := balance(ctx, flour); r != "2500.0000" || a != "-1500.0000" {
 		t.Errorf("flour: reserved %s available %s", r, a)
 	}
-	// Nothing ready is left: a second order takes none, and is refused when it asks for one.
-	if _, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: uuid(t, soho),
-		NeededOn: day("2026-12-29"), Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs",
-			FromStock: "1"}}}, now); !errors.Is(err, ErrOrderFromStock) {
-		t.Errorf("taking a reserved croissant: %v", err)
+	// Nothing ready is left: a second order takes none, all of it is to be made; cancelled, it frees its flour.
+	second, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: uuid(t, soho),
+		NeededOn: day("2026-12-29"), Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs"}}},
+		now.Add(2*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := balance(ctx, croissant); r != "10.0000" {
+		t.Errorf("croissants promised twice: reserved %s", r)
+	}
+	if r, _ := balance(ctx, flour); r != "3000.0000" {
+		t.Errorf("flour of both orders: reserved %s", r)
+	}
+	if _, err := CancelOrder(ctx, pool, s, point, second.ID, true, now); err != nil {
+		t.Fatal(err)
 	}
 
 	// Who reserves the flour, oldest first.

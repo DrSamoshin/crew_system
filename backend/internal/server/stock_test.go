@@ -365,14 +365,9 @@ func TestOrdersToShipOverHTTP(t *testing.T) {
 	var o api.Order
 	if err := json.Unmarshal(rec.Body.Bytes(), &o); err != nil || rec.Code != http.StatusCreated || o.Type == nil ||
 		*o.Type != api.OrderTypeShipment || o.CustomerPointName == nil || *o.CustomerPointName != "Corner" ||
-		o.NeededOn == nil || len(o.Lines) != 1 || o.Lines[0].FromStock == nil || *o.Lines[0].FromStock != "400.0000" {
+		o.NeededOn == nil || len(o.Lines) != 1 || o.Lines[0].Missing == nil || *o.Lines[0].Missing != "0.0000" ||
+		strings.Contains(rec.Body.String(), "from_stock") || strings.Contains(rec.Body.String(), "to_make") {
 		t.Fatalf("an order to ship: %d %s", rec.Code, rec.Body)
-	}
-	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, `"quantity":"0.4","unit":"kg"`,
-		`"quantity":"2","unit":"kg","from_stock":"1"`, 1)); rec.Code !=
-		http.StatusConflict || !strings.Contains(rec.Body.String(), `"code":"order_from_stock"`) ||
-		!strings.Contains(rec.Body.String(), `"available":"600.0000"`) {
-		t.Errorf("more than is available: %d %s", rec.Code, rec.Body)
 	}
 	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, other, point, 1)); rec.Code !=
 		http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"code":"order_customer"`) {
@@ -429,8 +424,12 @@ func TestOrdersToShipOverHTTP(t *testing.T) {
 		1)); rec.Code != http.StatusBadRequest {
 		t.Errorf("changed without the day needed: %d %s", rec.Code, rec.Body)
 	}
+	if rec := do(on, http.MethodPut, "/orders/"+o.Id.String(), strings.Replace(change, `"shipment"`, `"to_stock"`,
+		1)); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"code":"order_type_fixed"`) {
+		t.Errorf("made one to stock: %d %s", rec.Code, rec.Body)
+	}
 	rec = do(on, http.MethodPut, "/orders/"+o.Id.String(), change)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"from_stock":"300.0000"`) ||
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"planned":"300.0000"`) ||
 		!strings.Contains(rec.Body.String(), `"needed_on":"2027-01-06"`) {
 		t.Errorf("changed: %d %s", rec.Code, rec.Body)
 	}
@@ -457,12 +456,6 @@ func TestOrdersToShipOverHTTP(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"shipment_status":"ready"`) ||
 		!strings.Contains(rec.Body.String(), `"status":"completed"`) {
 		t.Errorf("completed: %d %s", rec.Code, rec.Body)
-	}
-	// What it took from stock is gone: a new order cannot take more than is left.
-	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, `"quantity":"0.4","unit":"kg"`,
-		`"quantity":"0.7","unit":"kg","from_stock":"0.7"`, 1)); rec.Code != http.StatusConflict ||
-		!strings.Contains(rec.Body.String(), `"available":"600.0000"`) {
-		t.Errorf("after the completion: %d %s", rec.Code, rec.Body)
 	}
 	// Flour has no recipe: asked above what is left, the rest is missing (#954), and it is not completed.
 	rec = do(on, http.MethodPost, "/orders", strings.Replace(body, `"0.4"`, `"0.7"`, 1))

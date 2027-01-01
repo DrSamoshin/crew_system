@@ -75,13 +75,10 @@ type OrderLine struct {
 	Made      string
 	UnitCost  string
 	Cost      string
-	// Of an order to ship (#938): what was asked when it came from a request, how much is from stock and
-	// what is left to make, in the base unit; for a guest the external price of a kilogram, litre or piece
-	// and the line's total. Missing is what is not from stock of a product without a recipe: it has to be
-	// bought (#954).
+	// Of an order to ship (#938): what was asked when it came from a request, in the base unit; for a guest the
+	// external price of a kilogram, litre or piece and the line's total. Missing, of an open one, is what there
+	// is not enough of a product without a recipe: it has to be bought (#954).
 	Asked     string
-	FromStock string
-	ToMake    string
 	Missing   string
 	UnitPrice string
 	Total     string
@@ -521,7 +518,7 @@ func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 // who opened it, status, its products with planned and — for one that was completed — made, and with
 // point.prices.view the material cost of a completed one: the amount its products came in at. With
 // shipments (the shipments feature, #938) orders to ship too, with for whom, the day needed, per line what
-// was asked, from stock and to make, and what it brings; without it orders to stock only. It needs
+// was asked, and what it brings; without it orders to stock only. It needs
 // point.stock.view. See docs/web/stock.md#orders.
 func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, status, kind string,
 	shipments bool, now time.Time) ([]OrderSummary, error) {
@@ -550,6 +547,16 @@ func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype
 		return nil, fmt.Errorf("stock: read the orders: %w", err)
 	}
 	out := make([]OrderSummary, 0, len(rows))
+	// What open orders for other points take ready, read once for all of them.
+	var shares map[shareKey]decimal.Decimal
+	for _, r := range rows {
+		if r.Type == OrderTypeShipment && r.Status == OrderOpen && prices {
+			if _, shares, err = orderReservations(ctx, q, pointID, pgtype.UUID{}); err != nil {
+				return nil, err
+			}
+			break
+		}
+	}
 	for _, r := range rows {
 		// With sales Stock's orders leave guests' orders out: they are in Sales (#1124).
 		if salesOn(ctx) && r.Customer == CustomerGuest {
@@ -562,7 +569,7 @@ func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype
 			return nil, fmt.Errorf("stock: read the lines: %w", err)
 		}
 		if r.Type == OrderTypeShipment {
-			if o, err = shipmentSummary(ctx, q, o, r, lines, pointID, today, prices); err != nil {
+			if o, err = shipmentSummary(ctx, q, o, r, lines, readyIn(shares, r.ID), pointID, today, prices); err != nil {
 				return nil, err
 			}
 			out = append(out, o)
@@ -695,7 +702,7 @@ func readOrder(ctx context.Context, q *db.Queries, s *access.Subject, pointID, o
 		return Order{}, fmt.Errorf("stock: read the lines: %w", err)
 	}
 	if o.Status == OrderOpen {
-		return estimateOrder(ctx, q, out, lines, pointID, o.OccurredOn, sent, prices)
+		return estimateOrder(ctx, q, out, lines, pointID, o.OccurredOn, sent, nil, prices)
 	}
 	switch o.Status {
 	case OrderCompleted:
@@ -723,9 +730,10 @@ func readOrder(ctx context.Context, q *db.Queries, s *access.Subject, pointID, o
 }
 
 // estimateOrder fills an open order: the made quantities sent, else the planned ones, worked through
-// line by line in their order.
+// line by line in their order. ready is how much of each product the order hands over from the shelf: it is not
+// there for the recipes.
 func estimateOrder(ctx context.Context, q *db.Queries, out Order, lines []db.OrderLinesRow, pointID pgtype.UUID,
-	day pgtype.Date, sent map[pgtype.UUID]decimal.Decimal, prices bool) (Order, error) {
+	day pgtype.Date, sent, ready map[pgtype.UUID]decimal.Decimal, prices bool) (Order, error) {
 	products := make([]pgtype.UUID, 0, len(lines))
 	for _, l := range lines {
 		products = append(products, l.ProductID)
@@ -752,6 +760,9 @@ func estimateOrder(ctx context.Context, q *db.Queries, out Order, lines []db.Ord
 			return Order{}, err
 		}
 		before[r.ProductID] = balance[r.ProductID]
+	}
+	for p, quantity := range ready {
+		balance[p] = balance[p].Sub(quantity)
 	}
 	type taken struct {
 		ingredient OrderIngredient

@@ -576,8 +576,7 @@ func OpenRequestOrder(ctx context.Context, conn audit.Beginner, s *access.Subjec
 
 // orderFromRequest opens the order of a request at the asked point: of the type Shipment, with what was
 // asked, to whoever asked, the day needed and the comment; for a guest the name, telephone, address, the
-// prices of the request's lines and the delivery price. What is taken from stock is proposed as for any new
-// order. See docs/operations/selling/order.md#from-a-request-or-without-one. With the sales feature a guest's
+// prices of the request's lines and the delivery price. See docs/operations/selling/order.md#from-a-request-or-without-one. With the sales feature a guest's
 // order is written paid in Sales instead (saleOrderFromRequest).
 func orderFromRequest(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change,
 	r db.LockRequestToOrderRow, method string, day, now time.Time) error {

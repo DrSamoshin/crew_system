@@ -16,19 +16,19 @@ import { CodedError, codeOf, message, refused } from "../lib/errors";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { useMoney } from "../lib/money";
 import { decimalOf, quantityOf, useSalesInStock } from "./Stock";
-import { entryOf, entryUnit } from "./StockCounts";
+import { entryUnit } from "./StockCounts";
 import { CompleteGuestDialog } from "./StockShipOrder";
 
 // A new order to ship (#816, the shipments feature), from the mock-ups "stock new order for a guest": for
 // whom — a point, or a guest with a name, a telephone, an address and the delivery price — the day it is
-// needed, a comment, and the products: the quantity, what is available here, how much is from stock — all
-// that is available, up to the quantity, until changed — and what is left to make or, of a product without a
-// recipe, to buy. A guest's products come at their external prices, with the sum and what is to pay. Open the
+// needed, a comment, and the products: the quantity and what is available here. Nothing says what is taken from
+// stock and what is made (#1365); only a product without a recipe that is not all there says so, in red. A
+// guest's products come at their external prices, with the sum and what is to pay. Open the
 // order, or Complete the order, which for a guest asks how it was paid. See docs/web/stock.md#orders.
 
 type Order = components["schemas"]["Order"];
 type Unit = components["schemas"]["OrderLine"]["base_unit"];
-type Line = { product: string; quantity: string; fromStock?: string };
+type Line = { product: string; quantity: string };
 
 /** A day n days after today on this device, as the API takes it. */
 function dayFromToday(n: number): string {
@@ -121,18 +121,6 @@ export function NewShipOrder({
     const n = decimalOf(v, 4);
     return n === undefined ? undefined : unit === "pcs" ? n : n * 1000;
   };
-  const fromStockOf = (l: Line): string => {
-    if (l.fromStock !== undefined) {
-      return l.fromStock;
-    }
-    const unit = unitOf(l.product);
-    const q = base(l.quantity, unit) ?? 0;
-    return entryOf(
-      String(Math.max(Math.min(availableOf(l.product), q), 0)),
-      unit,
-      locale,
-    );
-  };
   const priceOf = (product: string) =>
     guestCards.find((c) => c.id === product)?.price;
   // A line's sum in whole cents, rounded half up as the server does.
@@ -155,26 +143,26 @@ export function NewShipOrder({
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(Number(v));
-  // What is left to make, or of a product without a recipe what is missing, to buy.
-  const left = (l: Line) => {
-    if (l.product === "") {
-      return "";
-    }
-    const unit = unitOf(l.product);
-    const rest =
-      (base(l.quantity, unit) ?? 0) - (base(fromStockOf(l), unit) ?? 0);
-    if (rest <= 0) {
-      return <span className="text-status-positive-text">{f.allInStock}</span>;
-    }
-    const recipe = cards.find((c) => c.id === l.product)?.recipe === true;
-    return recipe ? (
-      <span className="text-body-strong">{quantity(rest, unit)}</span>
-    ) : (
+  // What there is not enough of a product without a recipe, in the base unit: it has to be bought. A guest's
+  // order takes the product whatever the stock says.
+  const missingOf = (l: Line) =>
+    guest ||
+    l.product === "" ||
+    cards.find((c) => c.id === l.product)?.recipe === true
+      ? 0
+      : Math.max(
+          (base(l.quantity, unitOf(l.product)) ?? 0) -
+            Math.max(availableOf(l.product), 0),
+          0,
+        );
+  const toBuy = (l: Line) =>
+    missingOf(l) > 0 ? (
       <span className="text-status-missed-text">
-        {fill(t.stock.orders.ship.toBuy, { quantity: quantity(rest, unit) })}
+        {fill(t.stock.orders.ship.toBuy, {
+          quantity: quantity(missingOf(l), unitOf(l.product)),
+        })}
       </span>
-    );
-  };
+    ) : undefined;
   const set = (i: number, change: Partial<Line>) =>
     setLines(lines.map((l, j) => (j === i ? { ...l, ...change } : l)));
   const choose = (to: "point" | "guest") => {
@@ -211,9 +199,6 @@ export function NewShipOrder({
               product_id: l.product,
               quantity: typed(l.quantity),
               unit: entryUnit(unitOf(l.product)),
-              ...(l.fromStock !== undefined && {
-                from_stock: typed(l.fromStock),
-              }),
             })),
           },
         },
@@ -263,10 +248,7 @@ export function NewShipOrder({
     day !== "" &&
     lines.length > 0 &&
     lines.every(
-      (l) =>
-        l.product !== "" &&
-        Number(decimalOf(l.quantity, 4) ?? 0) > 0 &&
-        decimalOf(fromStockOf(l), 4) !== undefined,
+      (l) => l.product !== "" && Number(decimalOf(l.quantity, 4) ?? 0) > 0,
     ) &&
     new Set(lines.map((l) => l.product)).size === lines.length &&
     (guest
@@ -275,53 +257,24 @@ export function NewShipOrder({
         address.trim() !== "" &&
         (delivery === "" || deliveryValue !== undefined)
       : customer !== "");
-  // Complete waits, with the reason, while a product without a recipe is missing or more is taken from
-  // stock than is there or than the quantity (#816, as on an open order).
-  const missing = lines.filter((l) => {
-    if (l.product === "") {
-      return false;
-    }
-    const unit = unitOf(l.product);
-    const rest =
-      (base(l.quantity, unit) ?? 0) - (base(fromStockOf(l), unit) ?? 0);
-    return rest > 0 && cards.find((c) => c.id === l.product)?.recipe !== true;
-  });
-  const over = lines.filter((l) => {
-    if (l.product === "") {
-      return false;
-    }
-    const unit = unitOf(l.product);
-    const from = base(fromStockOf(l), unit) ?? 0;
-    return (
-      from > availableOf(l.product) || from > (base(l.quantity, unit) ?? 0)
-    );
-  });
+  // Complete waits, with the reason, while a product without a recipe is missing (#816, as on an open order).
+  const missing = lines.filter((l) => missingOf(l) > 0);
   const nameOf = (product: string) =>
     options.find((c) => c.id === product)?.name ?? "";
   const reason =
-    over.length > 0
-      ? fill(f.overReason, {
-          names: over.map((l) => nameOf(l.product)).join(", "),
+    missing.length > 0
+      ? fill(t.stock.orders.ship.missingReason, {
+          names: missing.map((l) => nameOf(l.product)).join(", "),
         })
-      : missing.length > 0
-        ? fill(t.stock.orders.ship.missingReason, {
-            names: missing.map((l) => nameOf(l.product)).join(", "),
-          })
-        : undefined;
-  const field = (
-    i: number,
-    which: "quantity" | "fromStock",
-    label: string,
-    value: string,
-    wide = false,
-  ) => (
+      : undefined;
+  const field = (i: number, value: string, wide = false) => (
     <input
-      aria-label={label}
+      aria-label={fill(f.quantityOf, { n: String(i + 1) })}
       inputMode="decimal"
       maxLength={20}
       className={`${wide ? "h-11 w-full" : "h-9 w-24"} rounded-control border border-border-default bg-bg-canvas px-3 text-right text-body tabular-nums`}
       value={value}
-      onChange={(e) => set(i, { [which]: e.target.value })}
+      onChange={(e) => set(i, { quantity: e.target.value })}
     />
   );
   const productSelect = (i: number, l: Line) => (
@@ -329,7 +282,7 @@ export function NewShipOrder({
       aria-label={fill(f.productN, { n: String(i + 1) })}
       placeholder={f.choose}
       value={l.product}
-      onChange={(v) => set(i, { product: v, fromStock: undefined })}
+      onChange={(v) => set(i, { product: v })}
       search
       options={named(options)}
     />
@@ -426,8 +379,7 @@ export function NewShipOrder({
               { label: f.product },
               { label: f.quantity, align: "right" },
               { label: f.available, align: "right" },
-              { label: f.fromStock, align: "right" },
-              { label: f.toMake, align: "right" },
+              ...(missing.length > 0 ? [{ label: "" }] : []),
               ...(guest
                 ? [
                     { label: f.price, align: "right" as const },
@@ -443,28 +395,13 @@ export function NewShipOrder({
               return (
                 <TableRow key={i}>
                   <TableCell>{productSelect(i, l)}</TableCell>
-                  <TableCell align="right">
-                    {field(
-                      i,
-                      "quantity",
-                      fill(f.quantityOf, { n: String(i + 1) }),
-                      l.quantity,
-                    )}
-                  </TableCell>
+                  <TableCell align="right">{field(i, l.quantity)}</TableCell>
                   <TableCell align="right">
                     {l.product === ""
                       ? ""
                       : quantity(availableOf(l.product), unit)}
                   </TableCell>
-                  <TableCell align="right">
-                    {field(
-                      i,
-                      "fromStock",
-                      fill(f.fromStockOf, { n: String(i + 1) }),
-                      l.product === "" ? "" : fromStockOf(l),
-                    )}
-                  </TableCell>
-                  <TableCell align="right">{left(l)}</TableCell>
+                  {missing.length > 0 && <TableCell>{toBuy(l)}</TableCell>}
                   {guest && (
                     <>
                       <TableCell align="right">
@@ -517,34 +454,14 @@ export function NewShipOrder({
                     })}
                   </span>
                 )}
-                <span className="grid grid-cols-3 items-end gap-3">
-                  <label className="flex flex-col gap-1">
+                <span className="flex items-end justify-between gap-3">
+                  <label className="flex w-28 flex-col gap-1">
                     <span className="text-caption text-text-muted">
                       {f.quantity}
                     </span>
-                    {field(
-                      i,
-                      "quantity",
-                      fill(f.quantityOf, { n: String(i + 1) }),
-                      l.quantity,
-                      true,
-                    )}
+                    {field(i, l.quantity, true)}
                   </label>
-                  <label className="flex flex-col gap-1">
-                    <span className="text-caption text-text-muted">
-                      {f.fromStock}
-                    </span>
-                    {field(
-                      i,
-                      "fromStock",
-                      fill(f.fromStockOf, { n: String(i + 1) }),
-                      l.product === "" ? "" : fromStockOf(l),
-                      true,
-                    )}
-                  </label>
-                  <span className="flex h-11 items-center justify-end">
-                    {left(l)}
-                  </span>
+                  <span className="flex min-h-11 items-center">{toBuy(l)}</span>
                 </span>
               </li>
             );

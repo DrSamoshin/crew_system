@@ -308,17 +308,8 @@ const sentences: Sentences = {
     "This point does not ship. Turn the order type Shipment on in its settings first.",
   order_customer:
     "An order to ship is for another open point of the organisation, or for a guest with a name (up to 100 characters), a telephone (up to 30) and an address (up to 300).",
-  order_from_stock: (p, say) =>
-    `Not that much is available: ${say.listed(
-      (Array.isArray(p.products) ? p.products : [])
-        .map((c) => {
-          const r = c as Record<string, unknown>;
-          return `${say.text(r.name)} (${say.text(r.available)})`;
-        })
-        .join("; "),
-    )}. Take less from stock and make the rest.`,
   to_make_point:
-    "Only a point that ships or works to stock has a plan of what to make.",
+    "Only a point that ships or works to stock shows what is ordered from it.",
   order_not_shipped_again:
     "Only a completed order whose shipment was cancelled or not accepted is shipped again.",
   order_refunded_whole: "The order is refunded whole: nothing is left to ship.",
@@ -337,16 +328,9 @@ const sentences: Sentences = {
           return `${say.text(r.name)} (${say.text(r.missing)})`;
         })
         .join("; "),
-    )}. Buy it and take it from stock, or order less.`,
-  order_not_on_hand: (p, say) =>
-    `What the order takes from stock is not all here: ${say.listed(
-      (Array.isArray(p.products) ? p.products : [])
-        .map((c) => {
-          const r = c as Record<string, unknown>;
-          return `${say.text(r.name)} (${say.text(r.from_stock)}, ${say.text(r.on_hand)} here)`;
-        })
-        .join("; "),
-    )}. Take less from stock and make the rest, or wait for the goods.`,
+    )}. Buy it, or order less.`,
+  order_type_fixed:
+    "An order for another point is not made one to stock, nor the other way. Cancel it and write a new one.",
   order_product:
     "Only a product kept in stock and with a recipe is made to stock.",
   order_quantity: "A quantity is above zero, with up to four decimals.",

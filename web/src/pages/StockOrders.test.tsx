@@ -412,8 +412,6 @@ const shipOrder = {
       unit_cost: "0.53",
       planned: "30.0000",
       asked: "30.0000",
-      from_stock: "10.0000",
-      to_make: "20.0000",
       missing: "0.0000",
     }),
     {
@@ -421,8 +419,6 @@ const shipOrder = {
       name: "Syrup",
       base_unit: "pcs",
       planned: "10.0000",
-      from_stock: "6.0000",
-      to_make: "0.0000",
       missing: "4.0000",
     },
   ],
@@ -472,7 +468,7 @@ test("with shipments the list chooses the type and says for whom an order to shi
   );
 });
 
-test("an order to ship: for whom, asked, from stock, to make or to buy; Complete waits while something is missing", async () => {
+test("an order to ship: for whom, asked, the quantity, and only what is to buy; Complete waits while something is missing", async () => {
   stub({
     "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": shipOrder,
   });
@@ -486,11 +482,16 @@ test("an order to ship: for whom, asked, from stock, to make or to buy; Complete
   const table = screen.getAllByRole("table")[0] as HTMLElement;
   const row = (name: string) =>
     within(table).getByText(name).closest("tr") as HTMLElement;
-  within(row("Croissant")).getByText("20 pcs");
   within(row("Syrup")).getByText("4 pcs missing, to buy");
-  for (const list of screen.getAllByRole("table")) {
-    await scrollsInBlock(list);
-  }
+  // No line is divided into what is taken from stock and what is made (#1365), and no cost is said yet.
+  expect(screen.queryByText("From stock")).toBeNull();
+  expect(screen.queryByText("To make")).toBeNull();
+  expect(screen.queryByText("20 pcs")).toBeNull();
+  expect(screen.queryByText(/Material cost/)).toBeNull();
+  expect(screen.getAllByRole("table")).toHaveLength(1);
+  await scrollsInBlock(table);
+  // What is short of ingredients warns.
+  screen.getByText(/short\. The order can be completed/);
   for (const complete of screen.getAllByRole("button", {
     name: "Complete the order",
   })) {
@@ -498,12 +499,11 @@ test("an order to ship: for whom, asked, from stock, to make or to buy; Complete
   }
   screen.getByText("Missing, to buy first: Syrup. Or order less.");
   screen.getByText(/Completing it brings 65\.00 at internal prices/);
-  screen.getByText(/Material cost .*10\.53 · Croissant: .*0\.53 a piece/);
 
-  // Raised from stock and saved, through changeOrder.
+  // Lowered to what there is and saved, through changeOrder.
   fireEvent.change(
-    within(row("Syrup")).getByRole("textbox", { name: "Syrup from stock" }),
-    { target: { value: "10" } },
+    within(row("Syrup")).getByRole("textbox", { name: "Syrup in the order" }),
+    { target: { value: "6" } },
   );
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(put).toHaveBeenCalled());
@@ -518,13 +518,12 @@ test("an order to ship: for whom, asked, from stock, to make or to buy; Complete
   expect(init.body.customer_point_id).toBe("g1");
   expect(init.body.lines[1]).toEqual({
     product_id: "c1",
-    quantity: "10",
+    quantity: "6",
     unit: "pcs",
-    from_stock: "10",
   });
 });
 
-test("an order to ship: a product added, the type changed (#930)", async () => {
+test("an order to ship: a product added; the type is not changed (#930, #1365)", async () => {
   stub({
     "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": shipOrder,
   });
@@ -555,21 +554,28 @@ test("an order to ship: a product added, the type changed (#930)", async () => {
     product_id: "f1",
     quantity: "2",
     unit: "kg",
-    from_stock: "0",
   });
 
-  await choose(screen.getByRole("combobox", { name: "Type" }), "To stock");
+  expect(screen.queryByRole("combobox", { name: "Type" })).toBeNull();
+
+  // The day is changed at the top, saved on leaving the field; lines being typed are not sent with it and stay.
+  const typing = () =>
+    within(table).getByRole("textbox", { name: "Syrup in the order" });
+  fireEvent.change(typing(), { target: { value: "7" } });
+  const day = screen.getByLabelText("Needed on");
+  fireEvent.change(day, { target: { value: "2026-12-05" } });
+  expect(put).toHaveBeenCalledTimes(1);
+  fireEvent.blur(day);
   await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
-  const typed = put.mock.calls[1] as unknown as [
-    string,
-    { body: { type: string; lines: object[] } },
-  ];
-  expect(typed[1].body.type).toBe("to_stock");
-  expect(typed[1].body.lines[0]).toEqual({
-    product_id: "p1",
-    quantity: "30",
-    unit: "pcs",
+  expect(put.mock.calls[1]?.[1]).toMatchObject({
+    body: {
+      type: "shipment",
+      needed_on: "2026-12-05",
+      customer_point_id: "g1",
+      lines: [{ quantity: "30" }, { quantity: "10" }],
+    },
   });
+  expect(typing()).toHaveProperty("value", "7");
 });
 
 test("a completed order to ship names its shipment and what left stock for it (#930)", async () => {
@@ -667,10 +673,7 @@ test("a new order to ship for a guest: who, the day, products at external prices
     target: { value: "2" },
   });
   await within(table).findByText("10 pcs");
-  expect(
-    (within(table).getByLabelText("From stock 1") as HTMLInputElement).value,
-  ).toBe("2");
-  within(table).getByText("All in stock");
+  expect(within(table).queryByLabelText("From stock 1")).toBeNull();
   within(table).getByText("2.50");
   expect(within(table).getAllByText("5.00").length).toBe(1);
   fireEvent.change(screen.getByLabelText("Delivery"), {
@@ -760,8 +763,9 @@ test("a new order to ship for a point: Complete the order asks nothing more (#81
   fireEvent.change(within(table).getByLabelText("Quantity 1"), {
     target: { value: "20" },
   });
-  // Nothing is here: all of it is to make.
-  within(table).getByText("20 pcs");
+  // Nothing is here: what is to be made is not said.
+  within(table).getByText("0 pcs");
+  expect(within(table).queryByText("20 pcs")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Complete the order" }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
@@ -919,8 +923,6 @@ const notAccepted = {
   lines: [
     croissant({
       planned: "2.0000",
-      from_stock: "2.0000",
-      to_make: "0.0000",
       missing: "0.0000",
       total: "28.00",
     }),

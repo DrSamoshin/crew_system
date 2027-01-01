@@ -69,7 +69,7 @@ A guest's request is for delivery. It carries a name, a telephone, an address, t
 and the delivery price — see [delivery](shipment-and-receipt.md#delivery-to-a-guest). They pass to the order.
 
 **It may be paid at once or when it is accepted.** Its order is [written paid](../selling/order.md#a-guest-pays-first): a request
-paid earlier passes its method and its day on, and for an unpaid one the method is asked when the order is written, for what is in the order. A request is changed,
+paid earlier has its [payment](../selling/order-transactions.md) already, which then belongs to the order too, and for an unpaid one the method is asked when the order is written, for what is in the order. A request is changed,
 declined and cancelled freely while it is new and unpaid. **A paid one is not**: it is accepted, and what goes wrong is a
 [refund](../selling/refunds.md) of its order. Decided 2026-12-30; it replaces a request that is never paid.
 

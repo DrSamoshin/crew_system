@@ -10,23 +10,30 @@ stable: false
 
 # order_transactions
 
-**The money of an order: a row for each payment and for each refund.** A payment is positive, a refund negative, and a row is never changed or deleted. What
+**The money of an order: a row for each payment and for each refund.** A payment is positive, a refund negative, and a row is never changed or deleted, except that a payment of a
+request gets its order once. What
 a day, a month and a method brought is the sum of these rows. Decided 2027-01-01, as crew has it; was: a method and a day in the order itself.
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |
-| `order_id` | `UUID NOT NULL REFERENCES orders(id)` | |
-| `point_id` | `UUID NOT NULL REFERENCES points(id)` | The point of the order, so that a day is summed without it |
+| `order_id` | `UUID REFERENCES orders(id)` | The order, when there is one |
+| `request_id` | `UUID REFERENCES requests(id)` | The [request](../transfers/requests.md#a-guests-request) it was paid with, when there is one. At least one of the two is set |
+| `point_id` | `UUID NOT NULL REFERENCES points(id)` | The point of the order, or the one that is asked, so that a day is summed without them |
 | `type` | `VARCHAR(10) NOT NULL` | `payment`, `refund` |
 | `amount` | `NUMERIC(10,2) NOT NULL` | Of a payment zero or more, of a refund below zero |
 | `method` | `VARCHAR(20) NOT NULL` | `cash`, `card`, `transfer` |
 | `occurred_on` | `DATE NOT NULL` | The point's day the money was taken or given back |
 | `created_by` | `UUID REFERENCES users(id)` | Null when a device did it |
-| `created_at` | `TIMESTAMPTZ NOT NULL` | |
+| `created_at` | `TIMESTAMPTZ NOT NULL` | The moment it was paid or given back |
 
 - **Every guest's order has a payment from the moment it is written**, one of zero when a discount took everything
-- **An order has one payment**, equal to its `total`. One by a [request that was paid before](../transfers/requests.md#a-guests-request) takes the day and the method of the request
+- **An order has one payment**, equal to its `total`. One by a [request that was paid before](../transfers/requests.md#a-guests-request) has the payment of the request: no second row is written
+- **That an order or a request is paid, and when, is read from its payment**: it is paid when it has one, at its `created_at`. Neither keeps a mark of its own, so the two cannot disagree.
+  The screens show both: "Paid by card, 1 Dec, 14:20"
+- **A request a guest pays at once has its payment at that moment**, with `request_id` and no order, and the money is in the sums of that day. When its order is written, the same row gets
+  `order_id`. A refund has the order, and the request where there is one. `request_id` is built with [the guests' own way of asking](../transfers/requests.md#a-guests-request); until then
+  every row has its order. Decided 2027-01-01
 - **A refund is one row**, whatever it gives back: lines, several of them, the delivery price. What came back is in the
   [refund rows of the lines](orders.md#a-refund-is-a-row-not-an-edit), and their sum is that of the transaction; a refund of nothing writes none
 - **The method of a refund is how the money was given back**, and may differ from how it was paid — see [refunds](refunds.md#how-the-money-was-given-back)

@@ -155,7 +155,7 @@ export function CatalogueCategory({
       }
     },
     onSuccess: async () => {
-      const list = backToList(`/orgs/${orgId}/catalogue`);
+      const list = backToList(`/orgs/${orgId}/catalogue/categories`);
       navigate(list.to, { state: list.state });
       await reload();
     },
@@ -180,11 +180,11 @@ export function CatalogueCategory({
 
   const back = (
     <Link
-      {...backToList(`/orgs/${orgId}/catalogue`)}
+      {...backToList(`/orgs/${orgId}/catalogue/categories`)}
       className="inline-flex items-center gap-1 self-start text-small text-accent-text"
     >
       <Icon icon={ChevronLeft} />
-      {t.catalogue.card.back}
+      {t.catalogue.categories}
     </Link>
   );
   if (card.isError) {

@@ -34,7 +34,7 @@ import {
 import { useListPlace, useListView } from "../lib/listView";
 import { useAccess } from "../lib/queries";
 import { rateOf, rateToFollow, useVat } from "../lib/vat";
-import { CatalogueCategories } from "./CatalogueCategories";
+import { useCategories } from "./CatalogueCategories";
 import { type Ending, EndingConfirm, endingPrices } from "./CatalogueEnding";
 import {
   type CardField,
@@ -60,7 +60,7 @@ import { rateText } from "./SumWithVat";
 // is said on the card only) — found by a search, categories and their fields (#1334), All / Ingredients / Products (and
 // Consumables with the consumables feature, #1108); Show only hidden lists the hidden
 // cards alone; a row opens the card. With
-// org.catalog.edit, the categories window (CatalogueCategories) and Add a card. With the
+// org.catalog.edit, Add a card. The categories are the tab beside it (CatalogueCategories). With the
 // catalogue_list_scrolls feature the list scrolls under what stands above it (#1266). See docs/web/catalogue.md#the-list and docs/web/design.md.
 
 type Product = components["schemas"]["Product"];
@@ -128,7 +128,7 @@ export function Catalogue({
   consumables = false,
   sales = false,
   scrolls = false,
-  categoryCards = false,
+  categoryFields = false,
 }: {
   // The pack_contents feature: Add a card asks what is inside one piece (#990).
   packContents?: boolean;
@@ -138,9 +138,8 @@ export function Catalogue({
   sales?: boolean;
   // The catalogue_list_scrolls feature: the list scrolls under the filters and its head (#1266).
   scrolls?: boolean;
-  // The category_fields feature: a category in the window opens its card (#1332), and the form of a card has
-  // the fields of its category (#1333).
-  categoryCards?: boolean;
+  // The category_fields feature: the form of a card has the fields of its category (#1333).
+  categoryFields?: boolean;
 }) {
   const { orgId = "" } = useParams();
   const kinds = consumables ? KINDS_WITH_CONSUMABLES : KINDS;
@@ -160,7 +159,6 @@ export function Catalogue({
   const edits = (access.data?.rights ?? []).some(
     (r) => r.right === "org.catalog.edit",
   );
-  const [managing, setManaging] = useState(false);
   const [adding, setAdding] = useState(false);
 
   // Every card the toggle shows; what is found among them is found here.
@@ -175,16 +173,7 @@ export function Catalogue({
       return data ?? refused(response, error);
     },
   });
-  const categories = useQuery({
-    queryKey: ["orgs", orgId, "product-categories"],
-    queryFn: async () => {
-      const { data, error, response } = await client.GET(
-        "/v1/orgs/{org_id}/product-categories",
-        { params: { path: { org_id: orgId } } },
-      );
-      return data ?? refused(response, error);
-    },
-  });
+  const categories = useCategories(orgId);
   const filters = useFieldFilters({
     products: products.data ?? [],
     categories: categories.data ?? [],
@@ -256,14 +245,6 @@ export function Catalogue({
           />
         </div>
         <div className="col-span-2 flex md:hidden">{onlyHidden}</div>
-        {edits && (
-          <Button
-            className="max-md:hidden md:ml-auto"
-            onClick={() => setManaging(true)}
-          >
-            {t.catalogue.categories}
-          </Button>
-        )}
       </div>
       <ChosenFilters filters={filters} />
     </div>
@@ -297,7 +278,10 @@ export function Catalogue({
         title={t.catalogue.noCategory}
         help={t.catalogue.noCategoryHelp}
         action={
-          <Button variant="primary" onClick={() => setManaging(true)}>
+          <Button
+            variant="primary"
+            onClick={() => void navigate(`/orgs/${orgId}/catalogue/categories`)}
+          >
             {t.catalogue.openCategories}
           </Button>
         }
@@ -412,15 +396,6 @@ export function Catalogue({
                 {t.catalogue.addCard}
               </Button>
             )}
-            {edits && (
-              <button
-                type="button"
-                className="text-small text-accent-text md:hidden"
-                onClick={() => setManaging(true)}
-              >
-                {t.catalogue.categories}
-              </button>
-            )}
           </div>
         }
       />
@@ -452,17 +427,9 @@ export function Catalogue({
           packContents={packContents}
           consumables={consumables}
           sales={sales}
-          categoryFields={categoryCards}
+          categoryFields={categoryFields}
           onClose={() => setAdding(false)}
           onAdded={open}
-        />
-      )}
-      {managing && (
-        <CatalogueCategories
-          orgId={orgId}
-          categories={categories.data ?? []}
-          cards={categoryCards}
-          onClose={() => setManaging(false)}
         />
       )}
     </section>

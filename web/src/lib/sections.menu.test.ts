@@ -162,7 +162,13 @@ test("with the catalogue, Catalogue shows with catalog after Employees, at its o
     false,
     true,
   ).find((s) => s.key === "catalogue");
-  expect(catalogue).toMatchObject({ to: "/orgs/o1/catalogue", tabs: [] });
+  expect(catalogue).toMatchObject({
+    to: "/orgs/o1/catalogue",
+    tabs: [
+      { label: "Cards", to: "/orgs/o1/catalogue", end: true },
+      { label: "Categories", to: "/orgs/o1/catalogue/categories" },
+    ],
+  });
   // Without the right, or while the feature is off, there is none.
   expect(
     menu("o1", access(all), false, true, false, false, true).some(

@@ -106,7 +106,7 @@ export interface MenuSection {
   to: string;
   // Settings and Platform stand apart at the bottom of the menu.
   bottom: boolean;
-  // Employees and Economics show their views as tabs under the title.
+  // Employees, Catalogue and Economics show their views as tabs under the title.
   tabs: Tab[];
 }
 
@@ -118,7 +118,7 @@ export interface MenuSection {
  * costs, each tab with its own right: Profit (the month_economics feature), Payroll, Costs and
  * Equipment (the equipment feature). It opens on Profit for whoever holds costs, and on Payroll
  * otherwise — on Costs without payroll while there is no Profit (docs/web/costs.md). With
- * catalogue (the catalogue feature) Catalogue shows with catalog (docs/web/catalogue.md). With stock
+ * catalogue (the catalogue feature) Catalogue shows with catalog, its tabs Cards and Categories (docs/web/catalogue.md). With stock
  * (the stock feature) Stock shows after Employees with stock or inventory at any point; its tabs are
  * the chosen point's, so the page draws them (docs/web/stock.md). With purchasing (the restocking feature)
  * Stock shows with purchasing at any point too (#1036). With sales (the sales feature) Sales shows after
@@ -177,7 +177,17 @@ export function menu(
     add({ key: "stock", label: "Stock", to: `${org}/stock` });
   }
   if (catalogue && held.has("catalog")) {
-    add({ key: "catalogue", label: "Catalogue", to: `${org}/catalogue` });
+    const to = `${org}/catalogue`;
+    add({
+      key: "catalogue",
+      label: "Catalogue",
+      to,
+      tabs: [
+        // Not active on Categories, whose address is under it.
+        { label: "Cards", to, end: true },
+        { label: "Categories", to: `${to}/categories` },
+      ],
+    });
   }
   const economics: Tab[] = [];
   const costsHeld = costs && held.has("costs");

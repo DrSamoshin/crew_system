@@ -111,6 +111,10 @@ function OrderBody({
       void queryClient.invalidateQueries({
         queryKey: inProgressKey(orgId, point.id),
       });
+      // The comment is the shipment's too, corrected there as well (#1368).
+      void queryClient.invalidateQueries({
+        queryKey: shipmentsKey(orgId, point.id),
+      });
     },
   });
   const chosen = order.tags.map((g) => g.id);

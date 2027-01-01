@@ -93,7 +93,7 @@ export function PointOrderBadges({ order: o }: { order: Order }) {
   );
 }
 
-/** The order for a point that the address of Completed names (`point_order`): a drawer, a page on a phone. */
+/** The order for a point that the address of Shipments or Completed names (`point_order`): a drawer, a page on a phone. */
 export function PointOrderView({
   orgId,
   point,

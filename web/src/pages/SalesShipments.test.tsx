@@ -170,6 +170,22 @@ test("a row: to whom, by which order, for which day, what, the status and since 
   expect(names).toEqual(["Pilies 4", "Užupio 3", "Eglė Norkutė"]);
 });
 
+test("a guest's waiting for more than a day has a banner too", async () => {
+  stub([{ ...guest("on_the_way"), days_waiting: 1 }]);
+  open();
+  await screen.findByText(
+    "A shipment to Eglė Norkutė has been on the way for 1 day",
+  );
+});
+
+test("a point without Shipment and with nothing left opens at In progress", async () => {
+  stub([], { ...gedimino, shipment: false });
+  const router = open();
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/m1/sales"),
+  );
+});
+
 test("a ready one is sent; a guest's on the way is delivered at once, and not accepted once confirmed", async () => {
   stub([uzupio, guest("on_the_way")]);
   const post = answers("POST");

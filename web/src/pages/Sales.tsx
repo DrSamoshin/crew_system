@@ -150,14 +150,7 @@ function SalesPointChooser({
       onChange={(v) => {
         const chosen = points.find((p) => p.id === v);
         if (chosen !== undefined) {
-          // A point that does not ship has no Shipments: it opens at the first tab.
-          navigate(
-            salesPath(
-              orgId,
-              chosen.id,
-              tab === "shipments" && !chosen.shipment ? "inProgress" : tab,
-            ),
-          );
+          navigate(salesPath(orgId, chosen.id, tab));
         }
       }}
       search
@@ -266,6 +259,14 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
   // An address of a point the reader does not open in Sales goes back to the choice.
   if (points.data !== undefined && point === undefined) {
     return <Navigate to={`/orgs/${orgId}/sales`} replace />;
+  }
+  // Without Shipment and with nothing left the point has no such tab: it opens at the first one.
+  if (
+    tab === "shipments" &&
+    point?.shipment === false &&
+    shipments.data?.length === 0
+  ) {
+    return <Navigate to={salesPath(orgId, pointId)} replace />;
   }
   // New order only with sales.edit at the point.
   const edit = point?.edit === true;

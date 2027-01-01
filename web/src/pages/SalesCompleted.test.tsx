@@ -376,6 +376,57 @@ test("a number past the largest there can be matches nothing and is not asked fo
   expect(lastQuery(get).number).toBeUndefined();
 });
 
+test("how a shipment ended, of a guest's order and of one for a point (#1368)", async () => {
+  const get = stub();
+  const base = get.getMockImplementation() as (
+    path: string,
+    init: unknown,
+  ) => Promise<unknown>;
+  const [received] = day.point_orders;
+  const delivery = day.orders[2] as Record<string, unknown>;
+  get.mockImplementation((async (path: string, init: unknown) =>
+    path === "/v1/orgs/{org_id}/sales/points/{point_id}/completed"
+      ? {
+          data: {
+            ...day,
+            orders: [
+              {
+                ...delivery,
+                id: "s21",
+                number: 21,
+                refunded: undefined,
+                shipment_status: "not_accepted",
+              },
+              {
+                ...delivery,
+                id: "s22",
+                number: 22,
+                refunded: undefined,
+                shipment_status: "cancelled",
+              },
+            ],
+            point_orders: [
+              { ...received, id: "k23", number: 23 },
+              {
+                ...received,
+                id: "k24",
+                number: 24,
+                shipment_status: "cancelled",
+              },
+            ],
+          },
+          error: undefined,
+          response: new Response(),
+        }
+      : base(path, init)) as never);
+  renderAt("/orgs/o1/points/m1/sales/completed", { sales: true });
+  await screen.findByRole("region", { name: "Sales" });
+  within(rowOf("21")).getByText("Not accepted");
+  within(rowOf("22")).getByText("Shipment cancelled");
+  within(rowOf("23")).getByText("Received");
+  within(rowOf("24")).getByText("Shipment cancelled");
+});
+
 test("an address with a day and filters opens the same view", async () => {
   const get = stub();
   renderAt(

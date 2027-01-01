@@ -293,8 +293,8 @@ type SalePoint struct {
 }
 
 // SalePoints answers the points the subject opens in Sales, by name: those where they hold point.sales.view and
-// that work with On site, Takeaway or Shipment, closed ones with their closing date. Whoever has none is not
-// found. See docs/web/sales.md#sales.
+// that work with On site, Takeaway or Shipment, or from which a shipment has not ended (#1368): it is sent and
+// cancelled nowhere else; closed ones with their closing date. Whoever has none is not found. See docs/web/sales.md#sales.
 func SalePoints(ctx context.Context, conn db.DBTX, s *access.Subject) ([]SalePoint, error) {
 	rows, err := db.New(conn).SalePointsOf(ctx, s.OrgID)
 	if err != nil {
@@ -302,7 +302,7 @@ func SalePoints(ctx context.Context, conn db.DBTX, s *access.Subject) ([]SalePoi
 	}
 	out := []SalePoint{}
 	for _, r := range rows {
-		if !r.OrdersOnSite && !r.OrdersTakeaway && !r.OrdersShipment {
+		if !r.OrdersOnSite && !r.OrdersTakeaway && !r.OrdersShipment && !r.HasShipments {
 			continue
 		}
 		view, err := holds(s, access.PointSalesView, r.ID)

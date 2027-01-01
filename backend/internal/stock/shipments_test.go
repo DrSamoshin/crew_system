@@ -197,6 +197,13 @@ func TestWhatLeavesAPointIsSales(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	// Shipment switched off with one left there: the point still opens in Sales, or nobody could send it.
+	if _, err := pool.Exec(plain, `UPDATE points SET orders_shipment = false WHERE id = $1`, sender); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := SalePoints(ctx, pool, seller); err != nil || len(got) != 1 || got[0].ID != sender || got[0].Shipment {
+		t.Errorf("the points while one is left = %+v %v", got, err)
+	}
 	if got, err := SendShipment(ctx, pool, seller, sender, id, now); err != nil || got.Status != ShipmentOnTheWay {
 		t.Errorf("sent with sales.edit = %+v %v", got, err)
 	}
@@ -206,5 +213,8 @@ func TestWhatLeavesAPointIsSales(t *testing.T) {
 	if got, err := ReceiveShipment(ctx, pool, keeper, receiver, id,
 		[]ShipmentLineDraft{{ProductID: flour, Quantity: "1", Unit: "kg"}}, now); err != nil || got.Status != ShipmentReceived {
 		t.Errorf("received with stock.edit = %+v %v", got, err)
+	}
+	if _, err := SalePoints(ctx, pool, seller); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("the points once it has ended: %v", err)
 	}
 }

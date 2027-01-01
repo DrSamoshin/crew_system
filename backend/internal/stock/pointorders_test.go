@@ -170,6 +170,14 @@ func TestAnOrderForAPointIsSales(t *testing.T) {
 		}
 		return got
 	}
+	// Its shipment has not ended: it stands in Shipments and not here yet (#1368).
+	if got := read(SaleDayFilter{}); len(got.PointOrders) != 1 || got.PointOrders[0].ID != dropped.ID {
+		t.Errorf("the day while the shipment is ready = %+v", got.PointOrders)
+	}
+	if _, err := ReceiveShipment(ctx, pool, keeper, other, done.ShipmentID,
+		[]ShipmentLineDraft{{ProductID: flour, Quantity: "1", Unit: "kg"}}, later); err != nil {
+		t.Fatal(err)
+	}
 	if got := read(SaleDayFilter{}); len(got.PointOrders) != 2 || got.PointOrders[0].ID != dropped.ID ||
 		got.PointOrders[0].Status != OrderCancelled || got.PointOrders[1].ID != o.ID || got.Count != 0 || got.Sum != "0.00" ||
 		got.PointOrders[1].Brings != "" || got.PointOrders[1].Cost != "" {
@@ -266,15 +274,22 @@ func TestTheDayAndTheShipmentOfAnOrderForAPoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for on, want := range map[string]int{"2026-12-28": 0, "2026-12-29": 0, "2026-12-30": 3} {
-		if got, err := ReadSaleDay(ctx, pool, seller, point, SaleDayFilter{Day: ptr(day(on))}, later); err != nil ||
-			len(got.PointOrders) != want {
-			t.Errorf("on %s = %+v %v, want %d", on, got.PointOrders, err, want)
+	days := func(when string, want map[string]int) {
+		t.Helper()
+		for on, n := range want {
+			if got, err := ReadSaleDay(ctx, pool, seller, point, SaleDayFilter{Day: ptr(day(on))}, later); err != nil ||
+				len(got.PointOrders) != n {
+				t.Errorf("%s, on %s = %+v %v, want %d", when, on, got.PointOrders, err, n)
+			}
 		}
 	}
+	// Those completed wait in Shipments until their shipments end (#1368).
+	days("while ready", map[string]int{"2026-12-28": 0, "2026-12-29": 0, "2026-12-30": 1})
 
+	// Their shipments end a day later, which does not move the orders.
+	ended := later.Add(24 * time.Hour)
 	if _, err := ReceiveShipment(ctx, pool, keeper, other, done.ShipmentID,
-		[]ShipmentLineDraft{{ProductID: flour, Quantity: "0.8", Unit: "kg"}}, later); err != nil {
+		[]ShipmentLineDraft{{ProductID: flour, Quantity: "0.8", Unit: "kg"}}, ended); err != nil {
 		t.Fatal(err)
 	}
 	got, err := ReadOrder(ctx, pool, seller, point, done.ID, nil, true, later)
@@ -283,7 +298,7 @@ func TestTheDayAndTheShipmentOfAnOrderForAPoint(t *testing.T) {
 		t.Errorf("received = %+v %v", got, err)
 	}
 
-	if _, err := CancelShipment(ctx, pool, keeper, point, back.ShipmentID, later); err != nil {
+	if _, err := CancelShipment(ctx, pool, seller, point, back.ShipmentID, ended); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := RefundOrder(ctx, pool, seller, point, back.ID, RefundDraft{Reason: "Spoiled",
@@ -291,6 +306,8 @@ func TestTheDayAndTheShipmentOfAnOrderForAPoint(t *testing.T) {
 		got.Refunded != RefundedWhole || len(got.Refunds) != 1 || got.Refunds[0].Reason != "Spoiled" {
 		t.Errorf("refunded with sales.edit = %+v %v", got, err)
 	}
+	// Ended, both stand on the day they were completed, beside the one cancelled while it was open.
+	days("once ended", map[string]int{"2026-12-28": 0, "2026-12-29": 0, "2026-12-30": 3, "2026-12-31": 0})
 	// Who made it is in the audit log, written with the refund.
 	if got, err := ReadOrder(ctx, pool, seller, point, back.ID, nil, true, later); err != nil ||
 		got.Refunds[0].RefundedByName != "Tomas" {

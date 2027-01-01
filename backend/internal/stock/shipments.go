@@ -19,9 +19,10 @@ import (
 // Shipments (#808, the shipments feature), since #911 the road of a completed order of the type Shipment: a
 // shipment appears only when its order is completed, with exactly its lines, and moves goods only — no
 // shipment is made, changed or paid by hand. To whom, the guest, the payment and the comment are the order's.
-// The sender sends it, and cancels it while it is not received, with point.stock.edit there: that moves no
-// goods and leaves the order completed. Whoever holds point.stock.view at either point lists them. See
-// docs/operations/transfers/shipment-and-receipt.md.
+// The sender sends it, and cancels it while it is not received, with point.sales.edit there: that moves no
+// goods and leaves the order completed. What leaves a point is read there with point.sales.view, what comes to it
+// with point.stock.view (#1368); without the sales feature the sender's rights are point.stock, as before (shipView,
+// shipEdit). See docs/operations/transfers/shipment-and-receipt.md#rights.
 
 // The operationIds of a shipment's writes, recorded as their actions.
 const (
@@ -39,7 +40,7 @@ const (
 	ShipmentNotAccepted = "not_accepted"
 )
 
-// The directions of a shipment as a point reads it, and the filter of both.
+// The directions of a shipment as a point reads it, and both when one is read by its id.
 const (
 	ShipmentOut  = "out"
 	ShipmentIn   = "in"
@@ -110,11 +111,14 @@ type Shipment struct {
 	// OrderID and OrderNumber are the order it is the road of (#911).
 	OrderID     pgtype.UUID
 	OrderNumber int32
+	OrderDay    time.Time
 	NeededOn    *time.Time
 	Comment     string
 	Lines       []ShipmentLine
 	Status      string
 	Since       time.Time
+	// SinceAt is the moment of Since (#1368).
+	SinceAt     time.Time
 	DaysWaiting int
 	// Pays is the total of the lines' Pays.
 	Pays string
@@ -139,12 +143,11 @@ func lockShipment(ctx context.Context, q *db.Queries, s *access.Subject, pointID
 	return sh, nil
 }
 
-// SendShipment sends a ready shipment the point sends: it is on the way. It needs point.stock.edit at the
-// sender — with the sales feature a delivery to a guest is sent with point.sales.edit too (#1125) — and is
-// recorded.
+// SendShipment sends a ready shipment the point sends: it is on the way. It needs point.sales.edit
+// at the sender (shipEdit) and is recorded.
 func SendShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, shipmentID pgtype.UUID,
 	now time.Time) (Shipment, error) {
-	return moveShipment(ctx, conn, s, ActionSendShipment, pointID, shipmentID, now, true,
+	return moveShipment(ctx, conn, s, ActionSendShipment, pointID, shipmentID, now,
 		func(q *db.Queries, change *audit.Change, sh db.LockShipmentRow) error {
 			if sh.Status != ShipmentReady {
 				return ErrShipmentNotReady
@@ -158,11 +161,11 @@ func SendShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 }
 
 // CancelShipment cancels a shipment the point sends while it is not received: it moves no goods and its
-// order stays completed; it is shipped again or refunded (#927). It needs point.stock.edit at the sender and
-// is recorded.
+// order stays completed; it is shipped again or refunded (#927). It needs point.sales.edit at the sender
+// (shipEdit) and is recorded.
 func CancelShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, shipmentID pgtype.UUID,
 	now time.Time) (Shipment, error) {
-	return moveShipment(ctx, conn, s, ActionCancelShipment, pointID, shipmentID, now, false,
+	return moveShipment(ctx, conn, s, ActionCancelShipment, pointID, shipmentID, now,
 		func(q *db.Queries, change *audit.Change, sh db.LockShipmentRow) error {
 			if sh.Status != ShipmentReady && sh.Status != ShipmentOnTheWay {
 				return ErrShipmentNotOpen
@@ -175,49 +178,14 @@ func CancelShipment(ctx context.Context, conn audit.Beginner, s *access.Subject,
 		})
 }
 
-// guestAccess is what the subject may do at a point with what goes to a guest and what does not: stockErr refuses
-// point.stock.edit; sales says point.sales.edit does it instead for a guest, with the sales feature — a delivery
-// (#1125).
-type guestAccess struct {
-	grant    access.Grant
-	stockErr error
-	sales    bool
-}
-
-// guestRights checks point.stock.edit at the point and, when forGuest and the sales feature is on,
-// point.sales.edit; with neither it refuses as point.stock.edit does. See
-// docs/operations/transfers/shipment-and-receipt.md#rights.
-func guestRights(ctx context.Context, s *access.Subject, pointID pgtype.UUID, forGuest bool) (guestAccess, error) {
-	at := access.PointResource{ID: pointID, OrgID: s.OrgID}
-	g, stockErr := s.Can(access.PointStockEdit, at)
-	if stockErr == nil {
-		return guestAccess{grant: g}, nil
-	}
-	if forGuest && salesOn(ctx) {
-		if sg, err := s.Can(access.PointSalesEdit, at); err == nil {
-			return guestAccess{grant: sg, stockErr: stockErr, sales: true}, nil
-		}
-	}
-	return guestAccess{}, stockErr
-}
-
-// allow refuses what the subject may not touch: with point.sales.edit alone, anything not for a guest.
-func (r guestAccess) allow(customer string) error {
-	if r.stockErr == nil || (r.sales && customer == CustomerGuest) {
-		return nil
-	}
-	return r.stockErr
-}
-
-// moveShipment changes the status of a shipment the point sends, as step does it.
+// moveShipment changes the status of a shipment the point sends, as step does it, with shipEdit there.
 func moveShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, action string, pointID,
-	shipmentID pgtype.UUID, now time.Time, guestSales bool,
+	shipmentID pgtype.UUID, now time.Time,
 	step func(*db.Queries, *audit.Change, db.LockShipmentRow) error) (Shipment, error) {
-	r, err := guestRights(ctx, s, pointID, guestSales)
+	g, err := s.Can(shipEdit(ctx), access.PointResource{ID: pointID, OrgID: s.OrgID})
 	if err != nil {
 		return Shipment{}, err
 	}
-	g := r.grant
 	op := audit.Operation{Action: action, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g), PointID: pointID,
 		Request: map[string]any{"point_id": pointID, "shipment_id": shipmentID}}
 	var out Shipment
@@ -228,9 +196,6 @@ func moveShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, a
 		}
 		sh, err := lockShipment(ctx, q, s, pointID, shipmentID)
 		if err != nil {
-			return err
-		}
-		if err := r.allow(sh.Customer); err != nil {
 			return err
 		}
 		change.Target("shipments", shipmentID)
@@ -246,20 +211,73 @@ func moveShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, a
 	return out, nil
 }
 
-// Shipments lists the shipments of a point, out of it and into it as direction asks — out, in or both —
-// and of one status group when asked: open (ready or on the way), received or cancelled. One on the way
-// for more than a day stands first, the longest waiting first; the rest newest first. It needs
-// point.stock.view at the point. See docs/web/stock.md#shipments.
-func Shipments(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, status, direction string,
-	now time.Time) ([]Shipment, error) {
-	if _, err := s.Can(access.PointStockView, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
-		return nil, err
+// Shipments lists the shipments that come to a point, and of one status group when asked: open (ready or on the
+// way), received or cancelled. One on the way for more than a day stands first, the longest waiting first; the rest
+// newest first. It needs point.stock.view at the point. See docs/web/stock.md#shipments.
+func Shipments(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, status string,
+	now time.Time) (ShipmentList, error) {
+	return listShipments(ctx, conn, s, access.PointStockView, pointID, status, ShipmentIn, now)
+}
+
+// SaleShipments lists what leaves a point for guests and for other points and has not ended, ready or on the way
+// (#1368): one on the way for more than a day first, the longest waiting first; then those ready, by the day they are
+// needed; then the rest on the way, the longest first. It needs point.sales.view at the point. See
+// docs/web/sales.md#shipments.
+func SaleShipments(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID,
+	now time.Time) (ShipmentList, error) {
+	out, err := listShipments(ctx, conn, s, access.PointSalesView, pointID, ShipmentOpen, ShipmentOut, now)
+	if err != nil {
+		return ShipmentList{}, err
+	}
+	place := func(sh Shipment) int {
+		switch {
+		case sh.DaysWaiting > 0:
+			return 0
+		case sh.Status == ShipmentReady:
+			return 1
+		}
+		return 2
+	}
+	sort.SliceStable(out.Shipments, func(i, j int) bool {
+		a, b := out.Shipments[i], out.Shipments[j]
+		if pa, pb := place(a), place(b); pa != pb {
+			return pa < pb
+		} else if pa != 1 {
+			return a.dispatchedAt.Before(b.dispatchedAt)
+		}
+		// Every order that is shipped says the day it is needed.
+		if a.NeededOn != nil && b.NeededOn != nil && !a.NeededOn.Equal(*b.NeededOn) {
+			return a.NeededOn.Before(*b.NeededOn)
+		}
+		return a.CreatedAt.Before(b.CreatedAt)
+	})
+	return out, nil
+}
+
+// ShipmentList is the shipments of a point, and its time zone, on whose clock their times are shown.
+type ShipmentList struct {
+	Shipments []Shipment
+	Timezone  string
+}
+
+func listShipments(ctx context.Context, conn db.DBTX, s *access.Subject, right access.Right, pointID pgtype.UUID,
+	status, direction string, now time.Time) (ShipmentList, error) {
+	if _, err := s.Can(right, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
+		return ShipmentList{}, err
 	}
 	q := db.New(conn)
-	if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
-		return nil, err
+	p, err := q.GetPoint(ctx, db.GetPointParams{OrgID: s.OrgID, ID: pointID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ShipmentList{}, access.ErrNotFound
 	}
-	return shipmentsOf(ctx, q, pointID, status, direction, pgtype.UUID{}, now)
+	if err != nil {
+		return ShipmentList{}, fmt.Errorf("stock: find the point: %w", err)
+	}
+	list, err := shipmentsOf(ctx, q, pointID, status, direction, pgtype.UUID{}, now)
+	if err != nil {
+		return ShipmentList{}, err
+	}
+	return ShipmentList{Shipments: list, Timezone: p.Timezone}, nil
 }
 
 // settled answers a received shipment with the sum its receipt settled, per line and in total, from its
@@ -289,11 +307,12 @@ func settled(ctx context.Context, q *db.Queries, sh Shipment) (Shipment, error) 
 // point.prices.view at the point, the sum its receipt settled (#887). Before the receipt, to the
 // receiver with point.prices.view there, it answers what the receiver would pay per line and in total
 // (#809): for the quantities in accepted — in the base unit — or else what was sent, its share of the
-// order line's sum (#939). It needs
-// point.stock.view at the point.
+// order line's sum (#939). One that
+// comes to the point needs point.stock.view there, one that leaves it point.sales.view (shipView).
 func ReadShipment(ctx context.Context, conn db.DBTX, s *access.Subject, pointID, shipmentID pgtype.UUID,
 	accepted map[pgtype.UUID]string, now time.Time) (Shipment, error) {
-	if _, err := s.Can(access.PointStockView, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
+	// Whoever reads neither what comes nor what leaves is not found, before anything is read.
+	if _, err := orderViews(ctx, s, pointID); err != nil {
 		return Shipment{}, err
 	}
 	q := db.New(conn)
@@ -302,6 +321,13 @@ func ReadShipment(ctx context.Context, conn db.DBTX, s *access.Subject, pointID,
 	}
 	sh, err := readShipment(ctx, q, pointID, shipmentID, now)
 	if err != nil {
+		return Shipment{}, err
+	}
+	right := access.PointStockView
+	if sh.Direction == ShipmentOut {
+		right = shipView(ctx)
+	}
+	if _, err := s.Can(right, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
 		return Shipment{}, err
 	}
 	prices, err := holds(s, access.PointPricesView, pointID)
@@ -375,7 +401,7 @@ func shipmentsOf(ctx context.Context, q *db.Queries, pointID pgtype.UUID, status
 		sh := Shipment{ID: r.ID, Direction: ShipmentOut, PointID: r.PointID, PointName: r.PointName,
 			Customer: r.Customer, CustomerPointID: r.CustomerPointID, CustomerPointName: r.CustomerPointName,
 			GuestName: r.GuestName, RequestID: r.RequestID, OrderID: r.OrderID, OrderNumber: r.OrderNumber,
-			Comment: r.Comment, Lines: []ShipmentLine{},
+			OrderDay: r.OrderDate.Time, Comment: r.Comment, Lines: []ShipmentLine{},
 			Status: r.Status, CreatedAt: r.CreatedAt.Time}
 		if r.Customer == "guest" {
 			sh.GuestPhone, sh.GuestAddress = r.GuestPhone, r.GuestAddress
@@ -397,10 +423,11 @@ func shipmentsOf(ctx context.Context, q *db.Queries, pointID pgtype.UUID, status
 			if waited := now.Sub(r.DispatchedAt.Time); waited > 24*time.Hour {
 				sh.DaysWaiting = int(waited / (24 * time.Hour))
 			}
-		case ShipmentCancelled, ShipmentNotAccepted:
+		case ShipmentReceived, ShipmentCancelled, ShipmentNotAccepted:
 			// Nothing changes a closed shipment, so its last change is its closing.
 			since = r.UpdatedAt.Time
 		}
+		sh.SinceAt = since
 		if sh.Since, err = today(r.PointTimezone, since); err != nil {
 			return nil, err
 		}

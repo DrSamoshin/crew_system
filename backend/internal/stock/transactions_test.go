@@ -48,7 +48,6 @@ func TestTheMoneyOfAGuestsOrder(t *testing.T) {
 	point := uuid(t, mira)
 	croissant, cappuccino := productID(t, pool, "Croissant"), productID(t, pool, "Cappuccino")
 	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.sales.edit")
-	keeper := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Ola", "point.stock.edit")
 	lines := []SaleLineDraft{{ProductID: croissant, Quantity: "2", Unit: "pcs"}, {ProductID: cappuccino, Quantity: "1", Unit: "pcs"}}
 	brought := func(on time.Time, f SaleDayFilter) string {
 		t.Helper()
@@ -124,7 +123,7 @@ func TestTheMoneyOfAGuestsOrder(t *testing.T) {
 	if err := pool.QueryRow(plain, `SELECT id FROM shipments WHERE order_id = $1`, d.ID).Scan(&shipment); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CancelShipment(ctx, pool, keeper, point, shipment, now); err != nil {
+	if _, err := CancelShipment(ctx, pool, seller, point, shipment, now); err != nil {
 		t.Fatal(err)
 	}
 	back := RefundDraft{Delivery: true, Lines: []RefundLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"},

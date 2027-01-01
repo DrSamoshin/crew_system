@@ -448,12 +448,14 @@ ORDER BY occurred_on, created_at, number, id;
 -- name: PointOrdersOfDay :many
 -- The orders of a point for other points completed on the point's day, and those cancelled while open on it, the latest
 -- first, of the number when given (#1367). Only an open one is cancelled, and nothing changes it after that, so
--- updated_at is when it was. See docs/web/sales.md#completed.
+-- updated_at is when it was. One whose shipment has not ended is not among them yet (#1368). See
+-- docs/web/sales.md#completed.
 SELECT o.id FROM orders o
 JOIN points p ON p.id = o.point_id
 WHERE o.point_id = @point_id AND o.type = 'shipment' AND o.customer = 'point'
   AND (o.status = 'completed' AND o.completed_on = @day::date
        OR o.status = 'cancelled' AND (o.updated_at AT TIME ZONE p.timezone)::date = @day::date)
+  AND NOT EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.id AND s.status IN ('ready', 'on_the_way'))
   AND (sqlc.narg(number)::integer IS NULL OR o.number = sqlc.narg(number)::integer)
 ORDER BY COALESCE(o.completed_at, o.updated_at) DESC, o.number DESC, o.id DESC;
 
@@ -488,19 +490,24 @@ ORDER BY l.created_at, l.id;
 
 -- name: SalePointsOf :many
 -- The organisation's points with their closing date, the order types a guest's order is written with and their time
--- zone (#1210), by name in any letter case (#1128). See docs/web/sales.md#sales.
-SELECT id, name, closes_on, orders_on_site, orders_takeaway, orders_shipment, timezone
+-- zone (#1210), by name in any letter case (#1128); whether any shipment that leaves it has not ended (#1368). See
+-- docs/web/sales.md#sales.
+SELECT id, name, closes_on, orders_on_site, orders_takeaway, orders_shipment, timezone,
+       EXISTS (SELECT 1 FROM shipments s WHERE s.point_id = points.id AND s.status IN ('ready', 'on_the_way'))::boolean
+           AS has_shipments
 FROM points
 WHERE org_id = $1
 ORDER BY LOWER(name), id;
 
 -- name: SaleOrdersOfDay :many
 -- The guests' orders of a point written in Sales — on site, to go or delivered (#1124) — completed on the point's day, the latest first, of the number,
--- type, payment method and tag when given (#1122). See docs/web/sales.md#completed.
+-- type, payment method and tag when given (#1122). One whose shipment has not ended is not among them yet (#1368). See
+-- docs/web/sales.md#completed.
 SELECT o.id FROM orders o
 JOIN order_transactions t ON t.order_id = o.id AND t.type = 'payment'
 WHERE o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway', 'shipment')
   AND o.status = 'completed' AND o.completed_on = @day
+  AND NOT EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.id AND s.status IN ('ready', 'on_the_way'))
   AND (sqlc.narg(number)::integer IS NULL OR o.number = sqlc.narg(number)::integer)
   AND (sqlc.narg(type)::text IS NULL OR o.type = sqlc.narg(type)::text)
   AND (sqlc.narg(payment)::text IS NULL OR t.method = sqlc.narg(payment)::text)

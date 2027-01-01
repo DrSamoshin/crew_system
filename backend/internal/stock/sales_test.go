@@ -1303,12 +1303,24 @@ func TestADeliveryIsCompletedInSales(t *testing.T) {
 		t.Errorf("completed twice: %v", err)
 	}
 
-	// The seller sends it and marks it not accepted; sales.view does neither, and the seller does not cancel it.
+	// The seller sends it and marks it not accepted; neither sales.view nor stock.edit does, and stock.edit does not
+	// cancel it (#1368).
 	if _, err := SendShipment(ctx, pool, reader, point, shipmentID, next); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("sent with sales.view: %v", err)
 	}
-	if _, err := CancelShipment(ctx, pool, seller, point, shipmentID, next); !errors.Is(err, access.ErrNotFound) {
-		t.Errorf("cancelled with sales.edit: %v", err)
+	if _, err := CancelShipment(ctx, pool, keeper, point, shipmentID, next); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("cancelled with stock.edit: %v", err)
+	}
+	if _, err := SendShipment(ctx, pool, keeper, point, shipmentID, next); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("sent with stock.edit: %v", err)
+	}
+	if _, err := ChangeDeliveryGuest(ctx, pool, keeper, point, shipmentID, GuestDraft{Name: "Mantas", Phone: "+370 600",
+		Address: "Pilies 2"}, next); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("corrected with stock.edit: %v", err)
+	}
+	if got, err := ChangeDeliveryGuest(ctx, pool, seller, point, shipmentID, GuestDraft{Name: "Mantas", Phone: "+370 600",
+		Address: "Pilies 2"}, next); err != nil || got.GuestAddress != "Pilies 2" {
+		t.Errorf("corrected with sales.edit = %+v %v", got, err)
 	}
 	if sent, err := SendShipment(ctx, pool, seller, point, shipmentID, next); err != nil || sent.Status != ShipmentOnTheWay {
 		t.Errorf("sent with sales.edit = %+v %v", sent, err)
@@ -1317,7 +1329,7 @@ func TestADeliveryIsCompletedInSales(t *testing.T) {
 		t.Errorf("not accepted with sales.edit = %+v %v", got, err)
 	}
 
-	// Another is delivered by the seller; without the sales feature sales.edit does not, stock.edit does.
+	// Another is delivered by the seller; without the sales feature sales.edit does not; stock.edit does not either.
 	other := deliver()
 	if _, err := CompleteSaleOrder(ctx, pool, seller, point, other.ID, next); err != nil {
 		t.Fatal(err)
@@ -1340,8 +1352,8 @@ func TestADeliveryIsCompletedInSales(t *testing.T) {
 	if err := pool.QueryRow(plain, `SELECT id FROM shipments WHERE order_id = $1`, third.ID).Scan(&thirdShipment); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := DeliverShipment(ctx, pool, keeper, point, thirdShipment, next); err != nil || got.Status != ShipmentReceived {
-		t.Errorf("delivered with stock.edit = %+v %v", got, err)
+	if _, err := DeliverShipment(ctx, pool, keeper, point, thirdShipment, next); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("delivered with stock.edit: %v", err)
 	}
 }
 
@@ -1423,6 +1435,24 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 		return id, status, lines
 	}
 	first, _, _ := latest()
+	// It is in one tab at a time (#1368): not in Completed while its shipment has not ended, and what it paid is in the
+	// figures of its day all along.
+	completed := func(when string, want string) {
+		t.Helper()
+		got, err := ReadSaleDay(ctx, pool, reader, point, SaleDayFilter{}, now.Add(2*time.Minute))
+		if err != nil || got.Count != 1 {
+			t.Errorf("the day %s = %+v %v", when, got, err)
+			return
+		}
+		status := ""
+		for _, o := range got.Orders {
+			status += o.ShipmentStatus
+		}
+		if status != want {
+			t.Errorf("completed %s = %q, want %q", when, status, want)
+		}
+	}
+	completed("while ready", "")
 	if got, err := ReadSaleOrder(ctx, pool, seller, point, o.ID, now); err != nil || got.Refundable || got.ShipsAgain {
 		t.Errorf("refundable or shipped again while its shipment is ready = %+v %+v %v", got.Refundable, got.ShipsAgain, err)
 	}
@@ -1443,6 +1473,7 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 	if got, err := ReadSaleOrder(ctx, pool, seller, point, o.ID, now); err != nil || !got.Refundable || !got.ShipsAgain {
 		t.Errorf("refundable and shipped again once not accepted = %+v %+v %v", got.Refundable, got.ShipsAgain, err)
 	}
+	completed("once not accepted", ShipmentNotAccepted)
 	// A guest's delivery is not shipped again as an order for a point is; sales.view does nothing; without the feature
 	// Sales does not.
 	if _, err := ShipOrderAgain(ctx, pool, seller, point, o.ID, now); !errors.Is(err, ErrOrderGuestInSales) {
@@ -1469,13 +1500,15 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 	if second == first || status != ShipmentReady || lines != "1.0000,1.0000" {
 		t.Errorf("the new shipment = %s %s", status, lines)
 	}
+	completed("once shipped again", "")
 	if again.ShipsAgain {
 		t.Errorf("shipped again while its new shipment is ready")
 	}
 	// Cancelled again and the rest refunded: refunded whole, it is not shipped again.
-	if _, err := CancelShipment(ctx, pool, keeper, point, second, later); err != nil {
+	if _, err := CancelShipment(ctx, pool, seller, point, second, later); err != nil {
 		t.Fatal(err)
 	}
+	completed("once cancelled", ShipmentCancelled)
 	// Cancelled with something not refunded, it is shipped again (#1155).
 	if got, err := ReadSaleOrder(ctx, pool, seller, point, o.ID, later); err != nil || !got.ShipsAgain {
 		t.Errorf("shipped again once cancelled = %+v %v", got.ShipsAgain, err)
@@ -1502,7 +1535,7 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CancelShipment(ctx, pool, keeper, point, toSoho.ShipmentID, now); err != nil {
+	if _, err := CancelShipment(ctx, pool, seller, point, toSoho.ShipmentID, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ShipSaleOrderAgain(ctx, pool, seller, point, toSoho.ID, now); !errors.Is(err, access.ErrNotFound) {

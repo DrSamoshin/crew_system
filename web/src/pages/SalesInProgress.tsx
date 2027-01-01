@@ -20,6 +20,7 @@ import {
   guestOrderPath,
   inProgressKey,
   pointOrderPath,
+  shipmentsKey,
 } from "../lib/salesOrders";
 import {
   completePointOrder,
@@ -68,7 +69,7 @@ export function sinceText(
 }
 
 /** A day and month, as the mock-up writes a delivery's day: `2 Dec`. */
-function dayMonth(day: string, locale: string): string {
+export function dayMonth(day: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: "short",
@@ -98,11 +99,11 @@ function OrderCard({
   const edit = point.edit;
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: inProgressKey(orgId, point.id) });
-  // A completed delivery's shipment appears in Stock's Shipments.
+  // A completed delivery's shipment appears in Shipments (#1368).
   const completed = async () => {
     await refresh();
     await queryClient.invalidateQueries({
-      queryKey: ["orgs", orgId, "stock", "points", point.id, "shipments"],
+      queryKey: shipmentsKey(orgId, point.id),
     });
   };
   const path = {

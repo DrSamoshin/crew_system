@@ -1,3 +1,4 @@
+import { QueryClient } from "@tanstack/react-query";
 import {
   cleanup,
   fireEvent,
@@ -269,6 +270,7 @@ test("a delivery whose shipment was cancelled or not accepted has Ship again (#1
     needed_on: "2026-12-02",
     delivery_price: "3.50",
     ships_again: true,
+    shipment_status: "not_accepted",
   });
   const post = vi.spyOn(client, "POST").mockResolvedValue({
     data: { ...order, type: "shipment", ships_again: false },
@@ -277,10 +279,20 @@ test("a delivery whose shipment was cancelled or not accepted has Ship again (#1
   } as never);
   renderAt("/orgs/o1/points/m1/sales?order=s11", { sales: true });
   const drawer = await screen.findByRole("dialog", { name: "Order 11" });
+  await within(drawer).findByText("Not accepted");
+  const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
   fireEvent.click(
     await within(drawer).findByRole("button", { name: "Ship again" }),
   );
   await waitFor(() => expect(post).toHaveBeenCalled());
+  // It leaves Completed and stands in Shipments again (#1368).
+  for (const list of ["shipments", "completed"]) {
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: ["orgs", "o1", "sales", "points", "m1", list],
+      }),
+    );
+  }
   expect(post.mock.calls[0]?.[0]).toBe(
     "/v1/orgs/{org_id}/sales/points/{point_id}/orders/{order_id}/ship-again",
   );

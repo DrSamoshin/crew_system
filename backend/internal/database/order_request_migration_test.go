@@ -11,7 +11,7 @@ import (
 )
 
 // An order for a request (#922): orders.request_id with one order that is not cancelled per request,
-// and order_lines.from_stock within the line's quantity. See docs/operations/selling/orders.md and
+// and order_lines.from_stock, which #1370 dropped. See docs/operations/selling/orders.md and
 // docs/operations/selling/order.md#an-order-for-a-request.
 
 const insertOrderForRequest = `INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status,
@@ -49,18 +49,6 @@ func TestOrderForRequestChecks(t *testing.T) {
 	}
 	order(true, "the request ordered again once cancelled", id("15"), 6, "open", requestID)
 	order(true, "a second cancelled order for the request", id("16"), 7, "cancelled", requestID)
-
-	line := func(want bool, what, lid string, position int, quantity string, fromStock any) {
-		t.Helper()
-		assertAccepted(t, p, want, what, insertOrderLineFromStock, lid, id("15"), position, catalogueBreadID,
-			quantity, fromStock)
-	}
-	line(true, "a part from stock", id("20"), 1, "40", "15")
-	line(true, "all from stock", id("21"), 2, "40", "40")
-	line(true, "nothing from stock", id("22"), 3, "40", "0")
-	line(true, "a line without from_stock", id("23"), 4, "40", nil)
-	line(false, "more from stock than ordered", id("24"), 5, "40", "40.0001")
-	line(false, "a negative part from stock", id("25"), 6, "40", "-1")
 }
 
 // Up then Down then Up runs on an empty database and on one with orders to stock, keeping every order and

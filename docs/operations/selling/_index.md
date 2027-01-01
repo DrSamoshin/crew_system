@@ -3,8 +3,8 @@ title: Selling
 type: topic-index
 tags: [crew_system, operations, selling, orders]
 sources: []
-related: [../_index.md, order.md, statuses.md, refunds.md, orders.md, ../catalog/pricing.md, ../stock/movements.md, ../transfers/shipment-and-receipt.md, ../schema.md, ../transfers/_index.md, tags.md, ../../web/sales.md]
-updated: 2026-12-30
+related: [../_index.md, order.md, statuses.md, refunds.md, orders.md, ../catalog/pricing.md, ../stock/movements.md, ../transfers/shipment-and-receipt.md, ../schema.md, ../transfers/_index.md, tags.md, ../../web/sales.md, order-transactions.md]
+updated: 2027-01-01
 stable: false
 ---
 
@@ -27,4 +27,5 @@ Orders to stock and to ship are built with stock; selling to guests on site and 
 
 - [orders, order_lines, order_tags, order_attach_codes](orders.md) — the document, its lines, its tags and the code a
   guest scans
+- [order_transactions](order-transactions.md) — the money: payments above zero, refunds below
 - [tags](tags.md#tags) — the list the tags come from

@@ -44,14 +44,14 @@ Three figures of a product at a point. Decided 2026-12-27:
 | Figure | What it is |
 |---|---|
 | **On hand** | The sum of its batches |
-| **Reserved** | What open [orders](../selling/order.md#an-open-order) will take: the ready goods of their lines, and by recipe the ingredients of what they have to make |
+| **Reserved** | What open [orders](../selling/order.md#an-open-order) will take when completed: ready goods as far as there are any, and by recipe the ingredients of the rest |
 | **Available** | On hand less reserved |
 
 - **A reserve appears when the order is opened** and ends when it is completed, which takes the goods out of stock, or
   cancelled. A shipment reserves nothing: its goods have already left. Decided 2026-12-28
 - **What an earlier line of the same order makes** is not reserved for a later one: dough made for its croissants
 - **It is a quantity only.** What the goods cost is known when they leave, by batches
-- **Ready goods are taken into an order only while available**, so two orders are never promised one cake. **Ingredients
+- **Ready goods are reserved only while available**, the order opened earlier first, so two orders are never promised one cake. **Ingredients
   may be reserved above what is on hand**: available is then below zero and says what to buy
 - **The reserve is calculated from the open orders** and has no table of its own: a second record of the same
   quantity could disagree with the first. The stock screen shows it, and which orders hold it

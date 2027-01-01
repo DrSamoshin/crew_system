@@ -3,7 +3,7 @@ title: orders, order_lines, order_attach_codes
 type: reference
 tags: [crew_system, operations, entity, selling, orders, refunds]
 sources: []
-related: [../points/capabilities.md, _index.md, order.md, statuses.md, refunds.md, ../catalog/product-point-prices.md, ../stock/stock-movements.md, ../customers/identification.md, ../points/points.md, ../schema.md, ../_todo.md, ../access/users.md, ../customers/loyalty-programmes.md, ../discounts/discounts.md, ../transfers/_index.md, ../economics/costs-tables.md, tags.md, ../../web/sales.md]
+related: [../points/capabilities.md, _index.md, order.md, statuses.md, refunds.md, ../catalog/product-point-prices.md, ../stock/stock-movements.md, ../customers/identification.md, ../points/points.md, ../schema.md, ../_todo.md, ../access/users.md, ../customers/loyalty-programmes.md, ../discounts/discounts.md, ../transfers/_index.md, ../economics/costs-tables.md, tags.md, ../../web/sales.md, order-transactions.md]
 updated: 2027-01-01
 stable: false
 ---
@@ -32,9 +32,6 @@ stock `to_stock` and `shipment` are written; `on_site` and `takeaway` come with 
 | `customer_id` | `UUID REFERENCES users(id)` | A guest who attached themselves |
 | `request_id` | `UUID REFERENCES requests(id)` | The [request](order.md#from-a-request-or-without-one) it came from; null for any other. One order that is not cancelled per request |
 | `status` | `VARCHAR(12) NOT NULL` | `open`, `completed`, `cancelled` — see [statuses](statuses.md) |
-| `payment_method` | `VARCHAR(20)` | `cash`, `card`, `transfer`. One per order, with the one exception below, set when a guest's order is written; always null for a `point` |
-| `paid_on` | `DATE` | The point's day the guest paid: the day of the income. Set with `payment_method`. Of an order from a request paid earlier, the day of that payment |
-| `added_total`, `added_payment_method`, `added_paid_on` | `NUMERIC(10,2)`, `VARCHAR(20)`, `DATE` | What was [added to a request paid before](order.md#payment), how and when it was paid; all three or none. `payment_method` and `paid_on` are then of the rest of `total` |
 | `total` | `NUMERIC(10,2)` | The sum of rounded lines, with the delivery price. For another point set at completion, at the internal price. Null for `to_stock` |
 | `created_by` | `UUID REFERENCES users(id)` | Null when a device did it |
 | `completed_at` | `TIMESTAMPTZ` | |
@@ -46,8 +43,8 @@ stock `to_stock` and `shipment` are written; `on_site` and `takeaway` come with 
   `INSERT ... SELECT coalesce(max(number),0)+1 ... RETURNING` — because two devices at one point
   must not receive the same one
 - The type must be among the point's [order types](../points/capabilities.md) when the order is opened
-- A guest's order never has `payment_method` or `paid_on` null, and is never `cancelled`
-- **The reserve is read from open orders**: `from_stock` of their lines, and by recipe the ingredients of `quantity − from_stock`. No
+- **How and when it was paid** is in [order_transactions](order-transactions.md) and not here. A guest's order always has a payment, and is never `cancelled`
+- **The reserve is counted from open orders**, in the order they were opened: of a line for another point the ready goods that are still free, and by recipe the ingredients of the rest. No
   table holds it — see [balances](../stock/balances.md#on-hand-reserved-available)
 
 ## `order_lines`
@@ -59,7 +56,6 @@ stock `to_stock` and `shipment` are written; `on_site` and `takeaway` come with 
 | `position` | `INTEGER NOT NULL` | The order lines are worked through in |
 | `product_id` | `UUID NOT NULL REFERENCES products(id)` | |
 | `quantity` | `NUMERIC(14,4) NOT NULL` | In the product's base unit. To stock: what was planned |
-| `from_stock` | `NUMERIC(14,4)` | How much of `quantity` is taken from stock; the rest is to make, or missing when the product has no recipe. Null for `to_stock`, which makes all of it |
 | `made_quantity` | `NUMERIC(14,4)` | To stock only: what was made, set at completion. May be zero |
 | `name` | `VARCHAR(100)` | Snapshot. A guest's only, with everything down to `discount_amount` |
 | `category_name` | `VARCHAR(100)` | Snapshot |

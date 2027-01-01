@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, economics, costs, depreciation, acquiring]
 sources: []
 related: [../staff/pay-taxes.md, _index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md, equipment.md, ../access/audit.md, ../../first-feature.md, ../../web/costs.md, ../stock/inventory.md, ../stock/_index.md, ../transfers/shipment-and-receipt.md, ../catalog/product-categories.md, ../supply/supply.md, ../stock/conversion.md, point-economics.md, ../catalog/consumables.md]
-updated: 2026-12-30
+updated: 2027-01-01
 stable: false
 ---
 
@@ -244,8 +244,8 @@ amount like any other cost.
 ## The cost of selling is calculated, not entered
 
 Acquiring and the like are a percentage of turnover rather than a fixed sum, so they are **held as a
-rate per payment method and applied to the month's takings when it closes**. An order carries one
-payment method, so the turnover to apply them to is already there — see
+rate per payment method and applied to the month's takings when it closes**. Every payment has
+its method, so the turnover to apply them to is already there — see
 [order](../selling/order.md#payment).
 
 The rate belongs to the **organisation**: it comes from a contract with a bank, unlike a price,

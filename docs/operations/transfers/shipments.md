@@ -3,8 +3,8 @@ title: requests, request_lines, shipments, shipment_lines
 type: reference
 tags: [crew_system, operations, entity, transfers, requests, shipments]
 sources: []
-related: [_index.md, requests.md, shipment-and-receipt.md, ../stock/stock-movements.md, ../points/points.md, ../catalog/products.md, ../schema.md, ../supply/restocks.md]
-updated: 2026-12-30
+related: [_index.md, requests.md, shipment-and-receipt.md, ../stock/stock-movements.md, ../points/points.md, ../catalog/products.md, ../schema.md, ../supply/restocks.md, ../selling/order-transactions.md]
+updated: 2027-01-01
 stable: false
 ---
 
@@ -25,7 +25,7 @@ Goods asked for. See [requests](requests.md).
 | `guest_address` | `VARCHAR(300)` | |
 | `delivery_price` | `NUMERIC(10,2)` | |
 | `payment_method` | `VARCHAR(20)` | Of a `guest`, when paid before it was accepted; null otherwise |
-| `paid_on` | `DATE` | Set with `payment_method`: the asked point's day |
+| `paid_on` | `DATE` | Set with `payment_method`: the asked point's day. Both become the [payment](../selling/order-transactions.md) of its order when that is written |
 | `needed_on` | `DATE NOT NULL` | The asked point's day |
 | `comment` | `VARCHAR(500)` | |
 | `status` | `VARCHAR(12) NOT NULL` | `new`, `accepted`, `declined`, `cancelled`. How far an accepted one has got is read from its order and shipment |

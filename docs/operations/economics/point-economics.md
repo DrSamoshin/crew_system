@@ -3,7 +3,7 @@ title: The Economics of the Organisation and of a Point
 type: page
 tags: [crew_system, operations, economics, profit, taxes, vat, distribution]
 sources: []
-related: [_index.md, profit.md, costs.md, costs-tables.md, month-close.md, ../selling/order.md, ../catalog/pricing.md, ../staff/pay.md, ../points/points.md, ../organisation/organisations.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../../web/economics.md, ../../web/stock.md, ../stock/stock-balances.md, ../stock/stock-movements.md, ../stock/balances.md]
+related: [_index.md, profit.md, costs.md, costs-tables.md, month-close.md, ../selling/order.md, ../catalog/pricing.md, ../staff/pay.md, ../points/points.md, ../organisation/organisations.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../../web/economics.md, ../../web/stock.md, ../stock/stock-balances.md, ../stock/stock-movements.md, ../stock/balances.md, ../selling/order-transactions.md]
 updated: 2027-01-01
 stable: false
 ---
@@ -146,7 +146,7 @@ the receipt, and under it stands the VAT in it.
 ## The card fee
 
 **A percentage in the organisation's settings**, in force from a month. It is counted from what guests paid by card, at the point
-where they paid, and stands among the costs of the point. From that month the fee is no longer entered by hand. **A refund does not lower
+where they paid — the card [payments](../selling/order-transactions.md) — and stands among the costs of the point. From that month the fee is no longer entered by hand. **A refund does not lower
 it**: the bank keeps the fee of what was paid. Decided 2026-12-31.
 
 ## The internal price

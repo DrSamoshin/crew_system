@@ -16,8 +16,8 @@ A new order in a window, a discount, a delivery, an order for a point, requests,
 
 | Mock-up | Behaviour described in |
 |---|---|
-| [sales an order by a paid request desktop](sales-an-order-by-a-paid-request-desktop.png) | [sales](../../../sales.md#an-order-by-a-request) |
-| [sales an order by a paid request phone](sales-an-order-by-a-paid-request-phone.png) | [sales](../../../sales.md#an-order-by-a-request) |
+| [sales accept a paid request desktop](sales-accept-a-paid-request-desktop.png) | [sales](../../../sales.md#an-order-by-a-request) |
+| [sales accept a paid request phone](sales-accept-a-paid-request-phone.png) | [sales](../../../sales.md#an-order-by-a-request) |
 | [sales an order by a request desktop](sales-an-order-by-a-request-desktop.png) | [sales](../../../sales.md#an-order-by-a-request) |
 | [sales an order by a request phone](sales-an-order-by-a-request-phone.png) | [sales](../../../sales.md#an-order-by-a-request) |
 | [sales an order desktop](sales-an-order-desktop.png) | [sales](../../../sales.md#an-order) |

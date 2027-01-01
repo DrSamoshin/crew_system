@@ -3,8 +3,8 @@ title: Schema
 type: reference
 tags: [crew_system, operations, schema, entities, postgresql]
 sources: []
-related: [catalog/product-fields.md, staff/pay-taxes.md, _index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md, ../architecture.md, customers/loyalty-programmes.md, customers/_index.md, access/sessions.md, access/_index.md, selling/orders.md, selling/_index.md, catalog/product-point-prices.md, catalog/product-categories.md, catalog/recipe-lines.md, catalog/products.md, catalog/_index.md, discounts/discounts.md, discounts/_index.md, transfers/_index.md, organisation/_index.md, points/_index.md, economics/periods.md, economics/costs-tables.md, economics/_index.md, staff/_index.md, stock/stock-balances.md, stock/stock-movements.md, stock/_index.md, access/audit.md, access/claude.md, stock/inventories.md, transfers/shipments.md, supply/restocks.md, selling/tags.md, catalog/consumables.md]
-updated: 2026-12-30
+related: [catalog/product-fields.md, staff/pay-taxes.md, _index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md, ../architecture.md, customers/loyalty-programmes.md, customers/_index.md, access/sessions.md, access/_index.md, selling/orders.md, selling/_index.md, catalog/product-point-prices.md, catalog/product-categories.md, catalog/recipe-lines.md, catalog/products.md, catalog/_index.md, discounts/discounts.md, discounts/_index.md, transfers/_index.md, organisation/_index.md, points/_index.md, economics/periods.md, economics/costs-tables.md, economics/_index.md, staff/_index.md, stock/stock-balances.md, stock/stock-movements.md, stock/_index.md, access/audit.md, access/claude.md, stock/inventories.md, transfers/shipments.md, supply/restocks.md, selling/tags.md, catalog/consumables.md, selling/order-transactions.md]
+updated: 2027-01-01
 stable: false
 ---
 
@@ -67,6 +67,7 @@ logic that justifies it.
 | [shipment_lines](transfers/shipments.md#shipment_lines) | transfers | What was sent and what was accepted; open ones are the reserve |
 | [orders](selling/orders.md) | selling | Everything that is made: for a guest and into stock |
 | [order_lines](selling/orders.md) | selling | What was sold, snapshotted, refunds included |
+| [order_transactions](selling/order-transactions.md) | selling | Payments and refunds of guests' orders |
 | [tags](selling/tags.md#tags) | selling | The organisation's own marks for orders |
 | [order_tags](selling/orders.md#order_tags) | selling | Which orders carry a tag |
 | [order_attach_codes](selling/orders.md) | selling | The code a till shows a guest to scan |

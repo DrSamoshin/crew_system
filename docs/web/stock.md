@@ -78,11 +78,12 @@ Change opens the two fields. Emptying both removes them.
 - **The list: what this point asks others for** — of whom, for which day, what, the status and how far it has got: being made, ready, on the way, received. Open
   ones first; those received, declined and cancelled behind a switch. A received one shows what was asked and, on a line where it differs, what came: "30, 25
   came". An accepted one shows what is in the order where that differs from what was asked. A declined one shows its reason. **What others ask this point for is in [Sales](sales.md#requests)**. Decided 2027-01-01, was: both in one list
-- **One's own new request** has Change and Cancel
+- **A press on a request opens it.** While it is new, and a guest's is not paid, it opens in the form it was written in, to be changed, with Cancel the request inside, confirmed.
+  Accepted, declined or cancelled, it is only read. Decided 2027-01-01, was: Change and Cancel in the row
 - **New request**: who asks — this point or, with `sales.edit`, a guest — which point is asked, of those that ship, for which day, products with what
   is left here, a comment. For a guest a name, a telephone, an address, the external prices, the delivery price, and
-  the payment: not paid yet, cash, card or transfer. A guest's then stands in Sales of the point that is asked, and a message leads to it. Its name, lines
-  and day are changed there, and it is cancelled there, while it is new and not paid
+  the payment: not paid yet, cash, card or transfer. It then waits in Sales of the point that is asked, and stands in this list too:
+  whoever writes a request finds it here
 
 ## Orders
 
@@ -110,7 +111,7 @@ them one under another in its row. With `prices.view` a completed one shows its 
 
 **What comes to this point.** What leaves it is in [Sales](sales.md#shipments). Decided 2027-01-01, was: both in one list.
 
-- **The list**: from whom, by which request, what, the status, since when, **Receive** for one on the way. One on the
+- **The list**: from whom, by which request, what, the status, since when, **Receive** for one ready or on the way: a forgotten Send does not stop the goods. One on the
   way for more than a day is first, with a banner. Filters: Open, Received, Cancelled. The day it is needed is shown
 - **A row opens the shipment** in a drawer: its lines, never changed
 - **A received one** shows what came, with what was sent beside a line where it is less; Since is then the day it was received

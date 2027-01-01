@@ -3,7 +3,7 @@ title: Requests
 type: page
 tags: [crew_system, operations, transfers, requests, plan]
 sources: []
-related: [_index.md, shipment-and-receipt.md, shipments.md, ../selling/order.md, ../stock/balances.md, ../economics/variance.md, ../access/rights-and-roles.md, ../_todo.md, ../selling/statuses.md, ../../web/stock.md, ../supply/restocking.md, ../../web/sales.md]
+related: [_index.md, shipment-and-receipt.md, shipments.md, ../selling/order.md, ../stock/balances.md, ../economics/variance.md, ../access/rights-and-roles.md, ../_todo.md, ../selling/statuses.md, ../../web/stock.md, ../supply/restocking.md, ../../web/sales.md, ../selling/order-transactions.md]
 updated: 2027-01-01
 stable: false
 ---
@@ -53,6 +53,8 @@ new ──► accepted
 **The asked point finds it in [Sales](../../web/sales.md#requests), the asking one in [Stock](../../web/stock.md#requests)**: for whoever does the work it does not matter
 who asked, and the way is the same for a guest and for a point. A request is written apart from orders and may never become one. Decided 2027-01-01.
 
+**While a request is new, the side that wrote it may change or cancel it**, and the side that is asked may not: it accepts or declines. Decided 2027-01-01.
+
 Accepting and declining need `sales.edit` at the asked point; asking, changing and cancelling one's own need `stock.edit` at the asking point.
 
 ## Made from a restock request
@@ -71,21 +73,20 @@ paid earlier passes its method and its day on, and for an unpaid one the method 
 declined and cancelled freely while it is new and unpaid. **A paid one is not**: it is accepted, and what goes wrong is a
 [refund](../selling/refunds.md) of its order. Decided 2026-12-30; it replaces a request that is never paid.
 
-**To a paid one something may only be added.** What the guest paid for stays in the order whole; more of it or other products are added when the order is written, and only
-what was added is taken away again. The guest pays for the addition then, by a method of its own — see [payment](../selling/order.md#payment). Decided 2027-01-01.
+**A paid one becomes an order as it is**: its products, quantities and prices are not changed, and what the guest wants besides is an order of its own. In the order by an unpaid one a product
+that was asked for keeps the price of the request in any quantity, and an added one has the price of the day. Decided 2027-01-01.
 
-A member of staff writes it down, from a telephone call or at the counter, with `sales.edit` at the asked point. A guest who
+Requests are not taken by telephone. Decided 2027-01-01. A member of staff may write one down at the counter, with `sales.edit` at the asked point. A guest who
 asks by themselves, from a telephone, comes later with paying online.
 
-## What a point has to make
+## What is ordered from a point
 
-The plan of a workshop is calculated, not entered: **the sum of what is to make in its open
-[orders](../selling/order.md#an-open-order)**, for every product and the day it is needed. Decided 2026-12-28.
+**The sum of what its open [orders](../selling/order.md#an-open-order) hold for guests and for other points**, for every product and the day it is needed. It is calculated, not entered.
+Decided 2026-12-28.
 
-Two coffee shops asked for 55 croissants, ten were on the shelf and are reserved in the first order: make 45. The plan shows
-which order each part comes from, so the baker bakes 45 at once and completes the orders one by one. It opens the orders and
-starts none. What is [missing](../selling/order.md#an-open-order) of a product without a recipe is shown as missing, not as to make: it
-has to be bought.
+Two coffee shops asked for 30 and 25 croissants: ordered 55, with the orders they are in. The baker looks at the shelf, decides how many to bake, bakes them at once and completes the orders one
+by one. The list does not say how many to make, and orders to stock are not in it: a baker may be baking to stock for these very orders, and they would be counted twice. Decided
+2027-01-01, was: what is left to make after what is in stock, orders to stock included.
 
 This is also where a month's planned volume comes from — see
 [variance](../economics/variance.md#where-the-planned-volume-comes-from).

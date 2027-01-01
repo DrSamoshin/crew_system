@@ -4,7 +4,7 @@ type: topic-index
 tags: [crew_system, operations, transfers, requests, shipments, delivery]
 sources: []
 related: [../_index.md, shipment-and-receipt.md, ../selling/orders.md, ../stock/stock-movements.md, ../points/capabilities.md, ../catalog/pricing.md, ../schema.md, ../supply/_index.md, requests.md, shipments.md, ../selling/order.md, ../_todo.md, ../access/rights-and-roles.md, ../selling/_index.md, ../stock/_index.md, ../../web/stock.md, ../../first-feature.md]
-updated: 2026-12-28
+updated: 2027-01-01
 stable: false
 ---
 
@@ -25,7 +25,7 @@ The request may be absent: a bag of beans for the neighbour is an order without 
 
 ## Logic
 
-- [requests.md](requests.md) — asking for goods, accepting it, and what a workshop has to make
+- [requests.md](requests.md) — asking for goods, accepting it, and what is ordered from a point
 - [shipment-and-receipt.md](shipment-and-receipt.md) — its road, what a receipt does,
   who carries a shortage, and delivery to a guest
 

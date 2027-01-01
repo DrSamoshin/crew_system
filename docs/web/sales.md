@@ -3,7 +3,7 @@ title: Sales
 type: page
 tags: [crew_system, web, ui, sales, orders, refunds, discounts]
 sources: []
-related: [_index.md, stock.md, catalogue.md, organisation.md, costs.md, design.md, languages.md, ../operations/selling/order.md, ../operations/selling/tags.md, ../operations/selling/refunds.md, ../operations/selling/statuses.md, ../operations/discounts/directory.md, ../operations/catalog/consumables.md, ../operations/access/rights-and-roles.md, ../operations/transfers/requests.md, ../operations/points/capabilities.md, ../first-feature.md, design/screens/sales/_index.md, ../operations/transfers/shipment-and-receipt.md]
+related: [_index.md, stock.md, catalogue.md, organisation.md, costs.md, design.md, languages.md, ../operations/selling/order.md, ../operations/selling/tags.md, ../operations/selling/refunds.md, ../operations/selling/statuses.md, ../operations/discounts/directory.md, ../operations/catalog/consumables.md, ../operations/access/rights-and-roles.md, ../operations/transfers/requests.md, ../operations/points/capabilities.md, ../first-feature.md, design/screens/sales/_index.md, ../operations/transfers/shipment-and-receipt.md, ../operations/selling/order-transactions.md]
 updated: 2027-01-01
 stable: false
 ---
@@ -58,7 +58,7 @@ those with On site, Takeaway or Shipment on.
 - **Payment**: Cash, Card or Transfer; nothing is chosen beforehand, and the two buttons wait for it
 - **Take payment** writes the order and it is in progress; **Paid and completed** does both
 - **Delivery** adds a name, a telephone, an address, the day and the delivery price. It has no Paid and completed: its shipment is made when the order is completed
-- **For a point** is an order for another point without a request, as a telephone call is. It asks which point and for which day; the tiles are what is kept in
+- **For a point** is an order for another point without a request. It asks which point and for which day; the tiles are what is kept in
   stock, with how much is available in place of the price. It has no discounts, tags and payment: between own points
   [nobody pays](../operations/selling/order.md#between-points-nobody-pays). Two buttons: Open the order, and Open and complete. Changing the type to it or from it
   keeps the products that are offered there too and names those that are not
@@ -68,6 +68,7 @@ those with On site, Takeaway or Shipment on.
 `/orgs/{org_id}/points/{point_id}/sales/requests`
 
 - **A row**: from whom — a guest or a point — for which day, what, a comment, and for a guest whether it is paid. The nearest day first
+- **It is not changed and not cancelled here**: whoever wrote it does that [where it was written](stock.md#requests), until it is accepted or declined
 - **Accept** opens the window [New order](#new-order) filled in from the request — see [an order by a request](#an-order-by-a-request). Nothing is written by the press itself
 - **Decline** asks for a reason, which may be left empty. A paid one has no Decline
 - **New / Accepted and declined** switches the list. An accepted one says how far its order has got and opens it; where the order differs, both are seen: what was asked and what
@@ -83,20 +84,20 @@ be corrected. Decided 2027-01-01, was: Accept wrote the order at once and it was
 - **The order is written by the button of the window**: Open the order for a point, Take payment for a guest, for the sum of what is in the order. Only then is the request
   accepted and the order In progress, and a message names the number
 - **Closed without it, nothing has happened**: the request is still new, with Accept and Decline, and nothing of the window is kept. It asks before closing when something was changed
-- **A request a guest has paid may only be added to**: its lines and the delivery price say paid and have no minus and no discount. More of the same and other products are added, and only
-  what was added is taken away again. Under the lines stand Paid, with the method and the day, and To pay for what was added; the method is asked for that sum alone. With nothing added the
-  button is Open the order
-- **On a phone** it opens on the order, and Add a product leads to the tiles
+- **The price** of a product that was asked for is that of the request, whatever quantity of it is taken; one that was not asked has the price of today. Discounts and tags are given as in
+  any order
+- **A request a guest has paid becomes an order as it is**: no product, quantity or price is changed. Accept opens a dialog with for whom, the address, the day, the products and how it was
+  paid; the address, the day and the comment may be corrected. **Open the order** writes it, Cancel leaves the request new. What the guest wants besides is an order of its own
+- **On a phone** the window opens on the order, and Add a product leads to the tiles
 - **When the other side has changed or cancelled the request meanwhile**, the order is not written: the window says so and shows the request as it is now
-
 
 ## In progress
 
 `/orgs/{org_id}/points/{point_id}/sales`
 
-- **To make**, above the cards while there is anything: for a chosen day each product, how much was ordered, in which orders, how much of it is from stock and what
-  is left to make. An order named there opens. See [what a point has to make](../operations/transfers/requests.md#what-a-point-has-to-make)
-- **Cards, those of a guest and of a point together**: the number, since when, the type — for a point its name — what to make with quantities, the tags
+- **Ordered**, above the cards while anything is ordered for a day: for a chosen day each product, how much and for whom — "Order 17, Pilies 4: 20". An order named there opens. It does not say what
+  to make and what is in stock: the cook decides. See [what is ordered from a point](../operations/transfers/requests.md#what-is-ordered-from-a-point)
+- **Cards, those of a guest and of a point together**: the number, since when, the type — for a point its name — what is in it with quantities, the tags
   and the comment. What has a day shows it. First those without a day and those for today or before, the oldest first; then the later days. A card of an
   earlier day says its date
 - **Complete** on the card, at once and with no question. A delivery and an order for a point then stand in [Shipments](#shipments). For a point it is disabled, with
@@ -108,11 +109,9 @@ be corrected. Decided 2027-01-01, was: Accept wrote the order at once and it was
 
 `/orgs/{org_id}/points/{point_id}/sales/orders/{order_id}`, a page of its own while it is open
 
-- **For whom and for which day** at the top, both changed while it is open. Each line: what was asked when it came from a request, the quantity, how much is from
-  stock and what is left to make. For a product without a recipe the rest is not to make but missing, in red: "4 missing, to buy"
-- **What leaves stock** to make the rest, with what is on hand and what stays. What is short is first, in red, with a warning; Complete stays enabled
-- **Costs**, with `prices.view`: of each ingredient, of one piece and in total, an estimate at the prices of its ingredients; and **what it brings**, the sum at
-  internal prices
+- **For whom and for which day** at the top, both changed while it is open. Each line: what was asked when it came from a request, and the quantity; a product is added and taken away
+- **Nothing says what is taken from stock and what is made.** Only a product without a recipe that is not all there says so, in red: "4 missing, to buy"
+- **With `prices.view`, what it brings**: the sum at internal prices. What it cost is seen once it is completed
 - **Complete the order** asks nothing more. **Cancel the order** is confirmed; its request then stands among the new again
 
 ## Shipments
@@ -137,10 +136,10 @@ What leaves this point. What comes to it is received in [Stock](stock.md#shipmen
 - **A day**, today by default, chosen from the [calendar](design.md#choosing-a-period); a search by number; filters by type, payment and
   tag. An order stands on the day it was completed, whenever its shipment ended
 - **What the day brought**, above the list for what is shown: the sum less refunds, how many orders, and cash, card and transfer apart.
-  Money stands on the day it was paid and refunds on the day they were made, so an order still in progress or on the way is in the sums of its
+  Money stands on the day and under the method it was paid, and a refund on the day and under the method it was given back, so an order still in progress or on the way is in the sums of its
   day. **Orders for points are in none of these figures**
-- **A row**: the number, the time, what, the type, the tags, how it was paid — both methods where something was [added to a paid request](#an-order-by-a-request) — the sum, and Refunded or Partly refunded. One for a point says For and its name, and has a
-  dash for the payment and the sum. One cancelled while it was open stands there as Cancelled
+- **A row**: the number, the time, what, the type, the tags, how it was paid, the sum, and Refunded or Partly refunded. One for a point says For and its name, and has a
+  dash for the payment and the sum. One cancelled while it was open stands there as Cancelled, on the day it was cancelled
 
 ## An order
 
@@ -156,14 +155,14 @@ prices; the refunds the system wrote for a shortage are listed.
 ## Refund
 
 For each line how many of what is not refunded yet, and for what is kept in stock Lost or Back in stock; for a delivery its price,
-whole; **a reason, optional**. The button says the sum. See [refunds](../operations/selling/refunds.md).
+whole; **how the money was given back** — Cash, Card or Transfer, the method it was paid by chosen beforehand; **a reason, optional**. The button says the sum. See [refunds](../operations/selling/refunds.md).
 
 ## Mock-ups
 
 How they look — read with [design](design.md). Behaviour stays as described above.
 
-- [sales an order by a paid request desktop](design/screens/sales/sales-an-order-by-a-paid-request-desktop.png)
-- [sales an order by a paid request phone](design/screens/sales/sales-an-order-by-a-paid-request-phone.png)
+- [sales accept a paid request desktop](design/screens/sales/sales-accept-a-paid-request-desktop.png)
+- [sales accept a paid request phone](design/screens/sales/sales-accept-a-paid-request-phone.png)
 - [sales an order by a request desktop](design/screens/sales/sales-an-order-by-a-request-desktop.png)
 - [sales an order by a request phone](design/screens/sales/sales-an-order-by-a-request-phone.png)
 - [sales an order desktop](design/screens/sales/sales-an-order-desktop.png)

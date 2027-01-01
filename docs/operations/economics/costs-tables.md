@@ -3,8 +3,8 @@ title: costs, cost_categories, equipment, acquiring_rates
 type: reference
 tags: [crew_system, operations, entity, economics, costs, acquiring]
 sources: []
-related: [_index.md, point-economics.md, costs.md, profit.md, periods.md, ../organisation/organisations.md, ../points/points.md, ../selling/orders.md, ../schema.md, ../access/memberships.md, equipment.md]
-updated: 2026-12-31
+related: [_index.md, point-economics.md, costs.md, profit.md, periods.md, ../organisation/organisations.md, ../points/points.md, ../selling/orders.md, ../schema.md, ../access/memberships.md, equipment.md, ../selling/order-transactions.md]
+updated: 2027-01-01
 stable: false
 ---
 
@@ -102,7 +102,7 @@ Not built before selling. The cost of selling, which is calculated rather than e
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |
 | `org_id` | `UUID NOT NULL REFERENCES organisations(id)` | It is a bank contract, not a local decision |
-| `payment_method` | `VARCHAR(20) NOT NULL` | Matching `orders.payment_method` |
+| `payment_method` | `VARCHAR(20) NOT NULL` | Matching the method of [order_transactions](../selling/order-transactions.md) |
 | `rate` | `NUMERIC(6,4) NOT NULL` | A fraction of turnover |
 | `starts_on` | `DATE NOT NULL` | |
 | `ends_on` | `DATE` | |

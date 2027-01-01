@@ -33,7 +33,7 @@ first two, shipment when it delivers or gives to a neighbour, and to stock when 
 [till](../../web/sales.md), each offered there when it is on, and so does Shipment for a delivery to a guest. Until the economics of
 points is built, the [month report](../economics/costs.md#ingredients-in-the-month-report) does not show the profit of a point that
 sells on site or to go. Shipment opens
-the requests, the shipments and what is to make in Sales too, and To stock the point's own orders in [Stock](../../web/stock.md#orders). A point with neither, as every point made before this, takes no
+the requests, the shipments and what is ordered in Sales too, and To stock the point's own orders in [Stock](../../web/stock.md#orders). A point with neither, as every point made before this, takes no
 orders and shows no profit. Decided 2026-12-27, Shipment added 2026-12-28.
 
 ## Why not a type

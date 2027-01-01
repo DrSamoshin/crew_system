@@ -3,7 +3,7 @@ title: The Order
 type: page
 tags: [crew_system, operations, selling, order, numbering, payment]
 sources: []
-related: [_index.md, statuses.md, refunds.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../discounts/directory.md, ../customers/identification.md, ../economics/month-close.md, ../_todo.md, ../points/points.md, ../access/authentication.md, orders.md, ../catalog/product-point-prices.md, ../economics/costs.md, ../stock/stock-movements.md, ../transfers/requests.md, ../transfers/shipment-and-receipt.md, ../points/capabilities.md, ../catalog/recipes.md, ../stock/balances.md, ../supply/supply.md, ../transfers/_index.md, ../stock/_index.md, ../../web/stock.md, tags.md, ../catalog/consumables.md, ../../web/sales.md]
+related: [_index.md, statuses.md, refunds.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../discounts/directory.md, ../customers/identification.md, ../economics/month-close.md, ../_todo.md, ../points/points.md, ../access/authentication.md, orders.md, ../catalog/product-point-prices.md, ../economics/costs.md, ../stock/stock-movements.md, ../transfers/requests.md, ../transfers/shipment-and-receipt.md, ../points/capabilities.md, ../catalog/recipes.md, ../stock/balances.md, ../supply/supply.md, ../transfers/_index.md, ../stock/_index.md, ../../web/stock.md, tags.md, ../catalog/consumables.md, ../../web/sales.md, order-transactions.md]
 updated: 2027-01-01
 stable: false
 ---
@@ -45,26 +45,27 @@ other products. They are changed into what the point can do **before the order i
 
 A coffee shop asks for 30 croissants and 2 cheesecakes; the workshop has 10 croissants and 2 cheesecakes.
 
-- **Each line is taken from stock, made, or both**: 10 croissants from stock and 20 to make, 2 cheesecakes from stock. The
-  system proposes everything that is [available](../stock/balances.md#on-hand-reserved-available); whoever runs the order may
-  change it, never above what is available. An order to stock takes nothing from stock
-- **It reserves at once**: the ready goods it takes, and by recipe the ingredients of what it has to make. Decided
-  2026-12-28
+- **The order says what is to be handed over and how much, and nothing more**: 30 croissants. What is taken from the shelf and what is baked is decided by whoever makes it, and no
+  screen divides a line into the two. Decided 2027-01-01, was: each line had a part from stock and a part to make
+- **It reserves at once**, by the rule of [completing](#completing-an-order): ready goods as far as they are available, and by recipe the ingredients of the rest. The system counts it and
+  asks nobody. Decided 2026-12-28
 - **A shortage of ingredients warns and does not block**: the order is opened, and the shortage says what to buy
 - **It may be changed until it is completed**: products, quantities, the type and to whom; or cancelled, and a new one
   written. Nothing has left stock, so nothing returns. **A guest's order is paid already**, so its lines are fixed and it is not
   cancelled — see [a guest pays first](#a-guest-pays-first)
 - **A product without a recipe is never made.** An order to ship may hold more of it than is available: the rest is
   **missing** and has to be bought, and the order is opened all the same. Six bottles of syrup are available and ten were
-  asked for: six are reserved, four are missing. Once they are bought, whoever runs the order takes them from stock as any
-  goods, or changes the order to six. Decided 2026-12-28
+  asked for: six are reserved, four are missing. Once they are bought, nothing is missing any more; or the order is changed to
+  six. Decided 2026-12-28
 
 ## Completing an order
 
 One act, on one day, the point's day of the act:
 
-1. **What was to make is made**: its ingredients leave stock by [recipe](../catalog/recipes.md#when-a-recipe-runs)
-2. **The goods leave stock** at cost. Those of an order to stock enter it instead
+1. **Ready goods leave stock first**, as many as the order holds and the point has: of 30 croissants the 10 on the shelf. What other open orders reserved earlier is not touched
+2. **The rest is made**: its ingredients leave stock by [recipe](../catalog/recipes.md#when-a-recipe-runs), for 20 croissants. Nobody is asked how many were baked; whoever baked more than
+   that writes the surplus as an order to stock. Decided 2027-01-01. So it is for another point; a guest's order takes what
+   [its product says](#stock-moves-when-the-order-is-completed), and an order to stock makes all of it and puts it into stock. All of it leaves at cost
 3. **The consumables leave stock**, by the type of the order — see [consumables](../catalog/consumables.md)
 4. **The income of an order for another point is written**: the internal price of what goes there. A guest's income was written
    when they paid
@@ -79,8 +80,7 @@ One act, on one day, the point's day of the act:
 - **It is never completed by itself**, even with everything in stock: until then somebody may still change it
 - **Made fewer than hoped**: the order is changed to what there is, then completed. **Made more**: the rest is an order to
   stock of its own, and the next order takes it from there
-- **What an order for another point takes from stock has to be there.** While it is not, it cannot be completed: goods that do
-  not exist cannot be sent. The same while a product without a recipe is [missing](#an-open-order)
+- **An order for another point is not completed while a product without a recipe is [missing](#an-open-order)**: goods that do not exist cannot be sent
 - **A guest's order is completed whatever the stock says**, and the balance goes [below zero](../stock/balances.md): the guest has
   paid, and the croissant in their hand exists even when its supply was not entered. The till says nothing about it. Decided
   2026-12-30
@@ -167,11 +167,10 @@ the organisation's list and is never typed — see [discounts](../discounts/dire
 
 ### Payment
 
-**One method per order** — cash, card or transfer — with the sum and the day, recorded when the order is written. It is a field of
-its own and not a status: the status says how far the making has got. Decided 2026-12-30.
+**One method per payment** — cash, card or transfer — with the sum and the day, recorded when the order is written, as a row of
+[order_transactions](order-transactions.md). It is not a status: the status says how far the making has got. Decided 2026-12-30, rows of their own 2027-01-01.
 
-**One exception: an order by a request that was paid before.** What is added to it is paid when the order is written, with its own method, sum and day, so such an order has two
-payments. Each stands in the sums of its own day and method, and the card fee is counted of the part paid by card. Decided 2027-01-01.
+**An order has one payment.** One by a request that was paid before takes the payment of the request, with its method and day, and is not changed. Decided 2027-01-01.
 
 There is no deferred payment and no debt: the order records that a sale happened, and an invoice
 that was never settled is the bookkeeper's business, not the system's.

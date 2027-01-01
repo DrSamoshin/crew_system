@@ -3,8 +3,8 @@ title: Refunds
 type: page
 tags: [crew_system, operations, selling, refunds, stock]
 sources: []
-related: [_index.md, order.md, statuses.md, ../stock/balances.md, ../stock/inventory.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../_todo.md, orders.md]
-updated: 2026-12-30
+related: [_index.md, order.md, statuses.md, ../stock/balances.md, ../stock/inventory.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../_todo.md, orders.md, order-transactions.md]
+updated: 2027-01-01
 stable: false
 ---
 
@@ -33,7 +33,7 @@ refunded. Its ingredients are written off even if nothing was poured, and the ne
 - **The delivery price** is given back whole or not at all
 - **An order refunded whole is shown as Refunded**, one refunded in part as Partly refunded. Neither is a status that somebody
   sets: both are read from its refund rows
-- Money itself moves outside the system
+- Money itself moves outside the system, and the refund says [how it was given back](#how-the-money-was-given-back)
 
 ### An order with a shipment
 
@@ -47,6 +47,11 @@ refunded. Its ingredients are written off even if nothing was poured, and the ne
 Between points the system makes the refund itself, when a point [accepts](../transfers/shipment-and-receipt.md#what-a-receipt-does) fewer than
 were sent: for the missing quantity, at its share of the line's sum, as not returned. The sender gives back the income and
 keeps the cost. If the goods are found after all, the next [count](../stock/inventory.md) brings them back. Decided 2026-12-28.
+
+## How the money was given back
+
+**A refund is a [transaction](order-transactions.md) below zero, with a method of its own**: paid by card, given back in cash is taken from the cash of the day, so the day agrees with the
+till. The method the order was paid by is chosen beforehand, and is changed when it was otherwise. Decided 2027-01-01, was: a refund went by the method of the order.
 
 ## Two totals, both correct
 

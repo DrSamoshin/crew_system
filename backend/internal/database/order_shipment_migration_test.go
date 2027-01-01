@@ -62,7 +62,8 @@ func TestOrderShipmentChecks(t *testing.T) {
 	assertAccepted(t, p, false, "the product asked twice", rline, id("0b"), requestID, catalogueFlourID, "5")
 	assertAccepted(t, p, false, "nothing asked", rline, id("0c"), requestID, catalogueBreadID, "0")
 
-	// Orders: to whom, the guest, the day needed, the payment and the total.
+	// Orders: to whom, the guest, the day needed, the payment and the total. A completed guest's order needs no
+	// method of its own since #1367: how it was paid is in order_transactions.
 	type o struct {
 		kind, customer, status                 string
 		cpoint, name, phone, address, delivery any
@@ -83,7 +84,7 @@ func TestOrderShipmentChecks(t *testing.T) {
 		total: "20.00"})
 	order(true, "an open shipment to a guest, unpaid", id("12"), o{kind: "shipment", customer: "guest",
 		status: "open", name: "Ana", phone: "+37060000000", address: "Vilnius", delivery: "3.00"})
-	order(false, "a completed guest's shipment unpaid", id("13"), o{kind: "shipment", customer: "guest",
+	order(true, "a completed guest's shipment without a method", id("13"), o{kind: "shipment", customer: "guest",
 		status: "completed", name: "Ana", phone: "+37060000000", address: "Vilnius"})
 	order(false, "a guest's shipment without an address", id("14"), o{kind: "shipment", customer: "guest",
 		status: "open", name: "Ana", phone: "+37060000000"})
@@ -109,7 +110,7 @@ func TestOrderShipmentChecks(t *testing.T) {
 	order(true, "takeaway for a guest", id("20"), o{kind: "takeaway", customer: "guest", status: "open"})
 	order(false, "on site for a point", id("23"), o{kind: "on_site", customer: "point", status: "open"})
 	order(true, "on site for a guest", id("24"), o{kind: "on_site", customer: "guest", status: "open"})
-	order(false, "a guest's takeaway completed unpaid", id("21"), o{kind: "takeaway", customer: "guest",
+	order(true, "a guest's takeaway completed without a method", id("21"), o{kind: "takeaway", customer: "guest",
 		status: "completed"})
 	order(false, "an unknown payment", id("22"), o{kind: "shipment", customer: "guest", status: "completed",
 		name: "Ana", phone: "+37060000000", address: "Vilnius", pay: "cheque"})

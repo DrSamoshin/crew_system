@@ -43,7 +43,7 @@ stock `to_stock` and `shipment` are written; `on_site` and `takeaway` come with 
   `INSERT ... SELECT coalesce(max(number),0)+1 ... RETURNING` — because two devices at one point
   must not receive the same one
 - The type must be among the point's [order types](../points/capabilities.md) when the order is opened
-- **How and when it was paid** is in [order_transactions](order-transactions.md) and not here. A guest's order always has a payment, and is never `cancelled`
+- **Whether, how and when it was paid** is read from its payment in [order_transactions](order-transactions.md): the order has no column for it, and no check of the table asks for one. A guest's order always has a payment, and is never `cancelled`
 - **The reserve is counted from open orders**, in the order they were opened: of a line for another point the ready goods that are still free, and by recipe the ingredients of the rest. No
   table holds it — see [balances](../stock/balances.md#on-hand-reserved-available)
 

@@ -165,6 +165,8 @@ export const ru: Dictionary = {
     costs: "Расходы",
     profit: "Прибыль",
     equipment: "Оборудование",
+    cards: "Карточки",
+    categories: "Категории",
   },
   frame: {
     menu: "Меню",

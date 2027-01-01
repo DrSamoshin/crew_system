@@ -205,111 +205,36 @@ test("nothing found says to change the filters", async () => {
   await screen.findByText("No cards match");
 });
 
-test("without org.catalog.edit there is no Add a card and no Categories", async () => {
+test("without org.catalog.edit there is no Add a card, and both tabs are there", async () => {
   stub({}, ["org.catalog.view"]);
   renderAt("/orgs/o1/catalogue", { catalogue: true });
   await screen.findByRole("table");
   expect(screen.queryByRole("button", { name: "Add a card" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Categories" })).toBeNull();
+  const tabs = screen.getByRole("navigation", { name: "Catalogue" });
+  const tab = (name: string) => within(tabs).getByRole("link", { name });
+  expect(tab("Cards").getAttribute("aria-current")).toBe("page");
+  expect(tab("Categories").getAttribute("href")).toBe(
+    "/orgs/o1/catalogue/categories",
+  );
 });
 
-test("with no category the section says to create one first and opens the window", async () => {
+test("with no category the section says to create one first and leads to the tab Categories", async () => {
   stub({
     "/v1/orgs/{org_id}/products": [],
     "/v1/orgs/{org_id}/product-categories": [],
   });
-  renderAt("/orgs/o1/catalogue", { catalogue: true });
+  const router = renderAt("/orgs/o1/catalogue", { catalogue: true });
   await screen.findByText("Create a category first");
-  fireEvent.click(screen.getByRole("button", { name: "Open categories" }));
-  screen.getByRole("dialog", { name: "Categories of the catalogue" });
   expect(screen.queryByRole("button", { name: "Add a card" })).toBeNull();
-});
-
-test("the categories window: New, Rename, Hide, Delete an empty one after asking, Show again", async () => {
-  stub({
-    "/v1/orgs/{org_id}/product-categories": [
-      { id: "k1", name: "Dairy", hidden: false, products: 3 },
-      { id: "k2", name: "Empty", hidden: false, products: 0 },
-      { id: "k5", name: "Old", hidden: true, products: 0 },
-    ],
-  });
-  const send = (method: "POST" | "PUT" | "DELETE") =>
-    vi.spyOn(client, method).mockImplementation((async () => ({
-      data: method === "DELETE" ? undefined : categories[0],
-      error: undefined,
-      response: new Response(null, { status: method === "DELETE" ? 204 : 200 }),
-    })) as never);
-  const post = send("POST");
-  const put = send("PUT");
-  const del = send("DELETE");
-  renderAt("/orgs/o1/catalogue", { catalogue: true });
-  await screen.findByRole("table");
-  const [open] = screen.getAllByRole("button", { name: "Categories" });
-  fireEvent.click(open as HTMLElement);
-  const dialog = screen.getByRole("dialog", {
-    name: "Categories of the catalogue",
-  });
-  within(dialog).getAllByText("3 cards");
-  within(dialog).getAllByText("No cards");
-
-  fireEvent.change(within(dialog).getByLabelText("New category"), {
-    target: { value: "Syrups" },
-  });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+  // The window is gone with its button and its link.
+  expect(screen.queryByRole("button", { name: "Categories" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Open categories" }));
   await waitFor(() =>
-    expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/product-categories", {
-      params: { path: { org_id: "o1" } },
-      body: { name: "Syrups" },
-    }),
+    expect(router.state.location.pathname).toBe(
+      "/orgs/o1/catalogue/categories",
+    ),
   );
-
-  // A category with cards is hidden, not deleted.
-  const shown = within(dialog).getByRole("list", {
-    name: "Categories of the catalogue",
-  });
-  const dairy = within(shown).getByText("Dairy").closest("li") as HTMLElement;
-  expect(within(dairy).queryByRole("button", { name: "Delete" })).toBeNull();
-  fireEvent.click(within(dairy).getByRole("button", { name: "Hide" }));
-  const path = (id: string) => ({
-    params: { path: { org_id: "o1", product_category_id: id } },
-  });
-  const one = "/v1/orgs/{org_id}/product-categories/{product_category_id}";
-  await waitFor(() =>
-    expect(put).toHaveBeenCalledWith(one, {
-      ...path("k1"),
-      body: { name: "Dairy", hidden: true },
-    }),
-  );
-  fireEvent.click(within(dairy).getByRole("button", { name: "Rename" }));
-  fireEvent.change(within(dialog).getByLabelText("New name for Dairy"), {
-    target: { value: "Milk" },
-  });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-  await waitFor(() =>
-    expect(put).toHaveBeenCalledWith(one, {
-      ...path("k1"),
-      body: { name: "Milk", hidden: false },
-    }),
-  );
-
-  // An empty one is deleted after asking.
-  const empty = within(shown).getByText("Empty").closest("li") as HTMLElement;
-  fireEvent.click(within(empty).getByRole("button", { name: "Delete" }));
-  const confirm = screen.getByRole("dialog", { name: "Delete Empty?" });
-  within(confirm).getByText(
-    "The category has no cards and is deleted for good.",
-  );
-  fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
-  await waitFor(() => expect(del).toHaveBeenCalledWith(one, path("k2")));
-
-  const hidden = within(dialog).getByRole("list", { name: "Hidden" });
-  fireEvent.click(within(hidden).getByRole("button", { name: "Show again" }));
-  await waitFor(() =>
-    expect(put).toHaveBeenCalledWith(one, {
-      ...path("k5"),
-      body: { name: "Old", hidden: false },
-    }),
-  );
+  await screen.findByText("There are no categories yet");
 });
 
 /** Answers the cards as the server does: the hidden ones alone or the shown ones. */

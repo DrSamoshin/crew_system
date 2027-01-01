@@ -271,7 +271,9 @@ test("a category with no products is deleted, once it is confirmed", async () =>
     within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }),
   );
   await waitFor(() =>
-    expect(router.state.location.pathname).toBe("/orgs/o1/catalogue"),
+    expect(router.state.location.pathname).toBe(
+      "/orgs/o1/catalogue/categories",
+    ),
   );
 });
 
@@ -526,30 +528,6 @@ test("in Russian", async () => {
   await open();
   screen.getByText("Все необязательны. Перетащите, чтобы изменить порядок");
   screen.getByText("2 из 2", { selector: "td" });
-});
-
-test("the window Categories opens the card with the flag alone", async () => {
-  const list = {
-    "/v1/orgs/{org_id}/product-categories": [beans],
-    "/v1/orgs/{org_id}/products": [],
-  };
-  const windowOf = async (categoryFields: boolean) => {
-    stub(list);
-    renderAt("/orgs/o1/catalogue", { catalogue: true, categoryFields });
-    fireEvent.click(
-      (
-        await screen.findAllByRole("button", { name: "Categories" })
-      )[0] as HTMLElement,
-    );
-    return screen.getByRole("dialog");
-  };
-  const off = await windowOf(false);
-  await within(off).findByText("Beans");
-  expect(within(off).queryByRole("link", { name: "Beans" })).toBeNull();
-  cleanup();
-  const on = await windowOf(true);
-  const link = await within(on).findByRole("link", { name: "Beans" });
-  expect(link.getAttribute("href")).toBe(at);
 });
 
 test("with the flag off the address shows nothing", async () => {

@@ -472,7 +472,7 @@ func ChangeOrderLines(ctx context.Context, conn audit.Beginner, s *access.Subjec
 // needs point.sales.edit instead (#1367).
 func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	shipments bool, now time.Time) (Order, error) {
-	rights, err := requestRights(ctx, s, pointID)
+	rights, err := orderRights(ctx, s, pointID)
 	if err != nil {
 		return Order{}, err
 	}

@@ -319,15 +319,14 @@ WHERE p.org_id = @org_id AND p.id = @id;
 -- name: InsertGuestOrder :one
 -- A guest's order on site or to go, written paid and open, its number taken inside the insert as InsertOrder
 -- takes it (#1117); a delivery with the guest, the day needed and the delivery price (#1124). See
--- docs/operations/selling/order.md#a-guest-pays-first. A delivery from a guest's request carries the request and
--- is paid on the day of the request, which may be before the day it is written (#1126): its payment says so,
--- and the order keeps no mark of its own (#1367).
+-- docs/operations/selling/order.md#a-guest-pays-first. Its payment is a row
+-- of its own, and the order keeps no mark of it (#1367).
 INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, total,
-                    guest_name, guest_phone, guest_address, delivery_price, needed_on, request_id, created_by,
+                    guest_name, guest_phone, guest_address, delivery_price, needed_on, created_by,
                     created_at, updated_at)
 SELECT gen_random_uuid(), @point_id, COALESCE(max(o.number), 0) + 1, @occurred_on, @type, 'guest', 'open',
        @total::numeric, sqlc.narg(guest_name), sqlc.narg(guest_phone),
-       sqlc.narg(guest_address), sqlc.narg(delivery_price)::numeric, sqlc.narg(needed_on), sqlc.narg(request_id),
+       sqlc.narg(guest_address), sqlc.narg(delivery_price)::numeric, sqlc.narg(needed_on),
        sqlc.narg(created_by), @now, @now
 FROM orders o WHERE o.point_id = @point_id AND o.occurred_on = @occurred_on
 RETURNING id, number;
@@ -490,11 +489,15 @@ ORDER BY l.created_at, l.id;
 
 -- name: SalePointsOf :many
 -- The organisation's points with their closing date, the order types a guest's order is written with and their time
--- zone (#1210), by name in any letter case (#1128); whether any shipment that leaves it has not ended (#1368). See
--- docs/web/sales.md#sales.
+-- zone (#1210), by name in any letter case (#1128); whether anything is left there: a shipment that leaves it and has not ended
+-- (#1368), or a request of another point that waits for its answer (#1369). See docs/web/sales.md#sales.
 SELECT id, name, closes_on, orders_on_site, orders_takeaway, orders_shipment, timezone,
-       EXISTS (SELECT 1 FROM shipments s WHERE s.point_id = points.id AND s.status IN ('ready', 'on_the_way'))::boolean
-           AS has_shipments
+       (EXISTS (SELECT 1 FROM shipments s WHERE s.point_id = points.id AND s.status IN ('ready', 'on_the_way'))
+        OR EXISTS (SELECT 1 FROM requests r WHERE r.point_id = points.id AND r.customer = 'point'
+                   AND (r.status = 'new' OR (r.status = 'accepted'
+                        AND NOT EXISTS (SELECT 1 FROM orders o
+                                        WHERE o.request_id = r.id AND o.status <> 'cancelled')))))::boolean
+           AS anything_left
 FROM points
 WHERE org_id = $1
 ORDER BY LOWER(name), id;

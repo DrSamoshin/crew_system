@@ -191,19 +191,18 @@ func TestARequestFollowsItsOrderAndShipment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000ea", "Ieva", "point.sales.view")
 	both := func(open bool, want func(Request) bool, what string) {
 		t.Helper()
-		for _, p := range []pgtype.UUID{receiver, sender} {
-			list, err := Requests(ctx, pool, s, p, !open, now)
-			if err != nil || len(list) != 1 || !want(list[0]) {
-				t.Errorf("%s at %v = %+v %v", what, p, list, err)
-			}
+		list, err := Requests(ctx, pool, s, receiver, !open, now)
+		if err != nil || len(list) != 1 || !want(list[0]) {
+			t.Errorf("%s at the asking point = %+v %v", what, list, err)
+		}
+		if list, err = SaleRequests(ctx, pool, seller, sender, true, now); err != nil || len(list) != 1 || !want(list[0]) {
+			t.Errorf("%s at the asked point = %+v %v", what, list, err)
 		}
 	}
-	accepted, err := AcceptRequest(ctx, pool, s, sender, r.ID, "", now)
-	if err != nil {
-		t.Fatal(err)
-	}
+	accepted := acceptAsAsked(ctx, t, pool, s, sender, r.ID, now)
 	// Being made: its order is open, there is no shipment yet.
 	both(true, func(r Request) bool {
 		return r.OrderStatus == OrderOpen && !r.ShipmentID.Valid && r.Lines[0].Came == ""
@@ -226,11 +225,9 @@ func TestARequestFollowsItsOrderAndShipment(t *testing.T) {
 	// Received: closed, what was asked stays as asked, and what came is shown.
 	both(false, func(r Request) bool {
 		return r.Status == RequestAccepted && r.ShipmentStatus == ShipmentReceived && r.Lines[0].Quantity == "20.0000" &&
-			r.Lines[0].Came == "19.0000"
+			r.Lines[0].Came == "19.0000" && len(r.OrderLines) == 1 && r.OrderLines[0].Came == "19.0000"
 	}, "received")
-	for _, p := range []pgtype.UUID{receiver, sender} {
-		if list, err := Requests(ctx, pool, s, p, false, now); err != nil || len(list) != 0 {
-			t.Errorf("open at %v once received = %+v %v", p, list, err)
-		}
+	if list, err := Requests(ctx, pool, s, receiver, false, now); err != nil || len(list) != 0 {
+		t.Errorf("open once received = %+v %v", list, err)
 	}
 }

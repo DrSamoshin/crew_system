@@ -2,8 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -15,8 +13,9 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/stock"
 )
 
-// Requests between points (#806): list, ask, change, cancel, accept and decline them, while the stock
-// and shipments features are on.
+// Requests between points (#806): the asking point lists, asks, changes and cancels them in Stock, and the asked one
+// lists and declines them, or accepts one together with its order, in Sales (#1369), while the stock and shipments
+// features are on.
 
 // WithShipments turns on the shipments feature: requests between points. See
 // docs/operations/transfers/requests.md.
@@ -35,36 +34,38 @@ func (s *Server) requestsSubject(w http.ResponseWriter, r *http.Request, orgID a
 }
 
 func requestToAPI(q stock.Request) api.Request {
-	out := api.Request{Id: q.ID.Bytes, Direction: api.RequestDirection(q.Direction),
-		Point: api.NamedCard{Id: q.PointID.Bytes, Name: q.PointName}, Customer: api.RequestCustomer(q.Customer),
+	out := api.Request{Id: q.ID.Bytes, Point: api.NamedCard{Id: q.PointID.Bytes, Name: q.PointName},
+		CustomerPoint: api.NamedCard{Id: q.CustomerPointID.Bytes, Name: q.CustomerPointName},
+		AskedByName:   opt(q.AskedByName), FromRestock: q.FromRestock,
 		NeededOn: openapi_types.Date{Time: q.NeededOn}, Comment: opt(q.Comment),
 		Lines: make([]api.RequestLine, 0, len(q.Lines)), Status: api.RequestStatus(q.Status),
-		DeclineReason: opt(q.DeclineReason), CreatedAt: q.CreatedAt}
-	if q.Customer == "point" {
-		out.CustomerPoint = &api.NamedCard{Id: q.CustomerPointID.Bytes, Name: q.CustomerPointName}
-	} else {
-		out.GuestName = opt(q.GuestName)
-		out.GuestPhone, out.GuestAddress = opt(q.GuestPhone), opt(q.GuestAddress)
-		out.DeliveryPrice, out.Sum = opt(q.DeliveryPrice), opt(q.Sum)
-		if q.PaymentMethod != "" {
-			method := api.RequestPaymentMethod(q.PaymentMethod)
-			out.PaymentMethod = &method
-		}
-		if q.PaidOn != nil {
-			out.PaidOn = &openapi_types.Date{Time: *q.PaidOn}
-		}
-	}
+		DeclineReason: opt(q.DeclineReason), CreatedAt: q.CreatedAt, UpdatedAt: q.UpdatedAt}
 	if q.OrderID.Valid {
 		out.Order = &api.RequestOrder{Id: q.OrderID.Bytes, Number: int(q.OrderNumber),
 			Status: api.RequestOrderStatus(q.OrderStatus)}
+		if len(q.OrderLines) > 0 {
+			lines := make([]api.RequestOrderLine, 0, len(q.OrderLines))
+			for _, l := range q.OrderLines {
+				lines = append(lines, api.RequestOrderLine{ProductId: l.ProductID.Bytes, Name: l.Name,
+					BaseUnit: api.RequestOrderLineBaseUnit(l.BaseUnit), Quantity: l.Quantity, Came: opt(l.Came)})
+			}
+			out.Order.Lines = &lines
+		}
 	}
 	if q.ShipmentID.Valid {
 		out.Shipment = &api.RequestShipment{Id: q.ShipmentID.Bytes, Status: api.RequestShipmentStatus(q.ShipmentStatus)}
 	}
 	for _, l := range q.Lines {
 		out.Lines = append(out.Lines, api.RequestLine{ProductId: l.ProductID.Bytes, Name: l.Name,
-			BaseUnit: api.RequestLineBaseUnit(l.BaseUnit), Quantity: l.Quantity, UnitPrice: opt(l.UnitPrice),
-			Amount: opt(l.Amount), Came: opt(l.Came)})
+			BaseUnit: api.RequestLineBaseUnit(l.BaseUnit), Quantity: l.Quantity, Came: opt(l.Came)})
+	}
+	return out
+}
+
+func requestsToAPI(list []stock.Request) api.RequestList {
+	out := api.RequestList{Requests: make([]api.Request, 0, len(list))}
+	for _, q := range list {
+		out.Requests = append(out.Requests, requestToAPI(q))
 	}
 	return out
 }
@@ -82,7 +83,7 @@ func requestDraft(lines []api.RequestLineDraft) ([]stock.RequestLineDraft, bool)
 	return out, true
 }
 
-// ListRequests answers the requests to a point and from it.
+// ListRequests answers what a point asked of others.
 func (s *Server) ListRequests(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
 	params api.ListRequestsParams) {
 	subject := s.requestsSubject(w, r, orgID)
@@ -96,11 +97,48 @@ func (s *Server) ListRequests(w http.ResponseWriter, r *http.Request, orgID api.
 		fail(w, r, err)
 		return
 	}
-	out := api.RequestList{Requests: make([]api.Request, 0, len(got))}
-	for _, q := range got {
-		out.Requests = append(out.Requests, requestToAPI(q))
+	writeJSON(w, http.StatusOK, requestsToAPI(got))
+}
+
+// ListSaleRequests answers what other points ask of a point (#1369): 404 while the sales or the shipments feature is
+// off.
+func (s *Server) ListSaleRequests(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	params api.ListSaleRequestsParams) {
+	if !s.shipments {
+		notFound(w, r)
+		return
 	}
-	writeJSON(w, http.StatusOK, out)
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.SaleRequests(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		params.Answered != nil && *params.Answered, s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, requestsToAPI(got))
+}
+
+// GetSaleRequest answers one request another point asks of a point (#1369).
+func (s *Server) GetSaleRequest(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	requestID api.RequestId) {
+	if !s.shipments {
+		notFound(w, r)
+		return
+	}
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.ReadSaleRequest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: requestID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, requestToAPI(got))
 }
 
 // CreateRequest asks another point for goods.
@@ -172,32 +210,36 @@ func (s *Server) CancelRequest(w http.ResponseWriter, r *http.Request, orgID api
 	writeJSON(w, http.StatusOK, requestToAPI(got))
 }
 
-// AcceptRequest accepts a new request asked of the point.
+// AcceptRequest accepts a request asked of the point together with its order.
 func (s *Server) AcceptRequest(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
 	requestID api.RequestId) {
 	subject := s.requestsSubject(w, r, orgID)
 	if subject == nil {
 		return
 	}
-	// The body is optional: a guest's request not yet paid is paid on accepting with its method (#1126).
 	var body api.RequestAccept
-	if r.ContentLength != 0 {
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
-			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-			return
-		}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
+		body.NeededOn.IsZero() || body.RequestUpdatedAt.IsZero() {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
 	}
-	method := ""
-	if body.PaymentMethod != nil {
-		method = string(*body.PaymentMethod)
+	drafts, ok := requestDraft(body.Lines)
+	if !ok {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	lines := make([]stock.ShipLineDraft, 0, len(drafts))
+	for _, l := range drafts {
+		lines = append(lines, stock.ShipLineDraft(l))
 	}
 	got, err := stock.AcceptRequest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		pgtype.UUID{Bytes: requestID, Valid: true}, method, s.orgs.Now())
+		pgtype.UUID{Bytes: requestID, Valid: true}, stock.RequestOrderDraft{Seen: body.RequestUpdatedAt,
+			NeededOn: body.NeededOn.Time, Comment: deref(body.Comment), Lines: lines}, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, requestToAPI(got))
+	writeJSON(w, http.StatusCreated, orderToAPI(got))
 }
 
 // DeclineRequest declines a request asked of the point.
@@ -219,105 +261,4 @@ func (s *Server) DeclineRequest(w http.ResponseWriter, r *http.Request, orgID ap
 		return
 	}
 	writeJSON(w, http.StatusOK, requestToAPI(got))
-}
-
-// ListGuestProducts answers what a guest is offered at a point, with its external prices (#807).
-func (s *Server) ListGuestProducts(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
-	subject := s.requestsSubject(w, r, orgID)
-	if subject == nil {
-		return
-	}
-	got, err := stock.GuestProducts(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		s.orgs.Now())
-	if err != nil {
-		fail(w, r, err)
-		return
-	}
-	out := api.GuestProductList{Products: make([]api.GuestProduct, 0, len(got))}
-	for _, p := range got {
-		out.Products = append(out.Products, api.GuestProduct{Id: p.ID.Bytes, Name: p.Name,
-			BaseUnit: api.GuestProductBaseUnit(p.BaseUnit), Price: p.Price})
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// CreateGuestRequest writes down a guest's request for delivery at the point that is asked (#807).
-func (s *Server) CreateGuestRequest(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
-	subject := s.requestsSubject(w, r, orgID)
-	if subject == nil {
-		return
-	}
-	var body api.NewGuestRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-		return
-	}
-	lines, ok := requestDraft(body.Lines)
-	if !ok {
-		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-		return
-	}
-	got, err := stock.CreateGuestRequest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		stock.GuestDraft{Name: body.GuestName, Phone: body.GuestPhone, Address: body.GuestAddress,
-			DeliveryPrice: body.DeliveryPrice, NeededOn: body.NeededOn.Time,
-			Comment: deref(body.Comment), Lines: lines, PaymentMethod: paymentOf(body.PaymentMethod)}, s.orgs.Now())
-	if err != nil {
-		failed(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, requestToAPI(got))
-}
-
-// ChangeGuestRequest replaces the guest, the delivery price, the day, the comment and the lines of a new
-// guest's request (#807).
-func (s *Server) ChangeGuestRequest(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
-	requestID api.RequestId) {
-	subject := s.requestsSubject(w, r, orgID)
-	if subject == nil {
-		return
-	}
-	var body api.GuestRequestChange
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-		return
-	}
-	lines, ok := requestDraft(body.Lines)
-	if !ok {
-		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-		return
-	}
-	got, err := stock.ChangeGuestRequest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		pgtype.UUID{Bytes: requestID, Valid: true},
-		stock.GuestDraft{Name: body.GuestName, Phone: body.GuestPhone, Address: body.GuestAddress,
-			DeliveryPrice: body.DeliveryPrice, NeededOn: body.NeededOn.Time, Comment: deref(body.Comment), Lines: lines},
-		s.orgs.Now())
-	if err != nil {
-		failed(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, requestToAPI(got))
-}
-
-// OpenRequestOrder opens a new order for an accepted request whose order was cancelled (#924).
-func (s *Server) OpenRequestOrder(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
-	requestID api.RequestId) {
-	subject := s.requestsSubject(w, r, orgID)
-	if subject == nil {
-		return
-	}
-	got, err := stock.OpenRequestOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		pgtype.UUID{Bytes: requestID, Valid: true}, s.orgs.Now())
-	if err != nil {
-		failed(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, requestToAPI(got))
-}
-
-// paymentOf is how a guest paid a request at once, none when not given (#1126).
-func paymentOf(m *api.NewGuestRequestPaymentMethod) string {
-	if m == nil {
-		return ""
-	}
-	return string(*m)
 }

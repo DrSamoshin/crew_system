@@ -39,12 +39,19 @@ func lockDelivery(ctx context.Context, q *db.Queries, s *access.Subject, pointID
 	return sh, nil
 }
 
+// DeliveryGuestDraft is who a delivery goes to, as it is corrected, and the comment.
+type DeliveryGuestDraft struct {
+	Name    string
+	Phone   string
+	Address string
+	Comment string
+}
+
 // ChangeDeliveryGuest corrects the guest's name, telephone and address and the comment of a ready delivery the
-// point sends, on its order, checked as when the order was opened. GuestDraft's delivery price, payment, day
-// and lines are not read: what was paid does not change. It needs point.sales.edit at the sender
+// point sends, on its order, checked as when the order was opened. What was paid does not change. It needs point.sales.edit at the sender
 // (shipEdit) and is recorded.
 func ChangeDeliveryGuest(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, shipmentID pgtype.UUID,
-	d GuestDraft, now time.Time) (Shipment, error) {
+	d DeliveryGuestDraft, now time.Time) (Shipment, error) {
 	g, err := s.Can(shipEdit(ctx), access.PointResource{ID: pointID, OrgID: s.OrgID})
 	if err != nil {
 		return Shipment{}, err

@@ -1,15 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Minus, Plus, Search } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 
 import type { components } from "../api/schema";
-import { Icon } from "../components/Icon";
 import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { LargeWindow, Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
 import { PeriodPopover } from "../components/ui/PeriodPicker";
-import { pinnedFilters } from "../components/ui/pinned";
 import { Segmented } from "../components/ui/Segmented";
 import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
@@ -24,6 +21,14 @@ import {
 } from "../lib/language";
 import { useMoney } from "../lib/money";
 import { useForPoint, useRefreshPointOrders } from "./pointOrders";
+import {
+  Chip,
+  DropDialog,
+  ProductTiles,
+  QuantityControl,
+  QuantityDialog,
+  type Tile,
+} from "./salesTill";
 import { decimalOf, quantityOf } from "./Stock";
 
 // New order in Sales (#1129, the sales feature), from the mock-ups "sales new order" and "sales the order before
@@ -48,10 +53,7 @@ import { decimalOf, quantityOf } from "./Stock";
 // the products offered there too and names those that are not.
 
 type SalePoint = components["schemas"]["SalePoint"];
-type SaleProduct = components["schemas"]["SaleProduct"];
 type Kind = "on_site" | "takeaway" | "shipment" | "point";
-/** A product as a tile: with its price for a guest, with what is available for a point. */
-type Tile = Omit<SaleProduct, "price"> & { price?: string; available?: string };
 /** The order just written, for the message: its number, and whether it is paid, open or completed. */
 export type Written = { number: number; how: "paid" | "opened" | "completed" };
 /** A delivery's guest, day and price as typed. */
@@ -210,32 +212,6 @@ function useSaleProducts(orgId: string, pointId: string) {
   });
 }
 
-/** A chip of a row of choices: chosen in the accent colour. */
-function Chip({
-  on,
-  onClick,
-  children,
-}: {
-  on: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`inline-flex h-8 shrink-0 items-center rounded-full border px-4 text-small focus-visible:outline-2 focus-visible:outline-accent-default ${
-        on
-          ? "border-accent-border bg-accent-subtle text-accent-text"
-          : "border-border-control bg-bg-canvas text-text-primary"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
 /** How a discount reads: `20%`, or a sum. */
 function useDiscountValue() {
   const money = useMoney();
@@ -328,63 +304,6 @@ function DiscountChooser({
         </PeriodPopover>
       )}
     </span>
-  );
-}
-
-/** Asks how much of a product sold by weight or volume, in kilograms or litres. */
-function QuantityDialog({
-  product,
-  quantity,
-  onDone,
-  onClose,
-}: {
-  product: Tile;
-  quantity: string;
-  onDone: (quantity: string) => void;
-  onClose: () => void;
-}) {
-  const t = useT();
-  const f = t.sales.new;
-  const [value, setValue] = useState(quantity);
-  const typed = value.trim().replace(",", ".");
-  const n = decimalOf(typed, 4);
-  const ok = n !== undefined && n > 0;
-  return (
-    <Modal
-      title={f.quantityTitle}
-      context={product.name}
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose}>{f.cancel}</Button>
-          <Button
-            variant="primary"
-            disabled={!ok}
-            onClick={() => onDone(typed)}
-          >
-            {f.add}
-          </Button>
-        </>
-      }
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (ok) {
-            onDone(typed);
-          }
-        }}
-      >
-        <Input
-          label={product.base_unit === "ml" ? f.quantityL : f.quantityKg}
-          inputMode="decimal"
-          autoFocus
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          {...(value.trim() !== "" && !ok && { error: f.quantityWrong })}
-        />
-      </form>
-    </Modal>
   );
 }
 
@@ -605,40 +524,13 @@ function OrderPanel({
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <div className="inline-flex h-8 w-fit items-center rounded-control border border-border-control">
-                        <button
-                          type="button"
-                          aria-label={`${f.less}: ${p.name}`}
-                          onClick={() => onLess(l.product)}
-                          className="flex h-full w-8 items-center justify-center text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-default"
-                        >
-                          <Icon icon={Minus} />
-                        </button>
-                        {pieces ? (
-                          <span className="min-w-8 px-1 text-center text-small tabular-nums text-text-primary">
-                            {l.quantity}
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            aria-label={`${f.changeQuantity}: ${p.name}`}
-                            onClick={() => onAsk(l.product)}
-                            className="px-2 text-small tabular-nums text-text-primary focus-visible:outline-2 focus-visible:outline-accent-default"
-                          >
-                            {amount}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          aria-label={`${f.more}: ${p.name}`}
-                          onClick={() =>
-                            pieces ? onMore(l.product) : onAsk(l.product)
-                          }
-                          className="flex h-full w-8 items-center justify-center text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-default"
-                        >
-                          <Icon icon={Plus} />
-                        </button>
-                      </div>
+                      <QuantityControl
+                        product={p}
+                        quantity={l.quantity}
+                        onLess={() => onLess(l.product)}
+                        onMore={() => onMore(l.product)}
+                        onAsk={() => onAsk(l.product)}
+                      />
                       {forPoint !== undefined ? null : whole !== undefined ? (
                         <span className="text-small text-accent-text">
                           {named}
@@ -762,7 +654,6 @@ export function SalesNewOrder({
   const t = useT();
   const f = t.sales.new;
   const money = useMoney();
-  const locale = useLocale();
   const { language } = useLanguage();
   const queryClient = useQueryClient();
   const sold = useSaleProducts(orgId, point.id);
@@ -983,11 +874,6 @@ export function SalesNewOrder({
       onClose();
     }
   };
-  // Pieces as a number, as the mock-up writes them: "14 available", "12.4 kg available".
-  const availableOf = (p: Tile) =>
-    p.base_unit === "pcs"
-      ? new Intl.NumberFormat(locale).format(Number(p.available))
-      : quantityOf(p.available ?? "0", p.base_unit, t, language, locale);
   const title = (
     <span className="flex flex-col md:flex-row md:items-baseline md:gap-3">
       <span>{f.title}</span>{" "}
@@ -1012,22 +898,6 @@ export function SalesNewOrder({
       </LargeWindow>
     );
   }
-  const categories = list
-    .reduce<{ id: string; name: string }[]>(
-      (out, p) =>
-        out.some((c) => c.id === p.category_id)
-          ? out
-          : [...out, { id: p.category_id, name: p.category_name }],
-      [],
-    )
-    // What is kept in stock comes by name, not by category.
-    .sort((a, b) => (toPoint ? a.name.localeCompare(b.name) : 0));
-  const needle = search.trim().toLocaleLowerCase();
-  const shown = list.filter(
-    (p) =>
-      (category === "" || p.category_id === category) &&
-      (needle === "" || p.name.toLocaleLowerCase().includes(needle)),
-  );
   const asked = asking === undefined ? undefined : productOf(asking);
   const ready =
     kind !== undefined &&
@@ -1143,102 +1013,19 @@ export function SalesNewOrder({
           </Button>
         }
       >
-        {/* On a desktop the products scroll under the search and the categories, and the order stays in view. */}
-        <div className="flex min-w-0 flex-col gap-4 px-5 py-4 md:flex-1 md:px-6">
-          <div className={`flex flex-col gap-4 ${pinnedFilters}`}>
-            <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">
-                <Icon icon={Search} />
-              </span>
-              <input
-                type="search"
-                aria-label={f.search}
-                placeholder={f.search}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="h-9 w-full rounded-control border border-border-control bg-bg-canvas pl-9 pr-3 text-body text-text-primary placeholder:text-text-muted focus:border-accent-default focus:outline-none"
-              />
-            </div>
-            {categories.length > 0 && (
-              <div
-                role="group"
-                aria-label={f.categories}
-                className="flex gap-2 overflow-x-auto md:flex-wrap"
-              >
-                <Chip on={category === ""} onClick={() => setCategory("")}>
-                  {f.all}
-                </Chip>
-                {categories.map((c) => (
-                  <Chip
-                    key={c.id}
-                    on={category === c.id}
-                    onClick={() => setCategory(c.id)}
-                  >
-                    {c.name}
-                  </Chip>
-                ))}
-              </div>
-            )}
-          </div>
-          {offered === undefined ? (
-            from.isError ? (
-              <ErrorPanel
-                title={f.productsFailed}
-                onRetry={() => void from.refetch()}
-              />
-            ) : (
-              <SkeletonRows rows={6} />
-            )
-          ) : list.length === 0 || shown.length === 0 ? (
-            <p className="text-small text-text-muted">
-              {list.length > 0
-                ? f.noMatch
-                : toPoint
-                  ? f.nothingInStock
-                  : f.noProducts}
-            </p>
-          ) : (
-            <ul
-              aria-label={f.products}
-              className="grid grid-cols-2 gap-2 md:-m-0.5 md:min-h-0 md:content-start md:overflow-y-auto md:p-0.5 md:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]"
-            >
-              {shown.map((p) => {
-                const line = lines.find((l) => l.product === p.id);
-                return (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      onClick={() => tap(p)}
-                      className={`flex h-full w-full flex-col items-start gap-3 rounded-card border px-3.5 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent-default ${
-                        line === undefined
-                          ? "border-border-default bg-bg-canvas"
-                          : "border-accent-border bg-accent-subtle"
-                      }`}
-                    >
-                      <span className="text-body-strong text-text-primary">
-                        {p.name}
-                      </span>
-                      <span className="flex w-full items-baseline justify-between gap-2">
-                        <span className="text-small tabular-nums text-text-secondary">
-                          {p.available === undefined
-                            ? money(p.price)
-                            : fill(f.available, {
-                                quantity: availableOf(p),
-                              })}
-                        </span>
-                        {line !== undefined && p.base_unit === "pcs" && (
-                          <span className="text-caption text-accent-text">
-                            {fill(f.inOrder, { n: line.quantity })}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+        <ProductTiles
+          products={offered}
+          search={search}
+          onSearch={setSearch}
+          category={category}
+          onCategory={setCategory}
+          byName={toPoint}
+          inOrder={(id) => lines.find((l) => l.product === id)?.quantity}
+          onTap={tap}
+          nothing={toPoint ? f.nothingInStock : f.noProducts}
+          failed={offered === undefined && from.isError}
+          onRetry={() => void from.refetch()}
+        />
         <aside
           aria-label={f.order}
           className="hidden w-95 shrink-0 border-l border-border-default px-5 py-4 md:flex md:flex-col"
@@ -1272,21 +1059,7 @@ export function SalesNewOrder({
         />
       )}
       {dropping && (
-        <Modal
-          kind="confirm"
-          title={f.dropTitle}
-          onClose={() => setDropping(false)}
-          footer={
-            <>
-              <Button onClick={() => setDropping(false)}>{f.keep}</Button>
-              <Button variant="danger" onClick={onClose}>
-                {f.drop}
-              </Button>
-            </>
-          }
-        >
-          <p className="text-body text-text-secondary">{f.dropText}</p>
-        </Modal>
+        <DropDialog onKeep={() => setDropping(false)} onDrop={onClose} />
       )}
     </>
   );

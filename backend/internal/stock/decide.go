@@ -401,7 +401,7 @@ func RequestRestockLines(ctx context.Context, conn audit.Beginner, s *access.Sub
 				drafts = append(drafts, RequestLineDraft{ProductID: l.ProductID})
 				summed = append(summed, *n)
 			}
-			if err := writeRequestLines(ctx, q, change, requestID, drafts, summed, nil, now); err != nil {
+			if err := writeRequestLines(ctx, q, change, requestID, drafts, summed, now); err != nil {
 				return err
 			}
 			for i, l := range byPoint[p] {

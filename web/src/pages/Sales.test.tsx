@@ -150,11 +150,50 @@ test("Shipments says how many have not ended, at a point that ships or while any
   await waitFor(() => expect(tab("Shipments 1")).not.toBeNull());
 });
 
+test("Requests stands first and says how many are new, at a point that ships or while any is left there (#1369)", async () => {
+  const key = "/v1/orgs/{org_id}/sales/points/{point_id}/requests";
+  const nav = () => screen.getByRole("navigation", { name: "Sales" });
+  const names = () =>
+    within(nav())
+      .getAllByRole("link")
+      .map((l) => l.textContent);
+  const asked = {
+    id: "q1",
+    point: { id: "m1", name: "Gedimino 12" },
+    customer_point: { id: "m2", name: "Kitchen" },
+    from_restock: false,
+    needed_on: "2026-12-02",
+    lines: [],
+    status: "new",
+    created_at: "2026-12-01T09:20:00Z",
+    updated_at: "2026-12-01T09:20:00Z",
+  };
+  stub([kitchen], undefined, { [key]: { requests: [] } });
+  const router = renderAt("/orgs/o1/points/m2/sales", { sales: true });
+  await waitFor(() => expect(names()[0]).toBe("Requests 0"));
+  // The section opens on In progress.
+  expect(router.state.location.pathname).toBe("/orgs/o1/points/m2/sales");
+  cleanup();
+  // Shipment is off and nothing is left: no tab, and its address opens In progress.
+  stub([gedimino], undefined, { [key]: { requests: [] } });
+  const other = renderAt("/orgs/o1/points/m1/sales/requests", { sales: true });
+  await waitFor(() =>
+    expect(other.state.location.pathname).toBe("/orgs/o1/points/m1/sales"),
+  );
+  await waitFor(() => expect(names()[0]).toBe("In progress 3"));
+  cleanup();
+  // Shipment is off and one still waits.
+  stub([gedimino], undefined, { [key]: { requests: [asked] } });
+  renderAt("/orgs/o1/points/m1/sales", { sales: true });
+  await waitFor(() => expect(names()[0]).toBe("Requests 1"));
+});
+
 test("in Russian the tabs follow the glossary", async () => {
   window.localStorage.setItem("crew.language", "ru");
-  stub([gedimino]);
+  stub([{ ...gedimino, shipment: true }]);
   renderAt("/orgs/o1/points/m1/sales", { sales: true });
   const nav = await screen.findByRole("navigation", { name: "Продажи" });
+  await within(nav).findByRole("link", { name: "Заявки" });
   await within(nav).findByRole("link", { name: "В процессе 3" });
   screen.getByRole("button", { name: "Новый заказ" });
   within(nav).getByRole("link", { name: "Завершённые" });

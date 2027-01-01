@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 )
@@ -52,7 +53,9 @@ func TestToMakeOverHTTP(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &q); err != nil || rec.Code != http.StatusCreated {
 		t.Fatalf("a request: %d %s", rec.Code, rec.Body)
 	}
-	if rec := do(on, http.MethodPost, asked, "/requests/"+q.Id.String()+"/accept", ""); rec.Code != http.StatusOK {
+	accept := `{"request_updated_at":"` + q.UpdatedAt.Format(time.RFC3339Nano) + `","needed_on":"2030-01-02",` +
+		`"lines":[{"product_id":"` + croissant + `","quantity":"30","unit":"pcs"}]}`
+	if rec := do(on, http.MethodPost, asked, "/requests/"+q.Id.String()+"/accept", accept); rec.Code != http.StatusCreated {
 		t.Fatalf("accepted: %d %s", rec.Code, rec.Body)
 	}
 

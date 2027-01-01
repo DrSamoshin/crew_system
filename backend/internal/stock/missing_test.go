@@ -95,10 +95,7 @@ func TestAProductWithoutARecipeIsMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	accepted, err := AcceptRequest(ctx, pool, s, point, r.ID, "", now)
-	if err != nil || !accepted.OrderID.Valid {
-		t.Fatalf("accepted = %+v %v", accepted, err)
-	}
+	accepted := acceptAsAsked(ctx, t, pool, s, point, r.ID, now)
 	order, err := ReadOrder(ctx, pool, s, point, accepted.OrderID, nil, true, now)
 	if err != nil || order.Lines[0].Missing != "5000.0000" {
 		t.Errorf("the request's order = %+v %v", order, err)

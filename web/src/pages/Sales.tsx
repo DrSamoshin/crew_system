@@ -20,20 +20,27 @@ import type { Dictionary } from "../lib/dictionaries/en";
 import { CodedError, refused } from "../lib/errors";
 import { fill, useT } from "../lib/language";
 import { useIsPhone } from "../lib/phone";
-import { inProgressKey, shipmentsPath } from "../lib/salesOrders";
+import {
+  inProgressKey,
+  saleRequestsPath,
+  shipmentsPath,
+} from "../lib/salesOrders";
 import type { Tab } from "../lib/sections";
+import type { Request } from "./requestRows";
 import { SalesCompleted } from "./SalesCompleted";
 import { SalesInProgress } from "./SalesInProgress";
 import { SaleOrderView } from "./SalesOrder";
 import { SaleRefundView } from "./SalesRefund";
 import { SalesNewOrder, type Written } from "./SalesNew";
 import { PointOrderView } from "./SalesPointEnded";
+import { SalesRequestOrder } from "./SalesRequestOrder";
+import { SalesRequests, useSaleRequests } from "./SalesRequests";
 import { SalesShipments, useSaleShipments } from "./SalesShipments";
 
 // The Sales section (the sales feature, #1128): the orders of guests and for other points (#1367) at a chosen point. The point is chosen at
 // the top, of those where the reader holds sales and that work with On site, Takeaway or Shipment; the tabs are
-// In progress and Shipments with how many there are, and Completed, at their addresses; Shipments (#1368) stands at a
-// point with Shipment on, or while any is left there. New order, with sales.edit, is a button
+// Requests, In progress and Shipments with how many there are, and Completed, at their addresses; Requests (#1369) and
+// Shipments (#1368) stand at a point with Shipment on, or while any is left there. The section opens on In progress. New order, with sales.edit, is a button
 // on every tab — at the top right, on a phone pinned to the bottom — that opens the till in a window over the tab
 // (the `new` parameter of the address, #1366); when the order is written, a message names its number. No
 // explanations stand on these screens: what a rule means is in the documentation, not in the interface. What
@@ -42,7 +49,7 @@ import { SalesShipments, useSaleShipments } from "./SalesShipments";
 type SalePoint = components["schemas"]["SalePoint"];
 
 /** The tabs of Sales. */
-export type SalesTab = "inProgress" | "shipments" | "completed";
+export type SalesTab = "requests" | "inProgress" | "shipments" | "completed";
 
 /** The address of a tab of Sales at a point. */
 export function salesPath(
@@ -50,6 +57,9 @@ export function salesPath(
   pointId: string,
   tab: SalesTab = "inProgress",
 ): string {
+  if (tab === "requests") {
+    return saleRequestsPath(orgId, pointId);
+  }
   if (tab === "shipments") {
     return shipmentsPath(orgId, pointId);
   }
@@ -89,7 +99,7 @@ function useInProgressCount(orgId: string, pointId: string) {
 }
 
 /**
- * The tabs of a point in Sales: In progress with its count; Shipments with how many have not ended, where the point
+ * The tabs of a point in Sales: Requests with how many are new, where the point ships or any is left; In progress with its count; Shipments with how many have not ended, where the point
  * ships or any is left; Completed.
  */
 export function salesTabs(
@@ -99,8 +109,20 @@ export function salesTabs(
   count: number | undefined,
   ships: boolean,
   shipments: number | undefined,
+  requests: number | undefined,
 ): Tab[] {
   return [
+    ...(ships || (requests ?? 0) > 0
+      ? [
+          {
+            label:
+              requests === undefined
+                ? t.sales.tabs.requests
+                : fill(t.sales.tabs.requestsCount, { n: String(requests) }),
+            to: salesPath(orgId, pointId, "requests"),
+          },
+        ]
+      : []),
     {
       label:
         count === undefined
@@ -226,7 +248,7 @@ export function SalesNewAddress() {
 
 /**
  * A tab of Sales at the chosen point: the header with the point chosen, New order and the tabs, and under them
- * In progress — the cards (#1132) — Shipments — what leaves the point (#1368) — or Completed, a day's orders (#1133).
+ * Requests — what other points ask for (#1369) — In progress — the cards (#1132) — Shipments — what leaves the point (#1368) — or Completed, a day's orders (#1133).
  */
 export function SalesPage({ tab }: { tab: SalesTab }) {
   const { orgId = "", pointId = "" } = useParams();
@@ -236,12 +258,20 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
   const points = useSalePoints(orgId);
   const count = useInProgressCount(orgId, pointId);
   const shipments = useSaleShipments(orgId, pointId);
+  const requests = useSaleRequests(orgId, pointId, "new");
   const point = points.data?.find((p) => p.id === pointId);
   // The order just written, named over the tab it was written from until that tab is left.
   const place = salesPath(orgId, pointId, tab);
   const [paid, setPaid] = useState<
     { written: Written; place: string } | undefined
   >();
+  // The request whose order is being put together, over the tab it was accepted from.
+  const [accepting, setAccepting] = useState<
+    { request: Request; place: string } | undefined
+  >();
+  if (accepting !== undefined && accepting.place !== place) {
+    setAccepting(undefined);
+  }
   if (paid !== undefined && paid.place !== place) {
     setPaid(undefined);
   }
@@ -262,9 +292,10 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
   }
   // Without Shipment and with nothing left the point has no such tab: it opens at the first one.
   if (
-    tab === "shipments" &&
     point?.shipment === false &&
-    shipments.data?.length === 0
+    accepting === undefined &&
+    ((tab === "shipments" && shipments.data?.length === 0) ||
+      (tab === "requests" && requests.data?.length === 0))
   ) {
     return <Navigate to={salesPath(orgId, pointId)} replace />;
   }
@@ -304,6 +335,7 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
           count.data?.count,
           point?.shipment === true,
           shipments.data?.length,
+          requests.data?.length,
         )}
         action={
           points.data !== undefined && (
@@ -327,6 +359,17 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
             })}
           </Banner>
         </div>
+      )}
+      {tab === "requests" && point !== undefined && (
+        <SalesRequests
+          key={point.id}
+          orgId={orgId}
+          point={point}
+          onAccept={(request) => {
+            setPaid(undefined);
+            setAccepting({ request, place });
+          }}
+        />
       )}
       {tab === "inProgress" &&
         point !== undefined &&
@@ -375,6 +418,19 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
           onWritten={(written) => {
             setPaid({ written, place });
             closeNew();
+          }}
+        />
+      )}
+      {edit && accepting !== undefined && (
+        <SalesRequestOrder
+          key={accepting.request.id}
+          orgId={orgId}
+          point={point}
+          request={accepting.request}
+          onClose={() => setAccepting(undefined)}
+          onWritten={(written) => {
+            setPaid({ written, place });
+            setAccepting(undefined);
           }}
         />
       )}

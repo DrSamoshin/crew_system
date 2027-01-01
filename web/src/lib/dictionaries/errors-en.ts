@@ -346,20 +346,15 @@ const sentences: Sentences = {
     "A product is on one line of a request: change its quantity instead.",
   request_not_new:
     "This request is no longer new: it was accepted, declined or cancelled.",
+  request_changed: "This request was changed meanwhile.",
   request_not_declinable:
     "This request can no longer be declined: it is done, declined or cancelled, or a shipment of it is ready or on the way.",
   request_decline_reason: "A reason has up to 300 characters.",
-  request_guest:
-    "A guest's request has a name (up to 100 characters), a telephone (up to 30) and an address (up to 300).",
   request_delivery_price:
     "A delivery price is zero or more, with up to two decimals.",
   request_no_price:
     "A product with no external price at this point is not offered to a guest.",
   request_payment_method: "A guest pays in cash, by card or by transfer.",
-  request_paid:
-    "A paid request is not changed, declined or cancelled: it is accepted.",
-  request_ordered:
-    "Only an accepted request whose order was cancelled gets a new order.",
   shipment_not_on_the_way:
     "Only a delivery on the way can be marked not accepted.",
   shipment_not_ready: "This shipment is no longer ready: it has left.",

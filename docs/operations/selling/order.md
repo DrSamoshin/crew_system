@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, selling, order, numbering, payment]
 sources: []
 related: [_index.md, statuses.md, refunds.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../discounts/directory.md, ../customers/identification.md, ../economics/month-close.md, ../_todo.md, ../points/points.md, ../access/authentication.md, orders.md, ../catalog/product-point-prices.md, ../economics/costs.md, ../stock/stock-movements.md, ../transfers/requests.md, ../transfers/shipment-and-receipt.md, ../points/capabilities.md, ../catalog/recipes.md, ../stock/balances.md, ../supply/supply.md, ../transfers/_index.md, ../stock/_index.md, ../../web/stock.md, tags.md, ../catalog/consumables.md, ../../web/sales.md]
-updated: 2026-12-30
+updated: 2027-01-01
 stable: false
 ---
 
@@ -38,7 +38,8 @@ The type says how the result is handed over. An order has one.
 a batch for tomorrow.
 
 The request is what somebody wanted and stays as it was asked; the order is what the point does, and may hold more, less or
-other products.
+other products. They are changed into what the point can do **before the order is written**, and until then the request is not accepted — see
+[requests](../transfers/requests.md#statuses). Decided 2027-01-01.
 
 ## An open order
 
@@ -141,8 +142,8 @@ progress**. Unpaid guests' orders do not exist. Then it is made and completed.
 - **A delivery opened before sales are released is not paid yet.** None is left: they are completed before the release, which waits
   until no guest's order is open. Nothing is built for them. Decided 2026-12-30
 - **What needs no making** — a bottle of water, a cake from the display — is paid and completed in one step
-- **A guest's [request](../transfers/requests.md#a-guests-request) may be paid at once.** Accepted, it becomes an order that is
-  already paid; an unpaid one is paid when it is accepted
+- **A guest's [request](../transfers/requests.md#a-guests-request) may be paid at once.** Its order is then already paid; for an unpaid one the guest pays when the
+  order is written
 - **It is not cancelled.** A guest who changes their mind gets a [refund](refunds.md) after the order is completed
 - **Sold is anything with an external price at the point**, a product without a recipe too: it brings its income and takes no
   ingredients, only its consumables. The till marks it in no way; the month report shows how much was sold so
@@ -168,6 +169,9 @@ the organisation's list and is never typed — see [discounts](../discounts/dire
 
 **One method per order** — cash, card or transfer — with the sum and the day, recorded when the order is written. It is a field of
 its own and not a status: the status says how far the making has got. Decided 2026-12-30.
+
+**One exception: an order by a request that was paid before.** What is added to it is paid when the order is written, with its own method, sum and day, so such an order has two
+payments. Each stands in the sums of its own day and method, and the card fee is counted of the part paid by card. Decided 2027-01-01.
 
 There is no deferred payment and no debt: the order records that a sale happened, and an invoice
 that was never settled is the bookkeeper's business, not the system's.

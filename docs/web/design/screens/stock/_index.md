@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../stock.md]
-updated: 2026-12-31
+updated: 2027-01-01
 stable: false
 ---
 
@@ -38,8 +38,6 @@ Balances, a supply, counts, requests, orders, shipments. Exports of the Sketch f
 | [stock low in stock phone](stock-low-in-stock-phone.png) | [stock](../../../stock.md#balances) |
 | [stock new request desktop](stock-new-request-desktop.png) | [stock](../../../stock.md#requests) |
 | [stock new request phone](stock-new-request-phone.png) | [stock](../../../stock.md#requests) |
-| [stock order for a request desktop](stock-order-for-a-request-desktop.png) | [stock](../../../stock.md#orders) |
-| [stock order for a request phone](stock-order-for-a-request-phone.png) | [stock](../../../stock.md#orders) |
 | [stock order to stock desktop](stock-order-to-stock-desktop.png) | [stock](../../../stock.md#orders) |
 | [stock order to stock phone](stock-order-to-stock-phone.png) | [stock](../../../stock.md#orders) |
 | [stock orders desktop](stock-orders-desktop.png) | [stock](../../../stock.md#orders) |
@@ -54,8 +52,6 @@ Balances, a supply, counts, requests, orders, shipments. Exports of the Sketch f
 | [stock receive what was ordered phone](stock-receive-what-was-ordered-phone.png) | [stock](../../../stock.md#requests) |
 | [stock request from a guest desktop](stock-request-from-a-guest-desktop.png) | [stock](../../../stock.md#requests) |
 | [stock request from a guest phone](stock-request-from-a-guest-phone.png) | [stock](../../../stock.md#requests) |
-| [stock requests desktop](stock-requests-desktop.png) | [stock](../../../stock.md#requests) |
-| [stock requests phone](stock-requests-phone.png) | [stock](../../../stock.md#requests) |
 | [stock restocking of a point desktop](stock-restocking-of-a-point-desktop.png) | [stock](../../../stock.md#requests) |
 | [stock restocking of a point phone](stock-restocking-of-a-point-phone.png) | [stock](../../../stock.md#requests) |
 | [stock shipments desktop](stock-shipments-desktop.png) | [stock](../../../stock.md#shipments) |

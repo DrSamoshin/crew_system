@@ -75,65 +75,49 @@ Change opens the two fields. Emptying both removes them.
   Withdraw while it waits, **Receive** once ordered. A requested one has no step: its request stands in the list below. Received, declined and withdrawn ones go behind the switch of the list below
 - **Receive** opens [Add a supply](#balances) with the product and the quantity filled in and the price empty. When less came than was ordered, it asks
   whether the rest is still coming
-- **To make**, above the list at a point that works to stock or ships: for a chosen day each product, how much was ordered, in
-  which orders, how much of it is from stock and what is left to make. A row opens the orders it comes from
-- **The list**: from whom or to whom, for which day, what, the status and the next step — Accept and Decline while it is new,
-  Open the order once accepted: a guest's opens in [Sales](sales.md#an-order), another point's here. Decided 2026-12-31. Its status then says how far the order has got: being made, ready, on the way, received, not
-  accepted. Open ones first; those received, not accepted, declined and cancelled behind a switch. A received one shows what
-  was asked and, on a line where it differs, what came: "30, 25 came". A declined one shows its reason
-- **An accepted one whose order was cancelled** has Open an order and Decline
+- **The list: what this point asks others for** — of whom, for which day, what, the status and how far it has got: being made, ready, on the way, received. Open
+  ones first; those received, declined and cancelled behind a switch. A received one shows what was asked and, on a line where it differs, what came: "30, 25
+  came". An accepted one shows what is in the order where that differs from what was asked. A declined one shows its reason. **What others ask this point for is in [Sales](sales.md#requests)**. Decided 2027-01-01, was: both in one list
 - **One's own new request** has Change and Cancel
 - **New request**: who asks — this point or, with `sales.edit`, a guest — which point is asked, of those that ship, for which day, products with what
   is left here, a comment. For a guest a name, a telephone, an address, the external prices, the delivery price, and
-  the payment: not paid yet, cash, card or transfer. **Accept** of an unpaid one asks how it was paid; a paid one has no Decline and
-  no Cancel
+  the payment: not paid yet, cash, card or transfer. A guest's then stands in Sales of the point that is asked, and a message leads to it. Its name, lines
+  and day are changed there, and it is cancelled there, while it is new and not paid
 
 ## Orders
 
 `/orgs/{org_id}/points/{point_id}/orders`
 
-Shown at a point with the order type Shipment or To stock: orders to stock and for other points. **Orders of guests, deliveries
-included, are in [Sales](sales.md)** since 2026-12-30. The list: number, day, for whom, who opened it, what, ordered and made,
-status, with the filters All, Open, Completed, Cancelled, and All types, Shipment, To stock. An order of several products has
+Shown at a point with the order type To stock: **what the point makes for its own stock**. Orders of guests and for other points are in
+[Sales](sales.md#in-progress). Decided 2027-01-01, was: those for other points here. The list: number, day, who opened it, what, planned and made,
+status, with the filters All, Open, Completed, Cancelled. An order of several products has
 them one under another in its row. With `prices.view` a completed one shows its material cost.
 
-- **An order** has its type and for whom at the top, both changed while it is open. Each line of one to ship: what was asked when it
-  came from a request, the quantity, how much is from stock and what is left to make. For a product without a
-  recipe the rest is not to make but missing, in red: "4 missing, to buy". A line of one to stock: the planned and the made
-  quantity
-- **What leaves stock** to make the rest, with what is on hand and what stays. What is short is first, in red, with a warning;
+- **An order**: each line has the planned and the made quantity
+- **What leaves stock**, with what is on hand and what stays. What is short is first, in red, with a warning;
   Complete stays enabled
 - **Costs on an order**, with `prices.view`: of each ingredient, of one piece and in total. An open order shows an estimate at the
-  prices of its ingredients, a completed one what its products came in at. **What it brings**: the sum at internal prices, with `prices.view`
-- **Complete the order** asks nothing more. It is disabled, with the reason, while a line that is taken from stock is not all there
-  or a product without a recipe is missing
-- **A completed order to ship** names its shipment and its status. It has **Ship again** when the
-  shipment was cancelled or not accepted and something is not refunded
-- **Refunds** the system made for a shortage are listed under the order, and the list shows it as Refunded or Partly refunded. A
-  guest's refund is in [Sales](sales.md#refund)
-- **A new order** has the same layout: the type first, of those the point works with, then the day, for which point, and the products. Two buttons, Open the order and Complete the
+  prices of its ingredients, a completed one what its products came in at
+- **Complete the order** asks nothing more
+- **A new order** has the same layout: the day and the products. Two buttons, Open the order and Complete the
   order
-- **Cancel** is on an open order, and on a completed one to stock while it is still
+- **Cancel** is on an open order, and on a completed one while it is still
   [possible](../operations/selling/order.md#cancelling-a-completed-order-to-stock); the refusal names what is in the way
 
 ## Shipments
 
 `/orgs/{org_id}/points/{point_id}/shipments`
 
-- **The list, in and out**: from whom or to whom, by which order, what, the status, since when, the next step —
-  Send for a ready one, Receive for one coming here, Delivered and Not accepted for a guest's, the second confirmed. One on the
-  way for more than a day is first, with a banner. Filters: Open, Received, Cancelled — with those not accepted — and In and out,
-  In, Out. The day it is needed is shown
-- **None is made here**: a shipment appears when an order is completed
-- **A row opens the shipment** in a drawer: its lines, never changed, a link to the order at the sending point, Cancel, confirmed.
-  A guest's name, telephone, address and comment are corrected there until it leaves
+**What comes to this point.** What leaves it is in [Sales](sales.md#shipments). Decided 2027-01-01, was: both in one list.
+
+- **The list**: from whom, by which request, what, the status, since when, **Receive** for one on the way. One on the
+  way for more than a day is first, with a banner. Filters: Open, Received, Cancelled. The day it is needed is shown
+- **A row opens the shipment** in a drawer: its lines, never changed
 - **A received one** shows what came, with what was sent beside a line where it is less; Since is then the day it was received
   or cancelled. In its drawer each line has both quantities and, with `prices.view` at the point looking, the sum, per line and in
   total: the same figure at both points. The sender's profit is only in the month report
 - **Receive**: what was sent and what came, filled with what was sent. Less than sent is a warning that the rest is refunded and
   lost to the sender. With `prices.view` each line and the total say what the point pays, for what it receives
-- **Cancel** is on a shipment of one's own, while it is not received. The confirmation says that the order stays completed, and can
-  be shipped again or refunded
 
 ## Limits
 
@@ -205,8 +189,6 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [stock low in stock phone](design/screens/stock/stock-low-in-stock-phone.png)
 - [stock new request desktop](design/screens/stock/stock-new-request-desktop.png)
 - [stock new request phone](design/screens/stock/stock-new-request-phone.png)
-- [stock order for a request desktop](design/screens/stock/stock-order-for-a-request-desktop.png)
-- [stock order for a request phone](design/screens/stock/stock-order-for-a-request-phone.png)
 - [stock order to stock desktop](design/screens/stock/stock-order-to-stock-desktop.png)
 - [stock order to stock phone](design/screens/stock/stock-order-to-stock-phone.png)
 - [stock orders desktop](design/screens/stock/stock-orders-desktop.png)
@@ -221,8 +203,6 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [stock receive what was ordered phone](design/screens/stock/stock-receive-what-was-ordered-phone.png)
 - [stock request from a guest desktop](design/screens/stock/stock-request-from-a-guest-desktop.png)
 - [stock request from a guest phone](design/screens/stock/stock-request-from-a-guest-phone.png)
-- [stock requests desktop](design/screens/stock/stock-requests-desktop.png)
-- [stock requests phone](design/screens/stock/stock-requests-phone.png)
 - [stock restocking of a point desktop](design/screens/stock/stock-restocking-of-a-point-desktop.png)
 - [stock restocking of a point phone](design/screens/stock/stock-restocking-of-a-point-phone.png)
 - [stock shipments desktop](design/screens/stock/stock-shipments-desktop.png)

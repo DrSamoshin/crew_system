@@ -3,8 +3,8 @@ title: Shipments
 type: page
 tags: [crew_system, operations, transfers, shipments, reserve, delivery]
 sources: []
-related: [_index.md, ../points/capabilities.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../economics/profit.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../organisation/tenancy.md, ../_todo.md, ../selling/statuses.md, ../selling/_index.md, ../points/point.md, ../points/_index.md, ../economics/variance.md, ../stock/_index.md, requests.md, shipments.md, ../stock/balances.md, ../stock/inventory.md, ../economics/costs.md, ../overview/concept.md, ../selling/order.md, ../../web/stock.md]
-updated: 2026-12-30
+related: [_index.md, ../points/capabilities.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../economics/profit.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../organisation/tenancy.md, ../_todo.md, ../selling/statuses.md, ../selling/_index.md, ../points/point.md, ../points/_index.md, ../economics/variance.md, ../stock/_index.md, requests.md, shipments.md, ../stock/balances.md, ../stock/inventory.md, ../economics/costs.md, ../overview/concept.md, ../selling/order.md, ../../web/stock.md, ../../web/sales.md]
+updated: 2027-01-01
 stable: false
 ---
 
@@ -108,7 +108,7 @@ external price at the point is delivered. Changed 2026-12-30, was: only what is 
 
 ## Rights
 
-`stock.edit` at the sending point makes, sends and cancels; `stock.edit` at the receiving point accepts. A guest's order is
-written, completed and refunded with `sales.edit`, and its shipment is sent with either. Both see
-the shipment with `stock.view`. Costs, internal prices and sums between points need `prices.view`; what a guest
+`sales.edit` at the sending point completes the order that makes the shipment, sends it, marks a guest's as delivered or not accepted, and cancels; `stock.edit` at the
+receiving point accepts. Decided 2027-01-01, was: `stock.edit` at both, and either right for a guest's. The sender sees it with `sales.view` in
+[Sales](../../web/sales.md#shipments), the receiver with `stock.view` in [Stock](../../web/stock.md#shipments). Costs, internal prices and sums between points need `prices.view`; what a guest
 pays is seen by whoever sees the delivery.

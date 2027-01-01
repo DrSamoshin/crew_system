@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, languages, i18n]
 sources: []
 related: [_index.md, design.md, sign-in.md, ../architecture.md, ../operations/organisation/organisations.md, design/screens/sign-in/_index.md, design/screens/organisation/_index.md, stock.md, catalogue.md, sales.md, economics.md]
-updated: 2026-12-31
+updated: 2027-01-01
 stable: false
 ---
 
@@ -124,7 +124,10 @@ The terms every screen uses. A translation of anything else keeps to them.
 | Today / This month (choosing a period) | Сегодня / Этот месяц |
 | Choose a week / Choose a month / Choose a day | Выберите неделю / Выберите месяц / Выберите день |
 | Sales | Продажи |
-| New order / In progress / Completed | Новый заказ / В процессе / Завершённые |
+| Requests / In progress / Shipments / Completed, the tabs of Sales | Заявки / В процессе / Отгрузки / Завершённые |
+| New order | Новый заказ |
+| For a point | Для точки |
+| Send / Delivered / Not accepted | Отправить / Доставлен / Не принят |
 | On site / Takeaway / Delivery | На месте / С собой / Доставка |
 | Cash / Card / Transfer | Наличные / Карта / Перевод |
 | Take payment / Paid and completed | Оплатить / Оплатить и завершить |

@@ -184,7 +184,8 @@ sign-in buttons use the providers' official assets.
   filters. Decided 2026-12-31
 - **Dialogs**: a centred modal for a short form or a confirmation; a drawer from the right for a long
   form (a point, a role). On a phone a full-screen page for a form and a bottom sheet for a
-  confirmation, with the main action pinned to the bottom
+  confirmation, with the main action pinned to the bottom. **One dialog is almost as large as the screen**, 24 px from every edge:
+  [New order](sales.md#new-order), which needs the room for its products. Decided 2027-01-01
 - **Refusals**: a red block names what is in the way — which shifts, which day — and how to clear
   it; the primary button stays disabled. Never a bare "not allowed"
 - **Destructive actions**: red, confirmed in a dialog that says what stays and what goes. The

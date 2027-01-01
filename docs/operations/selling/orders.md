@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, selling, orders, refunds]
 sources: []
 related: [../points/capabilities.md, _index.md, order.md, statuses.md, refunds.md, ../catalog/product-point-prices.md, ../stock/stock-movements.md, ../customers/identification.md, ../points/points.md, ../schema.md, ../_todo.md, ../access/users.md, ../customers/loyalty-programmes.md, ../discounts/discounts.md, ../transfers/_index.md, ../economics/costs-tables.md, tags.md, ../../web/sales.md]
-updated: 2026-12-30
+updated: 2027-01-01
 stable: false
 ---
 
@@ -32,8 +32,9 @@ stock `to_stock` and `shipment` are written; `on_site` and `takeaway` come with 
 | `customer_id` | `UUID REFERENCES users(id)` | A guest who attached themselves |
 | `request_id` | `UUID REFERENCES requests(id)` | The [request](order.md#from-a-request-or-without-one) it came from; null for any other. One order that is not cancelled per request |
 | `status` | `VARCHAR(12) NOT NULL` | `open`, `completed`, `cancelled` — see [statuses](statuses.md) |
-| `payment_method` | `VARCHAR(20)` | `cash`, `card`, `transfer`. One per order, set when a guest's order is written; always null for a `point` |
+| `payment_method` | `VARCHAR(20)` | `cash`, `card`, `transfer`. One per order, with the one exception below, set when a guest's order is written; always null for a `point` |
 | `paid_on` | `DATE` | The point's day the guest paid: the day of the income. Set with `payment_method`. Of an order from a request paid earlier, the day of that payment |
+| `added_total`, `added_payment_method`, `added_paid_on` | `NUMERIC(10,2)`, `VARCHAR(20)`, `DATE` | What was [added to a request paid before](order.md#payment), how and when it was paid; all three or none. `payment_method` and `paid_on` are then of the rest of `total` |
 | `total` | `NUMERIC(10,2)` | The sum of rounded lines, with the delivery price. For another point set at completion, at the internal price. Null for `to_stock` |
 | `created_by` | `UUID REFERENCES users(id)` | Null when a device did it |
 | `completed_at` | `TIMESTAMPTZ` | |

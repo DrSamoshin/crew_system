@@ -40,7 +40,7 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | 14 | Connecting Claude | [claude](claude.md) |
 | 15 | The catalogue: cards, recipes, prices | [catalogue](catalogue.md) |
 | 16 | Stock: balances, requests, orders to stock, shipments, counts, limits, purchasing | [stock](stock.md) |
-| 17 | Sales: a new order, in progress, completed, refunds | [sales](sales.md) |
+| 17 | Sales: requests, a new order, in progress, shipments, completed, refunds | [sales](sales.md) |
 | 18 | The economics of a month: the organisation, each point, discounts, the tax, VAT and the card fee | [economics](economics.md) |
 
 ## The frame
@@ -55,7 +55,7 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 |---|---|---|
 | **Mine** | My calendar, my pay | Always, to an employee |
 | **Schedule** | The schedule of all points, with a choice of one | `shifts` at any point |
-| **Sales** | Tabs: New order, In progress, Completed, of a chosen point — see [sales](sales.md) | `sales` at any point |
+| **Sales** | Tabs: Requests, In progress, Shipments, Completed, of a chosen point, and the button New order — see [sales](sales.md) | `sales` at any point |
 | **Employees** | Tabs: Employees — list and cards, employees' calendars; Roles | `staff` or `roles`, each tab with its own |
 | **Stock** | Tabs: Balances, Requests, Orders, Shipments, Counts, Limits, of a chosen point, and Purchasing of all of them — see [stock](stock.md) | `stock`, `inventory` or `purchasing` at any point |
 | **Catalogue** | Tabs: Cards — with recipes and prices; Categories — see [catalogue](catalogue.md) | `catalog` |

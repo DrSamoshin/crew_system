@@ -70,10 +70,11 @@ ORDER BY (r.status IN ('new', 'accepted') AND COALESCE(ls.status, '') <> 'receiv
          r.created_at, r.id;
 
 -- name: RequestOrderLines :many
--- What the live orders of requests hold, in the order of their lines (#1369).
+-- What the live orders of requests hold, in the order of their lines (#1369); a refund written on the order, such as
+-- for what was missing at the receipt, is not what it holds.
 SELECT o.request_id, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity
 FROM orders o
-JOIN order_lines l ON l.order_id = o.id
+JOIN order_lines l ON l.order_id = o.id AND NOT l.is_refund
 JOIN products p ON p.id = l.product_id
 WHERE o.request_id = ANY(@ids::uuid[]) AND o.status <> 'cancelled'
 ORDER BY o.request_id, l.position;

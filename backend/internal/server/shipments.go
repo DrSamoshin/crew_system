@@ -23,7 +23,7 @@ func shipmentToAPI(sh stock.Shipment) api.Shipment {
 		GuestName: opt(sh.GuestName), RequestId: optUUID(sh.RequestID), OrderId: optUUID(sh.OrderID),
 		Comment: opt(sh.Comment),
 		Lines:   make([]api.ShipmentLine, 0, len(sh.Lines)), Status: api.ShipmentStatus(sh.Status),
-		Since: openapi_types.Date{Time: sh.Since}, CreatedAt: sh.CreatedAt}
+		Since: openapi_types.Date{Time: sh.Since}, SinceAt: sh.SinceAt, CreatedAt: sh.CreatedAt}
 	if sh.Customer == "point" {
 		out.CustomerPoint = &api.NamedCard{Id: sh.CustomerPointID.Bytes, Name: sh.CustomerPointName}
 	} else {
@@ -37,7 +37,7 @@ func shipmentToAPI(sh stock.Shipment) api.Shipment {
 		}
 	}
 	number := int(sh.OrderNumber)
-	out.OrderNumber = &number
+	out.OrderNumber, out.OrderDate = &number, &openapi_types.Date{Time: sh.OrderDay}
 	if sh.NeededOn != nil {
 		out.NeededOn = &openapi_types.Date{Time: *sh.NeededOn}
 	}
@@ -67,14 +67,22 @@ func shipmentDrafts(lines []api.ShipmentLineDraft) ([]stock.ShipmentLineDraft, b
 	return out, true
 }
 
-// ListShipments answers the shipments of a point, out and in.
+func shipmentsToAPI(got stock.ShipmentList) api.ShipmentList {
+	out := api.ShipmentList{Shipments: make([]api.Shipment, 0, len(got.Shipments)), Timezone: got.Timezone}
+	for _, sh := range got.Shipments {
+		out.Shipments = append(out.Shipments, shipmentToAPI(sh))
+	}
+	return out
+}
+
+// ListShipments answers the shipments that come to a point.
 func (s *Server) ListShipments(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
 	params api.ListShipmentsParams) {
 	subject := s.requestsSubject(w, r, orgID)
 	if subject == nil {
 		return
 	}
-	status, direction := "", stock.ShipmentBoth
+	status := ""
 	if params.Status != nil {
 		if !params.Status.Valid() {
 			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
@@ -82,24 +90,33 @@ func (s *Server) ListShipments(w http.ResponseWriter, r *http.Request, orgID api
 		}
 		status = string(*params.Status)
 	}
-	if params.Direction != nil {
-		if !params.Direction.Valid() {
-			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-			return
-		}
-		direction = string(*params.Direction)
-	}
 	got, err := stock.Shipments(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, status,
-		direction, s.orgs.Now())
+		s.orgs.Now())
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	out := api.ShipmentList{Shipments: make([]api.Shipment, 0, len(got))}
-	for _, sh := range got {
-		out.Shipments = append(out.Shipments, shipmentToAPI(sh))
+	writeJSON(w, http.StatusOK, shipmentsToAPI(got))
+}
+
+// ListSaleShipments answers the shipments that leave a point and have not ended (#1368): 404 while the sales or the
+// shipments feature is off.
+func (s *Server) ListSaleShipments(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	if !s.shipments {
+		notFound(w, r)
+		return
 	}
-	writeJSON(w, http.StatusOK, out)
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.SaleShipments(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, shipmentsToAPI(got))
 }
 
 // GetShipment answers a shipment of a point with its lines, and before the receipt what the receiver

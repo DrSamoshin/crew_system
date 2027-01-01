@@ -127,11 +127,11 @@ func TestADeliveryIsCorrectedDeliveredOrNotAccepted(t *testing.T) {
 	if _, err := NotAcceptShipment(ctx, pool, s, point, shipped.ShipmentID, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("a shipment to a point not accepted: %v", err)
 	}
-	// The not accepted one is listed with the cancelled ones, since the day it was closed.
-	closed, err := Shipments(ctx, pool, s, point, ShipmentCancelled, ShipmentBoth, now)
-	if err != nil || len(closed) != 1 || closed[0].ID != d.ID || closed[0].Status != ShipmentNotAccepted ||
-		closed[0].Since.Format("2006-01-02") != "2026-12-27" {
-		t.Errorf("the cancelled ones = %+v %v", closed, err)
+	// The not accepted one says since when it is closed.
+	closed, err := ReadShipment(ctx, pool, s, point, d.ID, nil, now)
+	if err != nil || closed.Status != ShipmentNotAccepted ||
+		closed.Since.Format("2006-01-02") != "2026-12-27" {
+		t.Errorf("the closed one = %+v %v", closed, err)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action IN ('changeDeliveryGuest',
 		'notAcceptShipment', 'deliverShipment')`); n != 3 {

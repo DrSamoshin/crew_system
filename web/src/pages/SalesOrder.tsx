@@ -14,13 +14,14 @@ import { message, refused } from "../lib/errors";
 import { formatDate, formatTime } from "../lib/format";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { useMoney } from "../lib/money";
-import { inProgressKey } from "../lib/salesOrders";
+import { inProgressKey, shipmentsKey } from "../lib/salesOrders";
+import { ShipmentBadge } from "./SalesPointEnded";
 import { quantityOf } from "./Stock";
 
 // An order in Sales (#1134, the sales feature), from the mock-up "sales an order": opened from a card of In
 // progress or a row of Completed by the `order` parameter of the address — a drawer on a desktop, a page on a
 // phone. The number, the day and time, the type, who took it; a delivery's guest; the lines with their discounts;
-// the total and how it was paid; the tags and the comment, changed there with sales.edit; its refunds with who,
+// the total and how it was paid; a delivery's shipment with its status (#1368); the tags and the comment, changed there with sales.edit; its refunds with who,
 // when, how the money was given back (#1364) and the reason. Refund stands while something is left to give back —
 // only on a completed order, and on a delivery once its shipment has ended, as the answer's `refundable` says; it
 // opens the refund (the `refund` parameter, #1135). Ship again, with sales.edit, for a delivery whose latest
@@ -109,6 +110,10 @@ function OrderBody({
       queryClient.setQueryData(saleOrderKey(orgId, point.id, order.id), saved);
       void queryClient.invalidateQueries({
         queryKey: inProgressKey(orgId, point.id),
+      });
+      // The comment is the shipment's too, corrected there as well (#1368).
+      void queryClient.invalidateQueries({
+        queryKey: shipmentsKey(orgId, point.id),
       });
     },
   });
@@ -205,6 +210,14 @@ function OrderBody({
           {money(order.total)}
         </span>
       </div>
+      {order.shipment_status !== undefined && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-body-strong text-text-primary">
+            {f.shipment}
+          </span>
+          <ShipmentBadge status={order.shipment_status} guest />
+        </div>
+      )}
       {tags.length > 0 && (
         <div className="flex flex-col gap-2">
           <span className="text-body-strong text-text-primary">{f.tags}</span>
@@ -352,10 +365,13 @@ export function SaleOrderView({
     },
     onSuccess: async (data) => {
       queryClient.setQueryData(saleOrderKey(orgId, point.id, orderId), data);
-      // Stock reads the new shipment.
-      await queryClient.invalidateQueries({
-        queryKey: ["orgs", orgId, "stock"],
-      });
+      // It leaves Completed and stands in Shipments again (#1368).
+      await Promise.all(
+        [
+          shipmentsKey(orgId, point.id),
+          ["orgs", orgId, "sales", "points", point.id, "completed"],
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      );
     },
   });
   // While its refund is open the order stands behind it, and comes back when the refund closes (#1135).

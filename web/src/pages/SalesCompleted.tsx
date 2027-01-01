@@ -21,7 +21,7 @@ import { todayIn } from "../lib/hours";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
-import { PointOrderBadge } from "./SalesPointEnded";
+import { PointOrderBadges, ShipmentBadge } from "./SalesPointEnded";
 import { quantityOf } from "./Stock";
 
 // Completed in Sales (#1133, the sales feature), from the mock-up "sales completed": a day — today by default,
@@ -32,8 +32,9 @@ import { quantityOf } from "./Stock";
 // the order (the `order` parameter of the address, which the order's view reads, #1134). With sales.view; the
 // tags offered are the till's with sales.edit, else those the day's orders carry. Today is the point's, from
 // the answer; times of day are on the point's clock (#1210). An order for another point stands among them (#1367), with
-// For and its name, a dash for the payment and the sum, and how far its shipment has got; one cancelled while it was
-// open stands as Cancelled. It is in none of the figures and opens by the `point_order` parameter. See
+// For and its name, a dash for the payment and the sum, and how its shipment ended; one cancelled while it was
+// open stands as Cancelled. An order with a shipment comes here once that has ended, with Delivered, Received, Not
+// accepted or Shipment cancelled (#1368). One for a point is in none of the figures and opens by the `point_order` parameter. See
 // docs/web/sales.md#completed.
 
 type SaleOrder = components["schemas"]["SaleOrder"];
@@ -204,10 +205,17 @@ export function SalesCompleted({
           ? ""
           : t.sales.new.payments[o.payment_method],
       sum: money(o.total),
-      badge: o.refunded !== undefined && (
-        <Badge tone={o.refunded === "refunded" ? "neutral" : "warning"}>
-          {f.refunded[o.refunded]}
-        </Badge>
+      badge: (o.shipment_status !== undefined || o.refunded !== undefined) && (
+        <span className="flex flex-wrap gap-1">
+          {o.shipment_status !== undefined && (
+            <ShipmentBadge status={o.shipment_status} guest />
+          )}
+          {o.refunded !== undefined && (
+            <Badge tone={o.refunded === "refunded" ? "neutral" : "warning"}>
+              {f.refunded[o.refunded]}
+            </Badge>
+          )}
+        </span>
       ),
       open: () => open("order", o.id),
     })),
@@ -220,7 +228,7 @@ export function SalesCompleted({
       tags: [],
       payment: "\u2014",
       sum: "\u2014",
-      badge: <PointOrderBadge order={o} />,
+      badge: <PointOrderBadges order={o} />,
       open: () => open("point_order", o.id),
     })),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

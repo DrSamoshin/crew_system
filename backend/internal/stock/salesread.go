@@ -137,16 +137,21 @@ func saleRefunds(ctx context.Context, q *db.Queries, out *SaleOrder) error {
 	out.Refundable = out.Status == OrderCompleted && left
 	// A delivery is refunded once its shipment has ended (#1134): not while it is ready or on the way. It is shipped
 	// again while its latest shipment was cancelled or not accepted and something is not refunded (#1155).
-	if out.Refundable && out.Type == OrderTypeShipment {
+	if out.Status == OrderCompleted && out.Type == OrderTypeShipment {
 		statuses, err := q.OrderShipmentStatuses(ctx, out.ID)
 		if err != nil {
 			return fmt.Errorf("stock: read the order's shipments: %w", err)
 		}
-		if len(statuses) > 0 && (statuses[0] == ShipmentReady || statuses[0] == ShipmentOnTheWay) {
-			out.Refundable = false
+		if len(statuses) > 0 {
+			out.ShipmentStatus = statuses[0]
 		}
-		// Refundable here already means completed with something left.
-		out.ShipsAgain = len(statuses) > 0 && (statuses[0] == ShipmentCancelled || statuses[0] == ShipmentNotAccepted)
+		switch out.ShipmentStatus {
+		case ShipmentReady, ShipmentOnTheWay:
+			out.Refundable = false
+		case ShipmentCancelled, ShipmentNotAccepted:
+			// Refundable here already means completed with something left.
+			out.ShipsAgain = out.Refundable
+		}
 	}
 	total := decimal.Zero
 	if out.Total != "" {
@@ -186,10 +191,10 @@ type SaleDay struct {
 // cash, card or transfer, in the filters of a day.
 var ErrSaleDayFilter = errors.New("stock: a day is filtered by on site, takeaway, delivery or for a point and by cash, card or transfer")
 
-// ReadSaleDay answers a point's day in Sales (#1122): the guests' orders on site or to go completed on the day, of
-// the filters, the latest first; and what the day brought of the same filters. Money stands on the day it was paid
+// ReadSaleDay answers a point's day in Sales (#1122): the guests' orders completed on the day, of the filters, the
+// latest first, one whose shipment has not ended left out until it does (#1368); and what the day brought of the same filters. Money stands on the day it was paid
 // and refunds on the day they were made: the sum is what orders paid that day came to, an order still in progress
-// included, less what refunds made that day gave back, whatever day those orders were paid; each method apart, a
+// or on the way included, less what refunds made that day gave back, whatever day those orders were paid; each method apart, a
 // refund under the method it was given back by, which may not be that of the order (#1364). It needs
 // point.sales.view. See docs/web/sales.md#completed.
 func ReadSaleDay(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, f SaleDayFilter,
@@ -288,8 +293,8 @@ type SalePoint struct {
 }
 
 // SalePoints answers the points the subject opens in Sales, by name: those where they hold point.sales.view and
-// that work with On site, Takeaway or Shipment, closed ones with their closing date. Whoever has none is not
-// found. See docs/web/sales.md#sales.
+// that work with On site, Takeaway or Shipment, or from which a shipment has not ended (#1368): it is sent and
+// cancelled nowhere else; closed ones with their closing date. Whoever has none is not found. See docs/web/sales.md#sales.
 func SalePoints(ctx context.Context, conn db.DBTX, s *access.Subject) ([]SalePoint, error) {
 	rows, err := db.New(conn).SalePointsOf(ctx, s.OrgID)
 	if err != nil {
@@ -297,7 +302,7 @@ func SalePoints(ctx context.Context, conn db.DBTX, s *access.Subject) ([]SalePoi
 	}
 	out := []SalePoint{}
 	for _, r := range rows {
-		if !r.OrdersOnSite && !r.OrdersTakeaway && !r.OrdersShipment {
+		if !r.OrdersOnSite && !r.OrdersTakeaway && !r.OrdersShipment && !r.HasShipments {
 			continue
 		}
 		view, err := holds(s, access.PointSalesView, r.ID)

@@ -430,6 +430,19 @@ test("completed, it opens in Completed: sent and came, the shipment, the refund 
   ).toBeNull();
 });
 
+test("completed with a shipment that has not ended, it opens in Shipments (#1368)", async () => {
+  stub({ ...ended, shipment_status: "on_the_way", refunded: undefined });
+  const router = renderAt(page, { sales: true });
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe(
+      "/orgs/o1/points/m1/sales/shipments",
+    ),
+  );
+  expect(router.state.location.search).toBe("?point_order=k4");
+  const drawer = await screen.findByRole("dialog", { name: "Order 4" });
+  await within(drawer).findByText("On the way");
+});
+
 test("its shipment cancelled, it is shipped again or refunded", async () => {
   stub({
     ...ended,

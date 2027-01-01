@@ -200,6 +200,8 @@ type SaleOrder struct {
 	// ShipsAgain says a completed delivery whose latest shipment was cancelled or not accepted, with something not
 	// refunded, may be shipped again (#1155).
 	ShipsAgain bool
+	// ShipmentStatus is the status of a completed delivery's latest shipment (#1368).
+	ShipmentStatus string
 }
 
 // salesAt finds the point and answers its today, for whoever holds the right there.

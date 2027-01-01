@@ -20,7 +20,7 @@ import type { Dictionary } from "../lib/dictionaries/en";
 import { CodedError, refused } from "../lib/errors";
 import { fill, useT } from "../lib/language";
 import { useIsPhone } from "../lib/phone";
-import { inProgressKey } from "../lib/salesOrders";
+import { inProgressKey, shipmentsPath } from "../lib/salesOrders";
 import type { Tab } from "../lib/sections";
 import { SalesCompleted } from "./SalesCompleted";
 import { SalesInProgress } from "./SalesInProgress";
@@ -28,10 +28,12 @@ import { SaleOrderView } from "./SalesOrder";
 import { SaleRefundView } from "./SalesRefund";
 import { SalesNewOrder, type Written } from "./SalesNew";
 import { PointOrderView } from "./SalesPointEnded";
+import { SalesShipments, useSaleShipments } from "./SalesShipments";
 
 // The Sales section (the sales feature, #1128): the orders of guests and for other points (#1367) at a chosen point. The point is chosen at
 // the top, of those where the reader holds sales and that work with On site, Takeaway or Shipment; the tabs are
-// In progress with how many there are, and Completed, at their addresses. New order, with sales.edit, is a button
+// In progress and Shipments with how many there are, and Completed, at their addresses; Shipments (#1368) stands at a
+// point with Shipment on, or while any is left there. New order, with sales.edit, is a button
 // on every tab — at the top right, on a phone pinned to the bottom — that opens the till in a window over the tab
 // (the `new` parameter of the address, #1366); when the order is written, a message names its number. No
 // explanations stand on these screens: what a rule means is in the documentation, not in the interface. What
@@ -40,7 +42,7 @@ import { PointOrderView } from "./SalesPointEnded";
 type SalePoint = components["schemas"]["SalePoint"];
 
 /** The tabs of Sales. */
-export type SalesTab = "inProgress" | "completed";
+export type SalesTab = "inProgress" | "shipments" | "completed";
 
 /** The address of a tab of Sales at a point. */
 export function salesPath(
@@ -48,6 +50,9 @@ export function salesPath(
   pointId: string,
   tab: SalesTab = "inProgress",
 ): string {
+  if (tab === "shipments") {
+    return shipmentsPath(orgId, pointId);
+  }
   const base = `/orgs/${orgId}/points/${pointId}/sales`;
   return tab === "completed" ? `${base}/completed` : base;
 }
@@ -83,12 +88,17 @@ function useInProgressCount(orgId: string, pointId: string) {
   });
 }
 
-/** The tabs of a point in Sales: In progress with its count, Completed. */
+/**
+ * The tabs of a point in Sales: In progress with its count; Shipments with how many have not ended, where the point
+ * ships or any is left; Completed.
+ */
 export function salesTabs(
   t: Dictionary,
   orgId: string,
   pointId: string,
   count: number | undefined,
+  ships: boolean,
+  shipments: number | undefined,
 ): Tab[] {
   return [
     {
@@ -99,6 +109,17 @@ export function salesTabs(
       to: salesPath(orgId, pointId),
       end: true,
     },
+    ...(ships || (shipments ?? 0) > 0
+      ? [
+          {
+            label:
+              shipments === undefined
+                ? t.sales.tabs.shipments
+                : fill(t.sales.tabs.shipmentsCount, { n: String(shipments) }),
+            to: salesPath(orgId, pointId, "shipments"),
+          },
+        ]
+      : []),
     {
       label: t.sales.tabs.completed,
       to: salesPath(orgId, pointId, "completed"),
@@ -205,7 +226,7 @@ export function SalesNewAddress() {
 
 /**
  * A tab of Sales at the chosen point: the header with the point chosen, New order and the tabs, and under them
- * In progress — the cards (#1132) — or Completed, a day's orders (#1133).
+ * In progress — the cards (#1132) — Shipments — what leaves the point (#1368) — or Completed, a day's orders (#1133).
  */
 export function SalesPage({ tab }: { tab: SalesTab }) {
   const { orgId = "", pointId = "" } = useParams();
@@ -214,6 +235,7 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
   const [params, setParams] = useSearchParams();
   const points = useSalePoints(orgId);
   const count = useInProgressCount(orgId, pointId);
+  const shipments = useSaleShipments(orgId, pointId);
   const point = points.data?.find((p) => p.id === pointId);
   // The order just written, named over the tab it was written from until that tab is left.
   const place = salesPath(orgId, pointId, tab);
@@ -237,6 +259,14 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
   // An address of a point the reader does not open in Sales goes back to the choice.
   if (points.data !== undefined && point === undefined) {
     return <Navigate to={`/orgs/${orgId}/sales`} replace />;
+  }
+  // Without Shipment and with nothing left the point has no such tab: it opens at the first one.
+  if (
+    tab === "shipments" &&
+    point?.shipment === false &&
+    shipments.data?.length === 0
+  ) {
+    return <Navigate to={salesPath(orgId, pointId)} replace />;
   }
   // New order only with sales.edit at the point.
   const edit = point?.edit === true;
@@ -267,7 +297,14 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
   return (
     <section className={edit ? "max-md:pb-20" : undefined}>
       <SectionHeader
-        tabs={salesTabs(t, orgId, pointId, count.data?.count)}
+        tabs={salesTabs(
+          t,
+          orgId,
+          pointId,
+          count.data?.count,
+          point?.shipment === true,
+          shipments.data?.length,
+        )}
         action={
           points.data !== undefined && (
             <div className="flex items-center gap-3">
@@ -306,6 +343,23 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
             point={point}
             orders={count.data.orders}
             pointOrders={count.data.point_orders}
+          />
+        ))}
+      {tab === "shipments" &&
+        point !== undefined &&
+        (shipments.isError ? (
+          <ErrorPanel
+            title={t.sales.shipments.failed}
+            onRetry={() => void shipments.refetch()}
+          />
+        ) : shipments.data === undefined ? (
+          <SkeletonRows rows={4} />
+        ) : (
+          <SalesShipments
+            key={point.id}
+            orgId={orgId}
+            point={point}
+            shipments={shipments.data}
           />
         ))}
       {tab === "completed" && point !== undefined && (

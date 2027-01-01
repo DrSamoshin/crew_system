@@ -27,7 +27,7 @@ import {
   useT,
 } from "../lib/language";
 import { useMoney } from "../lib/money";
-import { guestOrderPath } from "../lib/salesOrders";
+import { guestOrderPath, shipmentsPath } from "../lib/salesOrders";
 import {
   completePointOrder,
   missingOf,
@@ -45,7 +45,8 @@ import { entryOf, entryUnit } from "./StockCounts";
 // request and the quantity; a product is added and taken away. Nothing says what is taken from stock and what is made;
 // only a product without a recipe that is not all there says so, in red, and Complete waits for it. What is short of
 // ingredients is a warning. With prices.view it says the sum at internal prices. Cancel is confirmed. Writing needs
-// sales.edit at the point. Once it is not open it stands in Completed (SalesPointEnded.tsx).
+// sales.edit at the point. Once it is not open it stands in Shipments until its shipment ends (#1368), then in
+// Completed (SalesPointEnded.tsx).
 // See docs/web/sales.md#an-order-for-a-point.
 
 type Order = components["schemas"]["Order"];
@@ -110,6 +111,14 @@ export function SalesPointOrder() {
   const o = order.data;
   if (o.customer === "guest") {
     return <Navigate to={guestOrderPath(orgId, pointId, o.id)} replace />;
+  }
+  if (o.shipment_status === "ready" || o.shipment_status === "on_the_way") {
+    return (
+      <Navigate
+        to={`${shipmentsPath(orgId, pointId)}?point_order=${o.id}`}
+        replace
+      />
+    );
   }
   if (o.status !== "open") {
     const day = endedOn(o, point.timezone);

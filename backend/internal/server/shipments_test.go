@@ -38,6 +38,15 @@ func TestShipmentsOverHTTP(t *testing.T) {
 	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithOrdersToStock(), web)
 	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithOrdersToStock().
 		WithShipments(), web)
+	sales := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithOrdersToStock().
+		WithShipments().WithSales(), web)
+	leaving := func(h http.Handler) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/sales/points/"+sender+"/shipments", nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
 	do := func(h http.Handler, method, point, target, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+target, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+bearer)
@@ -47,6 +56,9 @@ func TestShipmentsOverHTTP(t *testing.T) {
 	}
 	if rec := do(off, http.MethodGet, sender, "/shipments", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("the list while shipments is off: %d", rec.Code)
+	}
+	if rec := leaving(on); rec.Code != http.StatusNotFound {
+		t.Errorf("what leaves while sales is off: %d", rec.Code)
 	}
 	// None is made by hand any more.
 	if rec := do(on, http.MethodPost, sender, "/shipments", `{"point_id":"`+receiver+`","lines":[]}`); rec.Code ==
@@ -66,8 +78,9 @@ func TestShipmentsOverHTTP(t *testing.T) {
 	}
 	id := o.ShipmentId.String()
 	var list api.ShipmentList
-	rec = do(on, http.MethodGet, sender, "/shipments?direction=out&status=open", "")
+	rec = leaving(sales)
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || rec.Code != http.StatusOK || len(list.Shipments) != 1 ||
+		list.Timezone != "UTC" || list.Shipments[0].SinceAt.IsZero() || list.Shipments[0].OrderDate == nil ||
 		list.Shipments[0].OrderNumber == nil || *list.Shipments[0].OrderNumber != o.Number ||
 		list.Shipments[0].CustomerPoint == nil || list.Shipments[0].CustomerPoint.Name != "Mira" ||
 		list.Shipments[0].NeededOn == nil || list.Shipments[0].NeededOn.String() != "2027-01-05" ||
@@ -77,9 +90,9 @@ func TestShipmentsOverHTTP(t *testing.T) {
 	if rec := do(on, http.MethodPost, sender, "/shipments/"+id+"/send", ""); rec.Code != http.StatusOK {
 		t.Errorf("sent: %d %s", rec.Code, rec.Body)
 	}
-	rec = do(on, http.MethodGet, receiver, "/shipments?direction=in&status=open", "")
+	rec = do(on, http.MethodGet, receiver, "/shipments?status=open", "")
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || rec.Code != http.StatusOK || len(list.Shipments) != 1 ||
-		list.Shipments[0].Direction != api.ShipmentDirectionIn || list.Shipments[0].Status != api.ShipmentStatusOnTheWay {
+		list.Shipments[0].Direction != api.In || list.Shipments[0].Status != api.ShipmentStatusOnTheWay {
 		t.Errorf("Mira's shipments in: %d %s", rec.Code, rec.Body)
 	}
 	if rec := do(on, http.MethodGet, sender, "/shipments?status=lost", ""); rec.Code != http.StatusBadRequest {
@@ -98,7 +111,7 @@ func TestShipmentsOverHTTP(t *testing.T) {
 		!strings.Contains(rec.Body.String(), "shipment_not_open") {
 		t.Errorf("cancelled twice: %d %s", rec.Code, rec.Body)
 	}
-	rec = do(on, http.MethodGet, sender, "/shipments?status=cancelled", "")
+	rec = do(on, http.MethodGet, receiver, "/shipments?status=cancelled", "")
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Shipments) != 1 {
 		t.Errorf("the cancelled ones: %d %s", rec.Code, rec.Body)
 	}

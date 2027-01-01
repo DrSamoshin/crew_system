@@ -14,11 +14,11 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
 import { pinnedFilters } from "../components/ui/pinned";
 import { Segmented } from "../components/ui/Segmented";
-import { Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
+import { formatTime } from "../lib/format";
 import {
   fill,
   pluralText,
@@ -29,7 +29,7 @@ import {
 import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
-import { guestOrderPath, pointOrderPath } from "../lib/salesOrders";
+import { pointOrderPath } from "../lib/salesOrders";
 import {
   decimalOf,
   holdsAt,
@@ -44,41 +44,42 @@ import {
 } from "./Stock";
 import { entryOf } from "./StockCounts";
 
-// The Shipments tab of Stock (the shipments feature, #815), built from the mock-ups: the shipments of the
-// point, in and out — from whom or to whom, by which order, what, the status, since when, the day needed and
-// the next step: Send a ready one, Receive one coming here, Delivered and Not accepted — confirmed — for a
-// guest's. One on the way for more than a day stands first, with a banner. Filters Open, Received,
-// Cancelled — with those not accepted — and In and out, In, Out. None is made here: a shipment appears
-// when its order is completed. A row opens the shipment in a drawer: its lines, never changed, a link to
-// the order in Sales of the sending point for whoever sees it there (#1367), Cancel, confirmed; a guest's name, telephone, address and comment are
-// corrected there until it leaves. Receive asks what came of each line, filled with what was sent, warns
-// that less than sent is refunded and lost to the sender, and with point.prices.view says what the point
-// pays per line and in total; a received one shows what came beside what was sent, and its drawer both
-// quantities with the settled sum (#888). See docs/web/stock.md#shipments.
+// The Shipments tab of Stock (the shipments feature, #815), built from the mock-ups: what comes to the point — from whom,
+// by which request, what, the status, since when, the day needed — and Receive at one ready or on the way. What leaves
+// the point is in Sales (#1368). One on the way for more than a day stands first, with a banner. Filters Open, Received,
+// Cancelled. A row opens the shipment in a drawer: its lines, never changed, and a link to the order in Sales of the
+// sending point for whoever sees it there (#1367). Receive asks what came of each line, filled with what was sent, warns
+// that less than sent is refunded and lost to the sender, and with point.prices.view says what the point pays per line
+// and in total; a received one shows what came beside what was sent, and its drawer both quantities with the settled sum
+// (#888). Times are on the point's clock. See docs/web/stock.md#shipments.
 
 type Shipment = components["schemas"]["Shipment"];
 type Unit = components["schemas"]["ShipmentLine"]["base_unit"];
-type Direction = (typeof DIRECTIONS)[number];
-type Confirm = "cancel" | "notAccepted";
 type Line = components["schemas"]["ShipmentLine"];
 
 const STATUSES = ["open", "received", "cancelled"] as const;
-const DIRECTIONS = ["both", "in", "out"] as const;
 
-const TONES: Record<Shipment["status"], BadgeTone> = {
+// A point never refuses a shipment: not accepted is a guest's.
+type Status = Exclude<Shipment["status"], "not_accepted">;
+
+const TONES: Record<Status, BadgeTone> = {
   ready: "info",
   on_the_way: "warning",
   received: "positive",
   cancelled: "neutral",
-  not_accepted: "danger",
 };
+
+/** Whether a shipment has not ended: it is received here. */
+function isOpen(x: Shipment): boolean {
+  return x.status === "ready" || x.status === "on_the_way";
+}
 
 /** A day of the API (YYYY-MM-DD) as a date. */
 function dayOf(day: string): Date {
   return new Date(`${day}T00:00:00Z`);
 }
 
-/** `.../points/{point_id}/shipments`: the shipments of the chosen point, in and out. */
+/** `.../points/{point_id}/shipments`: the shipments that come to the chosen point. */
 export function StockShipments() {
   const { orgId = "", pointId = "" } = useParams();
   const t = useT();
@@ -91,32 +92,17 @@ export function StockShipments() {
   const edits = holdsAt(access.data, pointId, "point.stock.edit");
   const prices = holdsAt(access.data, pointId, "point.prices.view");
   const [receiving, setReceiving] = useState<Shipment | undefined>();
-  const [{ status, direction }, set] = useListView({
-    status: STATUSES,
-    direction: DIRECTIONS,
-  });
+  const [{ status }, set] = useListView({ status: STATUSES });
   const [opened, setOpened] = useState<string | undefined>();
-  const [confirm, setConfirm] = useState<
-    { kind: Confirm; shipment: Shipment } | undefined
-  >();
   const shipments = useQuery({
-    queryKey: [
-      "orgs",
-      orgId,
-      "stock",
-      "points",
-      pointId,
-      "shipments",
-      status,
-      direction,
-    ],
+    queryKey: ["orgs", orgId, "stock", "points", pointId, "shipments", status],
     queryFn: async () => {
       const { data, error, response } = await client.GET(
         "/v1/orgs/{org_id}/stock/points/{point_id}/shipments",
         {
           params: {
             path: { org_id: orgId, point_id: pointId },
-            query: { status, direction },
+            query: { status },
           },
         },
       );
@@ -130,30 +116,6 @@ export function StockShipments() {
     queryClient.invalidateQueries({
       queryKey: ["orgs", orgId, "stock", "points", pointId],
     });
-  const step = useMutation({
-    mutationFn: async ({
-      x,
-      action,
-    }: {
-      x: Shipment;
-      action: "send" | "deliver";
-    }) => {
-      const path = { org_id: orgId, point_id: pointId, shipment_id: x.id };
-      const { data, error, response } =
-        action === "send"
-          ? await client.POST(
-              "/v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/send",
-              { params: { path } },
-            )
-          : await client.POST(
-              "/v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/deliver",
-              { params: { path } },
-            );
-      return data ?? refused(response, error);
-    },
-    onSuccess: refresh,
-  });
-
   const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
   const tabs = stockTabs(
@@ -176,29 +138,21 @@ export function StockShipments() {
       timeZone: "UTC",
     }).format(dayOf(day));
   const days = (n: number) => pluralText(language, n, s.days);
-  // To or from whom: the receiving point or the guest going out, the sending point coming in.
-  const whom = (x: Shipment) =>
-    x.direction === "in"
-      ? x.point.name
-      : x.customer === "guest"
-        ? (x.guest_name ?? "")
-        : (x.customer_point?.name ?? "");
-  const title = (x: Shipment) =>
-    fill(x.direction === "in" ? s.from : s.to, { name: whom(x) });
-  const secondary = (x: Shipment) =>
-    [
-      x.direction === "in" ? s.in : s.out,
-      x.order_number === undefined
-        ? undefined
-        : fill(s.orderLine, { number: String(x.order_number) }),
-      x.needed_on === undefined
-        ? undefined
-        : fill(s.forDay, { day: shortDay(x.needed_on) }),
-      x.customer === "guest" ? s.delivery : undefined,
-      x.payment_method === undefined ? undefined : s.paidBy[x.payment_method],
+  // By which request, and the day it is needed; without one, the order and its day.
+  const secondary = (x: Shipment) => {
+    const number = String(x.order_number ?? "");
+    const needed =
+      x.needed_on === undefined ? undefined : shortDay(x.needed_on);
+    if (x.request_id !== undefined && needed !== undefined) {
+      return fill(s.byRequest, { number, needed });
+    }
+    return [
+      fill(s.orderOf, { number, day: shortDay(x.order_date ?? x.since) }),
+      needed === undefined ? undefined : fill(s.forDay, { day: needed }),
     ]
       .filter(Boolean)
       .join(" \u00b7 ");
+  };
   // A received one shows what came, with what was sent beside a line where it is less (#888).
   const what = (x: Shipment) =>
     x.lines
@@ -212,73 +166,41 @@ export function StockShipments() {
           : `${l.name} ${quantity(l.accepted ?? l.quantity, l.base_unit)}`,
       )
       .join(", ");
-  const statusOf = (x: Shipment) => (
-    <Badge tone={TONES[x.status]}>
-      {x.status === "received" && x.customer === "guest"
-        ? s.statuses.delivered
-        : s.statuses[x.status]}
-    </Badge>
-  );
+  const statusOf = (x: Shipment) => {
+    const at: Status = x.status === "not_accepted" ? "cancelled" : x.status;
+    return <Badge tone={TONES[at]}>{s.statuses[at]}</Badge>;
+  };
+  // Since when it waits, to the minute; one received or cancelled says the day.
+  const sinceText = (x: Shipment) => {
+    if (!isOpen(x)) {
+      return shortDay(x.since);
+    }
+    const at = new Date(x.since_at);
+    const timeZone = shipments.data?.timezone;
+    const day = at.toLocaleDateString("sv", { timeZone });
+    return `${shortDay(day)}, ${formatTime(at, locale, timeZone)}`;
+  };
   const since = (x: Shipment) =>
     x.days_waiting === undefined ? (
-      shortDay(x.since)
+      sinceText(x)
     ) : (
-      <span className="text-status-missed-text">{shortDay(x.since)}</span>
+      <span className="text-status-missed-text">{sinceText(x)}</span>
     );
-  const link = (label: string, onClick: () => void) => (
-    <button
-      type="button"
-      className="text-small text-accent-text hover:underline disabled:text-text-muted"
-      disabled={step.isPending}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      onKeyDown={(e) => e.stopPropagation()}
-    >
-      {label}
-    </button>
-  );
-  // The next step: Send a ready one going out, Receive one coming in, Delivered and Not accepted for a guest's.
-  const steps = (x: Shipment): ReactNode[] => {
-    if (!edits) {
-      return [];
-    }
-    const open = x.status === "ready" || x.status === "on_the_way";
-    if (x.direction === "in" && open) {
-      return [link(s.receive, () => setReceiving(x))];
-    }
-    // A guest's delivery on the way is Delivered or Not accepted, the second confirmed.
-    if (
-      x.direction === "out" &&
-      x.customer === "guest" &&
-      x.status === "on_the_way"
-    ) {
-      return [
-        link(s.deliver, () => step.mutate({ x, action: "deliver" })),
-        link(s.notAccepted, () =>
-          setConfirm({ kind: "notAccepted", shipment: x }),
-        ),
-      ];
-    }
-    if (x.direction === "out" && x.status === "ready") {
-      return [link(s.send, () => step.mutate({ x, action: "send" }))];
-    }
-    return [];
-  };
-  const stepsOf = (x: Shipment) => {
-    const all = steps(x);
-    return all.length === 0 ? null : (
-      <span className="inline-flex items-center gap-2">
-        {all.map((n, i) => (
-          <span key={i} className="inline-flex items-center gap-2">
-            {i > 0 && <span className="text-text-muted">·</span>}
-            {n}
-          </span>
-        ))}
-      </span>
-    );
-  };
+  // Receive at one ready or on the way: a forgotten Send does not stop the goods.
+  const stepOf = (x: Shipment) =>
+    edits && isOpen(x) ? (
+      <button
+        type="button"
+        className="self-start text-small text-accent-text hover:underline"
+        onClick={(e) => {
+          e.stopPropagation();
+          setReceiving(x);
+        }}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        {s.receive}
+      </button>
+    ) : null;
 
   const data = shipments.data?.shipments;
   const waiting = (data ?? []).filter((x) => x.days_waiting !== undefined);
@@ -303,7 +225,7 @@ export function StockShipments() {
             scrolls
             onBlock={setBlock}
             columns={[
-              { label: s.fromTo },
+              { label: s.sender },
               { label: s.what },
               { label: s.status },
               { label: s.since },
@@ -313,12 +235,12 @@ export function StockShipments() {
             {data.map((x) => (
               <TableRow key={x.id} onOpen={() => setOpened(x.id)}>
                 <TableCell>
-                  <RowTitle title={title(x)} secondary={secondary(x)} />
+                  <RowTitle title={x.point.name} secondary={secondary(x)} />
                 </TableCell>
                 <TableCell>{what(x)}</TableCell>
                 <TableCell>{statusOf(x)}</TableCell>
                 <TableCell>{since(x)}</TableCell>
-                <TableCell align="right">{stepsOf(x)}</TableCell>
+                <TableCell align="right">{stepOf(x)}</TableCell>
               </TableRow>
             ))}
           </Table>
@@ -335,7 +257,7 @@ export function StockShipments() {
                   className="text-left text-body-strong text-text-primary"
                   onClick={() => setOpened(x.id)}
                 >
-                  {title(x)}
+                  {x.point.name}
                 </button>
                 {statusOf(x)}
               </span>
@@ -343,29 +265,20 @@ export function StockShipments() {
                 className={`text-caption ${x.days_waiting === undefined ? "text-text-muted" : "text-status-missed-text"}`}
               >
                 {[
-                  shortDay(x.since),
+                  sinceText(x),
                   x.days_waiting === undefined
                     ? undefined
                     : fill(s.forDays, { days: days(x.days_waiting) }),
-                  x.customer === "guest" && x.order_number !== undefined
-                    ? fill(s.orderLine, { number: String(x.order_number) })
-                    : undefined,
-                  x.customer === "guest" ? s.delivery : undefined,
-                  x.needed_on === undefined
-                    ? undefined
-                    : fill(s.forDay, { day: shortDay(x.needed_on) }),
+                  secondary(x),
                 ]
                   .filter(Boolean)
                   .join(" \u00b7 ")}
               </span>
               <span className="text-small text-text-primary">{what(x)}</span>
-              {stepsOf(x)}
+              {stepOf(x)}
             </li>
           ))}
         </ul>
-        <p className="text-caption text-text-muted max-md:hidden">
-          {s.footnote}
-        </p>
       </>
     );
   }
@@ -403,8 +316,8 @@ export function StockShipments() {
         )}
         {waiting.map((x) => (
           <Banner key={x.id} tone="warning">
-            {fill(x.direction === "in" ? s.waitingIn : s.waitingOut, {
-              name: whom(x),
+            {fill(s.waitingIn, {
+              name: x.point.name,
               days: days(x.days_waiting ?? 0),
             })}
           </Banner>
@@ -424,20 +337,7 @@ export function StockShipments() {
               onChange={(v) => set({ status: v })}
             />
           </div>
-          <Select
-            aria-label={s.direction}
-            className="w-52 max-md:hidden"
-            value={direction}
-            onChange={(v) => set({ direction: v as Direction })}
-            options={(["both", "in", "out"] as const).map((d) => ({
-              value: d,
-              label: s.directions[d],
-            }))}
-          />
         </div>
-        {step.error !== null && (
-          <Banner tone="error">{message(step.error)}</Banner>
-        )}
         {body}
       </div>
       {shown !== undefined && (
@@ -445,12 +345,8 @@ export function StockShipments() {
           orgId={orgId}
           pointId={pointId}
           shipment={shown}
-          edits={edits}
           prices={prices}
-          title={title(shown)}
-          onCancel={() => setConfirm({ kind: "cancel", shipment: shown })}
           onClose={() => setOpened(undefined)}
-          onSaved={() => void refresh()}
         />
       )}
       {receiving !== undefined && (
@@ -467,45 +363,23 @@ export function StockShipments() {
           }}
         />
       )}
-      {confirm !== undefined && (
-        <ConfirmDialog
-          orgId={orgId}
-          pointId={pointId}
-          kind={confirm.kind}
-          shipment={confirm.shipment}
-          onClose={() => setConfirm(undefined)}
-          onDone={() => {
-            setConfirm(undefined);
-            setOpened(undefined);
-            void refresh();
-          }}
-        />
-      )}
     </section>
   );
 }
 
-/** A shipment in a drawer: its lines, never changed, its order, Cancel; a guest's details until it leaves. */
+/** A shipment in a drawer: its lines, never changed, and its order. */
 function ShipmentDrawer({
   orgId,
   pointId,
   shipment: x,
-  edits,
   prices,
-  title,
-  onCancel,
   onClose,
-  onSaved,
 }: {
   orgId: string;
   pointId: string;
   shipment: Shipment;
-  edits: boolean;
   prices: boolean;
-  title: string;
-  onCancel: () => void;
   onClose: () => void;
-  onSaved: () => void;
 }) {
   const t = useT();
   const s = t.stock.shipments;
@@ -526,84 +400,22 @@ function ShipmentDrawer({
       );
       return data ?? refused(response, error);
     },
-    enabled: prices && x.status === "received" && x.customer === "point",
+    enabled: prices && x.status === "received",
   });
   const full = read.data ?? x;
   const received = x.status === "received";
-  const settles = prices && received && x.customer === "point";
+  const settles = prices && received;
   const quantity = (q: string, unit: Unit) =>
     quantityOf(q, unit, t, language, locale);
-  const [name, setName] = useState(x.guest_name ?? "");
-  const [phone, setPhone] = useState(x.guest_phone ?? "");
-  const [address, setAddress] = useState(x.guest_address ?? "");
-  const [comment, setComment] = useState(x.comment ?? "");
-  const out = x.direction === "out";
-  // A guest's details are corrected by the sender while the delivery is ready, not after it left.
-  const corrects =
-    edits && out && x.customer === "guest" && x.status === "ready";
-  const cancels =
-    edits && out && (x.status === "ready" || x.status === "on_the_way");
-  // The order is at the sending point: this one going out, the other coming in.
-  const sender = out ? pointId : x.point.id;
+  // The order is at the sending point.
   const access = useAccess(orgId);
-  const save = useMutation({
-    mutationFn: async () => {
-      const { data, error, response } = await client.PUT(
-        "/v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/guest",
-        {
-          params: {
-            path: { org_id: orgId, point_id: pointId, shipment_id: x.id },
-          },
-          body: {
-            name: name.trim(),
-            phone: phone.trim(),
-            address: address.trim(),
-            comment: comment.trim(),
-          },
-        },
-      );
-      return data ?? refused(response, error);
-    },
-    onSuccess: onSaved,
-  });
-  const dirty =
-    name !== (x.guest_name ?? "") ||
-    phone !== (x.guest_phone ?? "") ||
-    address !== (x.guest_address ?? "") ||
-    comment !== (x.comment ?? "");
   return (
     <Drawer
-      title={title}
+      title={fill(s.from, { name: x.point.name })}
       {...(x.order_number !== undefined && {
         context: fill(d.order, { number: String(x.order_number) }),
       })}
       onClose={onClose}
-      {...((cancels || corrects) && {
-        footer: (
-          <>
-            {cancels && (
-              <Button variant="danger" onClick={onCancel}>
-                {d.cancel}
-              </Button>
-            )}
-            {corrects && (
-              <Button
-                variant="primary"
-                disabled={
-                  !dirty ||
-                  save.isPending ||
-                  name.trim() === "" ||
-                  phone.trim() === "" ||
-                  address.trim() === ""
-                }
-                onClick={() => save.mutate()}
-              >
-                {d.save}
-              </Button>
-            )}
-          </>
-        ),
-      })}
     >
       <div className="flex flex-col gap-5">
         <Table
@@ -643,128 +455,16 @@ function ShipmentDrawer({
             </tr>
           )}
         </Table>
-        {x.order_id !== undefined && seesSalesAt(access.data, sender) && (
+        {x.order_id !== undefined && seesSalesAt(access.data, x.point.id) && (
           <Link
-            to={
-              x.customer === "guest"
-                ? guestOrderPath(orgId, sender, x.order_id)
-                : pointOrderPath(orgId, sender, x.order_id)
-            }
+            to={pointOrderPath(orgId, x.point.id, x.order_id)}
             className="self-start text-small text-accent-text hover:underline"
           >
             {d.openOrder}
           </Link>
         )}
-        {x.customer === "guest" && (
-          <div className="flex flex-col gap-4">
-            <h3 className="text-h3 text-text-primary">{d.guest}</h3>
-            <Input
-              label={d.name}
-              maxLength={100}
-              value={name}
-              disabled={!corrects}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <Input
-              label={d.phone}
-              type="tel"
-              maxLength={30}
-              value={phone}
-              disabled={!corrects}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-            <Input
-              label={d.address}
-              maxLength={300}
-              value={address}
-              disabled={!corrects}
-              onChange={(e) => setAddress(e.target.value)}
-            />
-            <Input
-              label={d.comment}
-              maxLength={500}
-              value={comment}
-              disabled={!corrects}
-              onChange={(e) => setComment(e.target.value)}
-            />
-          </div>
-        )}
-        {save.error !== null && (
-          <Banner tone="error">{message(save.error)}</Banner>
-        )}
       </div>
     </Drawer>
-  );
-}
-
-/** Cancel the shipment or Not accepted, confirmed. */
-function ConfirmDialog({
-  orgId,
-  pointId,
-  kind,
-  shipment: x,
-  onClose,
-  onDone,
-}: {
-  orgId: string;
-  pointId: string;
-  kind: Confirm;
-  shipment: Shipment;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const t = useT();
-  const s = t.stock.shipments;
-  const words = {
-    cancel: { title: s.cancelTitle, text: s.cancelText, go: s.cancelConfirm },
-    notAccepted: {
-      title: s.notAcceptedTitle,
-      text: s.notAcceptedText,
-      go: s.notAcceptedConfirm,
-    },
-  }[kind];
-  const run = useMutation({
-    mutationFn: async () => {
-      const path = { org_id: orgId, point_id: pointId, shipment_id: x.id };
-      const { data, error, response } =
-        kind === "cancel"
-          ? await client.POST(
-              "/v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/cancel",
-              { params: { path } },
-            )
-          : await client.POST(
-              "/v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/not-accepted",
-              { params: { path } },
-            );
-      return data ?? refused(response, error);
-    },
-    onSuccess: onDone,
-  });
-  return (
-    <Modal
-      kind="confirm"
-      title={words.title}
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose}>{s.keep}</Button>
-          <Button
-            variant="danger"
-            disabled={run.isPending}
-            onClick={() => run.mutate()}
-          >
-            {words.go}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <p className="text-body text-text-secondary">{words.text}</p>
-        {run.error !== null && (
-          <Banner tone="error">{message(run.error)}</Banner>
-        )}
-      </div>
-    </Modal>
   );
 }
 

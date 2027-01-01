@@ -43,7 +43,11 @@ const kitchen = {
   edit: false,
 };
 
-function stub(points: unknown[], rights = ["point.sales.edit"]) {
+function stub(
+  points: unknown[],
+  rights = ["point.sales.edit"],
+  more: Record<string, unknown> = {},
+) {
   vi.mocked(token).mockResolvedValue("t1");
   return stubGet({
     "/v1/me/organisations": { platform: false, organisations: [coffee] },
@@ -58,6 +62,7 @@ function stub(points: unknown[], rights = ["point.sales.edit"]) {
       point_orders: [],
       count: 3,
     },
+    ...more,
   });
 }
 
@@ -102,6 +107,47 @@ test("without sales.edit at the point there is no New order, and its address ope
   await within(nav).findByRole("link", { name: "In progress 3" });
   expect(screen.queryByRole("button", { name: "New order" })).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("Shipments says how many have not ended, at a point that ships or while any is left there (#1368)", async () => {
+  const key = "/v1/orgs/{org_id}/sales/points/{point_id}/shipments";
+  const tab = (name: string) =>
+    within(screen.getByRole("navigation", { name: "Sales" })).queryByRole(
+      "link",
+      { name },
+    );
+  stub([kitchen], undefined, { [key]: { timezone: "UTC", shipments: [] } });
+  renderAt("/orgs/o1/points/m2/sales", { sales: true });
+  await waitFor(() =>
+    expect(tab("Shipments 0")?.getAttribute("href")).toBe(
+      "/orgs/o1/points/m2/sales/shipments",
+    ),
+  );
+  cleanup();
+  // Shipment is off and nothing is left.
+  stub([gedimino], undefined, { [key]: { timezone: "UTC", shipments: [] } });
+  renderAt("/orgs/o1/points/m1/sales", { sales: true });
+  await waitFor(() => expect(tab("In progress 3")).not.toBeNull());
+  expect(screen.queryByRole("link", { name: /^Shipments/ })).toBeNull();
+  cleanup();
+  // Shipment is off and one is still on the way.
+  const left = {
+    id: "h1",
+    direction: "out",
+    point: { id: "m1", name: "Gedimino 12" },
+    customer: "point",
+    customer_point: { id: "m2", name: "Kitchen" },
+    lines: [],
+    status: "on_the_way",
+    since: "2026-12-01",
+    since_at: "2026-12-01T09:20:00Z",
+    created_at: "2026-12-01T09:20:00Z",
+  };
+  stub([gedimino], undefined, {
+    [key]: { timezone: "UTC", shipments: [left] },
+  });
+  renderAt("/orgs/o1/points/m1/sales", { sales: true });
+  await waitFor(() => expect(tab("Shipments 1")).not.toBeNull());
 });
 
 test("in Russian the tabs follow the glossary", async () => {

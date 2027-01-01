@@ -3,13 +3,14 @@
 -- requests.payment_method and requests.paid_on stay. See docs/operations/selling/orders.md.
 --
 -- Before the drop, the guests' orders that have no row in order_transactions get theirs, as 00047 filled it: the version
--- before the table may have written one after that fill, while the two ran side by side. An order that has a row is left
--- as it is, so no sum of a past day or month changes. For the same reason a delivery completed between 00035 and the
--- release of sales, which has no day it was paid and is in no sum, still gets no payment, as in 00047; its method stays
--- in the audit record of its completion.
+-- before the table may have written one after that fill, while the two ran side by side. An order that has its payment is
+-- left as it is, so no sum of a past day or month changes. For the same reason a delivery completed between 00035 and
+-- the release of sales, which has no day it was paid and is in no sum, still gets no payment, as in 00047; its method
+-- stays in the audit record of its completion. Production holds none (the owner, 2027-01-01).
 --
 -- Down adds the columns again with their checks, from_stock empty, and fills the method and the day from the payments.
--- No money is lost: the rows keep it. See docs/operations/selling/order-transactions.md.
+-- No money is lost: the rows keep it. A completed order without a payment, as such a delivery, comes back without a
+-- method, and Down of 00048 then refuses. See docs/operations/selling/order-transactions.md.
 
 -- +goose Up
 -- The refunds first: an order that has no row yet is told by having none at all.

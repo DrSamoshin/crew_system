@@ -762,8 +762,8 @@ type saleWrite struct {
 }
 
 // writeSaleOrder writes a guest's order paid and open, on w.day, with its lines, tags and comment, and records
-// it. Its total is the sum of the lines and a delivery's price; each line takes from stock all of a product kept
-// in stock and nothing of one made by its recipe. It answers the order's id and the fields it was recorded with.
+// it. Its total is the sum of the lines and a delivery's price. It answers the order's id and the fields it was
+// recorded with.
 func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change,
 	pointID pgtype.UUID, w saleWrite, now time.Time) (pgtype.UUID, audit.Fields, error) {
 	none := pgtype.UUID{}
@@ -780,9 +780,8 @@ func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, chang
 		return none, nil, fmt.Errorf("stock: lock the point: %w", err)
 	}
 	params := db.InsertGuestOrderParams{PointID: pointID, OccurredOn: pgtype.Date{Time: w.day, Valid: true},
-		Type: w.kind, PaymentMethod: pgtype.Text{String: w.method, Valid: true},
-		PaidOn: pgtype.Date{Time: w.paidOn, Valid: true}, Total: totalN, RequestID: w.requestID,
-		CreatedBy: s.UserID, Now: ts(now)}
+		Type: w.kind, Total: totalN,
+		RequestID: w.requestID, CreatedBy: s.UserID, Now: ts(now)}
 	if w.delivery != nil {
 		price, err := numeric(w.deliveryPrice, 2)
 		if err != nil {
@@ -798,8 +797,8 @@ func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, chang
 	}
 	change.Target("orders", row.ID)
 	created := audit.Fields{"point_id": pointID, "number": row.Number, "occurred_on": w.day.Format(time.DateOnly),
-		"type": w.kind, "customer": CustomerGuest, "status": OrderOpen, "payment_method": w.method,
-		"paid_on": w.paidOn.Format(time.DateOnly), "total": total.StringFixed(2), "created_by": s.UserID,
+		"type": w.kind, "customer": CustomerGuest, "status": OrderOpen,
+		"total": total.StringFixed(2), "created_by": s.UserID,
 		"comment": w.comment, "tag_ids": w.tags}
 	if w.delivery != nil {
 		created["guest_name"], created["guest_phone"], created["guest_address"] = w.delivery.Name,
@@ -823,12 +822,8 @@ func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, chang
 		}
 	}
 	for i, l := range w.lines {
-		fromStock := decimal.Zero
-		if l.card.IsStored {
-			fromStock = l.quantity
-		}
 		fields := audit.Fields{"order_id": row.ID, "position": i + 1, "product_id": l.card.ID,
-			"quantity": l.quantity.StringFixed(4), "from_stock": fromStock.StringFixed(4), "name": l.card.Name,
+			"quantity": l.quantity.StringFixed(4), "name": l.card.Name,
 			"category_name": l.card.CategoryName, "unit_price": l.price.StringFixed(2),
 			"total": l.total.StringFixed(2)}
 		params := db.InsertGuestOrderLineParams{}
@@ -856,10 +851,6 @@ func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, chang
 		if err != nil {
 			return none, nil, err
 		}
-		fs, err := numeric(fromStock, 4)
-		if err != nil {
-			return none, nil, err
-		}
 		price, err := numeric(l.price, 2)
 		if err != nil {
 			return none, nil, err
@@ -869,7 +860,7 @@ func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, chang
 			return none, nil, err
 		}
 		params.OrderID, params.Position, params.ProductID, params.Quantity = row.ID, int32(i+1), l.card.ID, qn
-		params.FromStock, params.Name = fs, pgtype.Text{String: l.card.Name, Valid: true}
+		params.Name = pgtype.Text{String: l.card.Name, Valid: true}
 		params.CategoryName = pgtype.Text{String: l.card.CategoryName, Valid: true}
 		params.UnitPrice, params.Total, params.Now = price, lt, ts(now)
 		id, err := q.InsertGuestOrderLine(ctx, params)

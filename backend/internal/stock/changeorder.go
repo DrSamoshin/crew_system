@@ -34,11 +34,15 @@ type OrderChangeDraft struct {
 	Ship ShipOrderDraft
 }
 
-// ChangeOrder changes an open order of the point, of either type. It needs point.stock.edit and is
-// recorded: the order's row before and after, and its lines replaced.
+// ChangeOrder changes an open order of the point, of either type. An order to stock needs point.stock.edit, one to
+// ship point.sales.edit (shipEdit, #1367). It is recorded: the order's row before and after, and its lines replaced.
 func ChangeOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	d OrderChangeDraft, now time.Time) (Order, error) {
-	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	right := access.PointStockEdit
+	if d.Type == OrderTypeShipment {
+		right = shipEdit(ctx)
+	}
+	g, err := s.Can(right, access.PointResource{ID: pointID, OrgID: s.OrgID})
 	if err != nil {
 		return Order{}, err
 	}
@@ -63,6 +67,16 @@ func ChangeOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		}
 		if err != nil {
 			return fmt.Errorf("stock: find the order: %w", err)
+		}
+		// The right was checked for the type sent: an order of the other one is not found without its own.
+		if d.Type != o.Type {
+			views, err := orderViews(ctx, s, pointID)
+			if err != nil {
+				return err
+			}
+			if !views.sees(o.Type) {
+				return access.ErrNotFound
+			}
 		}
 		if o.Status != OrderOpen {
 			return ErrOrderNotOpen
@@ -183,8 +197,8 @@ func changeToStock(ctx context.Context, q *db.Queries, s *access.Subject, change
 		"comment": nil, "total": nil}, nil
 }
 
-// changeToShip changes an order to ship, checked as OpenShipmentOrder checks a new one, the order
-// itself left out of the reserve; a guest's line of a product the order already priced keeps its price.
+// changeToShip changes an order to ship, checked as OpenShipmentOrder checks a new one; a guest's line of a product
+// the order already priced keeps its price.
 func changeToShip(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change, pointID pgtype.UUID,
 	o db.LockOrderOfTypesRow, before []db.OrderLinesRow, d ShipOrderDraft, day time.Time,
 	now time.Time) (audit.Fields, error) {
@@ -198,7 +212,7 @@ func changeToShip(ctx context.Context, q *db.Queries, s *access.Subject, change 
 	if toGuest == d.CustomerPointID.Valid {
 		return nil, ErrOrderCustomer
 	}
-	// With sales an order to ship in Stock is for another point only (#1124).
+	// With sales an order to ship changed here is for another point only (#1124).
 	if salesOn(ctx) && toGuest {
 		return nil, ErrOrderGuestInSales
 	}
@@ -222,7 +236,7 @@ func changeToShip(ctx context.Context, q *db.Queries, s *access.Subject, change 
 			}
 		}
 	}
-	lines, err := shipLines(ctx, q, s, pointID, d.Lines, toGuest, day, &shipChange{orderID: o.ID, prices: kept})
+	lines, err := shipLines(ctx, q, s, pointID, d.Lines, toGuest, day, &shipChange{prices: kept})
 	if err != nil {
 		return nil, err
 	}
@@ -278,11 +292,8 @@ func writeShipLines(ctx context.Context, q *db.Queries, change *audit.Change, or
 		if lp.Quantity, err = numeric(l.quantity, 4); err != nil {
 			return err
 		}
-		if lp.FromStock, err = numeric(l.ready, 4); err != nil {
-			return err
-		}
 		fields := audit.Fields{"order_id": orderID, "position": i + 1, "product_id": l.card.ID,
-			"quantity": l.quantity.StringFixed(4), "from_stock": l.ready.StringFixed(4)}
+			"quantity": l.quantity.StringFixed(4)}
 		if toGuest {
 			if lp.UnitPrice, err = numeric(l.price, 2); err != nil {
 				return err

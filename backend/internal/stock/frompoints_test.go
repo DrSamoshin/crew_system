@@ -200,7 +200,7 @@ func receiptOfOwn(t *testing.T, sales bool) {
 	q := db.New(pool)
 	toStock(t, pool)
 	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit", "point.stock.view",
-		"point.prices.view")
+		"point.prices.view", "point.sales.edit")
 	sender, receiver := uuid(t, mira), uuid(t, soho)
 	flour := productID(t, pool, "flour")
 	if _, err := pool.Exec(plain, `UPDATE points SET orders_shipment = true WHERE id = $1`, sender); err != nil {

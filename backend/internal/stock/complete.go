@@ -252,14 +252,14 @@ func madeOf(ctx context.Context, q *db.Queries, s *access.Subject, lines []Order
 //
 // With shipments (the shipments feature, #926) an order to ship is completed too (completeShipmentOrder): it
 // takes no made quantities, and a guest's takes how it was paid, payment; it answers the order with its
-// shipment.
+// shipment. With the sales feature it needs point.sales.edit instead (#1367).
 func CompleteOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	lines []OrderLineDraft, payment string, shipments bool, now time.Time) (Order, error) {
-	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	rights, err := requestRights(ctx, s, pointID)
 	if err != nil {
 		return Order{}, err
 	}
-	op := audit.Operation{Action: ActionCompleteOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+	op := audit.Operation{Action: ActionCompleteOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(access.Grant{}),
 		PointID: pointID}
 	request := map[string]any{"point_id": pointID, "order_id": orderID, "made": draftsOf(lines)}
 	if payment != "" {
@@ -277,6 +277,9 @@ func CompleteOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 			if err != nil {
 				return fmt.Errorf("stock: find the order: %w", err)
 			}
+			if err := rights.allowOrder(ctx, change, head.Type); err != nil {
+				return err
+			}
 			if head.Type == OrderTypeShipment {
 				day, err := pointToday(ctx, q, s, pointID, now)
 				if err != nil {
@@ -292,6 +295,9 @@ func CompleteOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 				out.Short = short
 				return nil
 			}
+		}
+		if err := rights.allowOrder(ctx, change, OrderTypeToStock); err != nil {
+			return err
 		}
 		if payment != "" {
 			return ErrRequestPaymentMethod

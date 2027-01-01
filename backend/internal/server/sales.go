@@ -290,10 +290,44 @@ func (s *Server) GetSaleDay(w http.ResponseWriter, r *http.Request, orgID api.Or
 	for _, o := range got.Orders {
 		out.Orders = append(out.Orders, saleOrderToAPI(o))
 	}
+	out.PointOrders = pointOrdersToAPI(got.PointOrders)
 	writeJSON(w, http.StatusOK, out)
 }
 
-// ListSaleOrders answers the guests' orders in progress at a point (#1121).
+func pointOrdersToAPI(orders []stock.Order) []api.Order {
+	out := make([]api.Order, 0, len(orders))
+	for _, o := range orders {
+		out = append(out, orderToAPI(o))
+	}
+	return out
+}
+
+// GetForPoint answers what an order for another point is written from: the points and the products (#1367).
+func (s *Server) GetForPoint(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.ReadForPoint(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.ForPoint{Points: make([]api.NamedCard, 0, len(got.Points)),
+		Products: make([]api.ForPointProduct, 0, len(got.Products))}
+	for _, p := range got.Points {
+		out.Points = append(out.Points, api.NamedCard{Id: p.ID.Bytes, Name: p.Name})
+	}
+	for _, p := range got.Products {
+		out.Products = append(out.Products, api.ForPointProduct{Id: p.ID.Bytes, Name: p.Name,
+			BaseUnit: api.ForPointProductBaseUnit(p.BaseUnit), CategoryId: p.CategoryID.Bytes,
+			CategoryName: p.CategoryName, Available: p.Available})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ListSaleOrders answers the orders in progress at a point: the guests' (#1121) and those for other points (#1367).
 func (s *Server) ListSaleOrders(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
 	subject := s.salesSubject(w, r, orgID)
 	if subject == nil {
@@ -304,7 +338,14 @@ func (s *Server) ListSaleOrders(w http.ResponseWriter, r *http.Request, orgID ap
 		fail(w, r, err)
 		return
 	}
-	out := api.SaleOrderList{Orders: make([]api.SaleOrder, 0, len(got)), Count: len(got)}
+	points, err := stock.PointOrdersInProgress(r.Context(), s.orgs.Pool, subject,
+		pgtype.UUID{Bytes: pointID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.SaleOrderList{Orders: make([]api.SaleOrder, 0, len(got)), PointOrders: pointOrdersToAPI(points),
+		Count: len(got) + len(points)}
 	for _, o := range got {
 		out.Orders = append(out.Orders, saleOrderToAPI(o))
 	}

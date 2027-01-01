@@ -33,6 +33,7 @@ import { DesignEquipment } from "./pages/DesignEquipment";
 import { EquipmentCard } from "./pages/EquipmentCard";
 import { Catalogue } from "./pages/Catalogue";
 import { SalesLanding, SalesNewAddress, SalesPage } from "./pages/Sales";
+import { SalesPointOrder } from "./pages/SalesPointOrder";
 import { CatalogueCard } from "./pages/CatalogueCard";
 import { CatalogueCategories } from "./pages/CatalogueCategories";
 import { CatalogueCategory } from "./pages/CatalogueCategory";
@@ -458,6 +459,11 @@ export function routes(flags: Flags): RouteObject[] {
                 {
                   path: "points/:pointId/sales/completed",
                   element: <SalesPage tab="completed" />,
+                },
+                // An order for another point, while it is open (#1367).
+                {
+                  path: "points/:pointId/sales/orders/:orderId",
+                  element: <SalesPointOrder />,
                 },
               ]
             : []),

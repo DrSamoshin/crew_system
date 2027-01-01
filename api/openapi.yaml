@@ -5051,7 +5051,10 @@ paths:
         completed — made, and with point.prices.view the material cost of a
         completed one, the amount its products came in at. An open order
         answers no made quantity and no cost, a cancelled one what it made if
-        it was completed and no cost. See docs/web/stock.md#orders.
+        it was completed and no cost. With the sales feature (#1367) the list
+        holds what the point makes for its own stock; orders to ship, those for
+        other points, are listed only when asked for by type, and need
+        point.sales.view instead. See docs/web/stock.md#orders.
       security:
         - bearer: []
       parameters:
@@ -5067,7 +5070,8 @@ paths:
           in: query
           required: false
           description: >-
-            Of one type; all types when absent. With the shipments feature
+            Of one type; all types when absent, and with the sales feature
+            orders to stock (#1367). With the shipments feature
             orders to ship are listed too, with for whom, the day needed, per
             line what was asked, and what it brings;
             without it shipment lists none
@@ -5114,6 +5118,10 @@ paths:
         product without a recipe the rest is missing. A guest's line
         keeps the external price at the point today. date and made are not
         taken. An ingredient short is a warning in the answer, not a refusal.
+        With the sales feature an order to ship needs point.sales.edit instead
+        of point.stock.edit, and with complete it is opened and completed in
+        one act, as completeOrder completes it: refused whole when completing
+        is (#1367).
         See docs/operations/selling/order.md#from-a-request-or-without-one.
       security:
         - bearer: []
@@ -5152,7 +5160,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. For an order to ship: the point does not have the order type Shipment, a product is not a shown one kept in stock, or has no external price at the point for a guest; of a product without a recipe the rest is missing and does not refuse it (#954). Codes: `order_not_shipment`, `request_product`, `request_no_price`. With the sales feature an order to ship is for another point only: a delivery is written in Sales (#1124). Code: `order_guest_in_sales`
+            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. For an order to ship: the point does not have the order type Shipment, a product is not a shown one kept in stock, or has no external price at the point for a guest; of a product without a recipe the rest is missing and does not refuse it (#954). Codes: `order_not_shipment`, `request_product`, `request_no_price`. With the sales feature an order to ship is for another point only: a delivery is written in Sales (#1124). Code: `order_guest_in_sales`. Opened and completed in one act, a product without a recipe is missing, each named (`products`): `order_missing`
           content:
             application/json:
               schema:
@@ -5174,7 +5182,9 @@ paths:
         as docs/operations/catalog/pricing.md gives it, the material cost of one
         kilogram, litre or piece and of each line, the total, and the
         ingredients with no price named. For a completed or cancelled order
-        what its movements took and what its products came in at.
+        what its movements took and what its products came in at. With the
+        sales feature an order to ship needs point.sales.view instead of
+        point.stock.view (#1367).
       security:
         - bearer: []
       parameters:
@@ -5235,8 +5245,9 @@ paths:
         sent as it is: an order to ship is not made one to stock, nor the other
         way (#1365). A guest's line of a product
         the order already priced keeps its price. The request it came from is
-        never changed. It answers the order as getOrder does and is recorded
-        in the audit log. See
+        never changed. With the sales feature an order to ship needs
+        point.sales.edit instead of point.stock.edit (#1367). It answers the
+        order as getOrder does and is recorded in the audit log. See
         docs/operations/selling/order.md#an-open-order.
       security:
         - bearer: []
@@ -5379,7 +5390,9 @@ paths:
         none) and the order's total their sum. It creates the order's
         shipment, ready, with exactly its lines. Refused, each line named,
         while a product without a recipe is missing; an ingredient short
-        only warns. See docs/operations/selling/order.md#completing-an-order.
+        only warns. With the sales feature an order to ship needs
+        point.sales.edit instead of point.stock.edit (#1367). See
+        docs/operations/selling/order.md#completing-an-order.
       security:
         - bearer: []
       parameters:
@@ -5447,7 +5460,8 @@ paths:
         With the shipments feature (#925) an open order to ship is cancelled
         too: it frees its reserve and moves nothing, and the request it came
         from stays accepted with no live order; a completed one is not
-        (`order_not_open`).
+        (`order_not_open`). With the sales feature it needs point.sales.edit
+        instead of point.stock.edit (#1367).
       security:
         - bearer: []
       parameters:
@@ -5490,11 +5504,12 @@ paths:
       operationId: shipOrderAgain
       summary: Ships a completed order again
       description: >-
-        Needs point.stock.edit at the point; the shipments feature. A completed
+        Needs point.stock.edit at the point, with the sales feature
+        point.sales.edit instead (#1367); the shipments feature. A completed
         order to ship whose latest shipment was cancelled or not accepted gets
         a new ready shipment holding its lines less what was refunded; one
         refunded whole is refused. With the sales feature a guest's delivery is
-        shipped again in Sales (shipSaleOrderAgain) and refused here with
+        shipped again by shipSaleOrderAgain and refused here with
         `order_guest_in_sales` (#1154). It answers the order and is recorded in
         the audit log (#927). See
         docs/operations/transfers/shipment-and-receipt.md#statuses.
@@ -5552,9 +5567,9 @@ paths:
         repeated until nothing is left. Refused while the order's shipment is
         ready or on the way, and for an order whose shipment another point
         received; a guest's delivered one is refunded. It answers the order
-        and is recorded in the audit log (#927). With the sales feature a
-        guest's order is refunded with point.sales.edit instead of
-        point.stock.edit, and a reason of up to 300 characters may be given,
+        and is recorded in the audit log (#927). With the sales feature an
+        order is refunded with point.sales.edit instead of
+        point.stock.edit (#1367), and a reason of up to 300 characters may be given,
         the same on every row (#1123); how the money was given back is said
         too, and may differ from how it was paid (#1364). See
         docs/operations/selling/refunds.md#any-completed-order-whole-or-in-part.
@@ -5991,7 +6006,8 @@ paths:
       operationId: getToMake
       summary: What is ordered from a point for a day
       description: >-
-        Needs point.stock.view at the point; the shipments feature. At a point
+        Needs point.stock.view at the point, with the sales feature
+        point.sales.view instead (#1367); the shipments feature. At a point
         with the order type Shipment or To stock. Calculated, never entered,
         from the point's open orders (#1365): for the day — the point's today
         when not given — each product the orders for guests and for other
@@ -6024,7 +6040,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
-            Not found — no such point, no stock right at the point, or the
+            Not found — no such point, no right at the point, or the
             feature is not released
           content:
             application/json:
@@ -6551,6 +6567,41 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/for-a-point:
+    get:
+      operationId: getForPoint
+      summary: What an order for another point is written from
+      description: >-
+        Needs point.sales.edit at the point; the sales feature; neither
+        point.stock.view nor org.points.view. The other points of the
+        organisation that are open, by name, and its shown products kept in
+        stock, by name, each with its category and how much of it is available
+        at the point: on hand less the reserve, never below zero. No other
+        balance is shown (#1367). See docs/web/sales.md#new-order.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      responses:
+        "200":
+          description: The points and the products
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForPoint"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no sales.edit at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/sales/points/{point_id}/completed:
     get:
       operationId: getSaleDay
@@ -6567,7 +6618,9 @@ paths:
         many orders were paid, and cash, card and transfer apart: a payment
         under the method it was paid by, a refund under the method it was
         given back by. The filter by payment is the method the order was paid
-        by. No cost. See
+        by. No cost. Beside them the orders for other points completed on the
+        day, and those cancelled while open on it (#1367): they are in none of
+        the figures, and a filter by payment or tag leaves them out. See
         docs/web/sales.md#completed.
       security:
         - bearer: []
@@ -6592,7 +6645,8 @@ paths:
           required: false
           schema:
             type: string
-            enum: [on_site, takeaway, shipment]
+            enum: [on_site, takeaway, shipment, point]
+          description: point leaves the orders for other points only
         - name: payment
           in: query
           required: false
@@ -7034,12 +7088,13 @@ paths:
   /v1/orgs/{org_id}/sales/points/{point_id}/orders:
     get:
       operationId: listSaleOrders
-      summary: The guests' orders in progress at a point
+      summary: The orders in progress at a point
       description: >-
         Needs point.sales.view at the point; the sales feature. The guests'
         orders on site or to go that are in progress, the oldest first — an
         earlier day before all, each with its date — with their lines, tags
-        and comment, and how many there are. No cost. See
+        and comment; the open orders for other points, the oldest first, each
+        as getOrder answers it (#1367); and how many there are in all. See
         docs/web/sales.md#in-progress.
       security:
         - bearer: []
@@ -15122,6 +15177,38 @@ components:
         price:
           type: string
           description: The external price of a kilogram, litre or piece, two decimals
+    ForPoint:
+      type: object
+      required: [points, products]
+      properties:
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedCard"
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/ForPointProduct"
+    ForPointProduct:
+      type: object
+      required: [id, name, base_unit, category_id, category_name, available]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        category_id:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+        available:
+          type: string
+          description: At the point, in the base unit, four decimals, never below zero
     SaleProductList:
       type: object
       required: [products]
@@ -15298,7 +15385,7 @@ components:
             $ref: "#/components/schemas/SaleTag"
     SaleDay:
       type: object
-      required: [date, orders, sum, count, cash, card, transfer]
+      required: [date, orders, point_orders, sum, count, cash, card, transfer]
       properties:
         date:
           type: string
@@ -15308,6 +15395,13 @@ components:
           description: Completed on the day, the latest first
           items:
             $ref: "#/components/schemas/SaleOrder"
+        point_orders:
+          type: array
+          description: >-
+            Those for other points, completed or cancelled while open on the
+            day, the latest first; in none of the figures (#1367)
+          items:
+            $ref: "#/components/schemas/Order"
         sum:
           type: string
           description: Paid on the day less refunded on the day, two decimals
@@ -15322,12 +15416,17 @@ components:
           type: string
     SaleOrderList:
       type: object
-      required: [orders, count]
+      required: [orders, point_orders, count]
       properties:
         orders:
           type: array
           items:
             $ref: "#/components/schemas/SaleOrder"
+        point_orders:
+          type: array
+          description: Those for other points, the oldest first (#1367)
+          items:
+            $ref: "#/components/schemas/Order"
         count:
           type: integer
           description: How many are in progress
@@ -15635,6 +15734,11 @@ components:
             one step, as completeOrder does
           items:
             $ref: "#/components/schemas/OrderLineDraft"
+        complete:
+          type: boolean
+          description: >-
+            Of an order to ship for a point: opened and completed in one act
+            (#1367)
     OrderChange:
       type: object
       required: [type, lines]
@@ -15752,7 +15856,10 @@ components:
           description: What leaves stock, in the base unit, four decimals
         on_hand:
           type: string
-          description: For an open order, what is on hand before it, four decimals
+          description: >-
+            For an open order, what is on hand before it, four decimals; of an
+            order to ship with the sales feature only with point.stock.view, as
+            stays is (#1367)
         stays:
           type: string
           description: For an open order, what stays after it, four decimals; may be negative
@@ -15827,7 +15934,9 @@ components:
         cancelled_at:
           type: string
           format: date-time
-          description: When a completed order was cancelled
+          description: >-
+            When a completed order to stock was cancelled, or an order to ship
+            while it was open
         cancelled_by_name:
           type: string
           description: Who cancelled a completed order
@@ -15835,6 +15944,20 @@ components:
           type: string
           enum: [to_stock, shipment]
           description: With the shipments feature
+        created_at:
+          type: string
+          format: date-time
+          description: Of an order to ship, when it was opened (#1367)
+        requested_by_name:
+          type: string
+          description: Of an order to ship from a request, who wrote the request (#1367)
+        shipped:
+          type: array
+          description: >-
+            Of a completed order to ship, what its latest shipment carries
+            (#1367)
+          items:
+            $ref: "#/components/schemas/ShippedLine"
         customer:
           type: string
           enum: [point, guest]
@@ -15907,6 +16030,24 @@ components:
           type: string
           format: date
           description: The day a guest's delivery price was given back
+    ShippedLine:
+      type: object
+      required: [product_id, name, base_unit, sent]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        sent:
+          type: string
+          description: In the base unit, four decimals
+        came:
+          type: string
+          description: Once it was received, how much came; in the base unit, four decimals
     OrderRefund:
       type: object
       required: [id, product_id, name, base_unit, quantity, back_in_stock, date]
@@ -15928,6 +16069,15 @@ components:
         total:
           type: string
           description: Its share of the line's sum, two decimals; absent when the line has none
+        reason:
+          type: string
+          description: The reason given, absent when none was (#1367)
+        refunded_at:
+          type: string
+          format: date-time
+        refunded_by_name:
+          type: string
+          description: Who made it; absent of one the system wrote
         back_in_stock:
           type: boolean
         date:

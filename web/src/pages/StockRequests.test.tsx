@@ -12,13 +12,7 @@ import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { keepsPlace, pinnedOnPhone, scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
-import {
-  choices,
-  choose,
-  chooseWithSearch,
-  offered,
-  shown,
-} from "../test/select";
+import { choices, chooseWithSearch, offered, shown } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -114,43 +108,6 @@ const closed = {
   ],
 };
 
-const plan = {
-  date: "2026-12-02",
-  products: [
-    {
-      product_id: "p1",
-      name: "Croissant",
-      base_unit: "pcs",
-      quantity: "55.0000",
-      orders: [
-        {
-          order_id: "o1",
-          number: 1,
-          type: "shipment",
-          customer: "point",
-          customer_point: { id: "g1", name: "Gedimino" },
-          quantity: "30.0000",
-        },
-        {
-          order_id: "o2",
-          number: 2,
-          type: "shipment",
-          customer: "guest",
-          guest_name: "Mantas",
-          quantity: "24.0000",
-        },
-        {
-          order_id: "o3",
-          number: 3,
-          type: "takeaway",
-          customer: "guest",
-          quantity: "1.0000",
-        },
-      ],
-    },
-  ],
-};
-
 function stub(rights = ["point.stock.edit"], point: object = kitchen) {
   vi.mocked(token).mockResolvedValue("t1");
   const answers: Record<string, unknown> = {
@@ -161,7 +118,6 @@ function stub(rights = ["point.stock.edit"], point: object = kitchen) {
       points: [{ point_id: "m1", rights }],
     },
     "/v1/orgs/{org_id}/stock/points": [point],
-    "/v1/orgs/{org_id}/stock/points/{point_id}/to-make": plan,
     "/v1/orgs/{org_id}/stock/points/{point_id}/balances": {
       products: [
         {
@@ -263,77 +219,6 @@ test("Requests is a tab only with the shipments feature", async () => {
     shipments: true,
   });
   await screen.findByRole("link", { name: "Requests" });
-});
-
-test("Ordered: each product, how much and for whom; it opens the orders and does not say what to make", async () => {
-  stub();
-  renderAt("/orgs/o1/points/m1/requests", {
-    stock: true,
-    ordersToStock: true,
-    shipments: true,
-  });
-
-  await screen.findAllByRole("link", { name: "Order 1, Gedimino: 30" });
-  screen.getByRole("heading", { name: "Ordered" });
-  const [ordered] = screen.getAllByRole("table") as [HTMLElement];
-  expect(
-    within(ordered)
-      .getAllByRole("columnheader")
-      .map((h) => h.textContent),
-  ).toEqual(["Product", "How many", "For whom"]);
-  const row = within(ordered).getByText("Croissant").closest("tr");
-  within(row as HTMLElement).getByText("55 pcs");
-  // Each order it comes from opens; a guest without a name is named by the type of the order.
-  expect(
-    within(row as HTMLElement)
-      .getByRole("link", { name: "Order 1, Gedimino: 30" })
-      .getAttribute("href"),
-  ).toBe("/orgs/o1/points/m1/orders/o1");
-  within(row as HTMLElement).getByText("Order 2, Mantas: 24");
-  within(row as HTMLElement).getByText("Order 3, Takeaway: 1");
-
-  // The day is one of seven, in a short list without search.
-  const day = screen.getByRole("combobox", { name: "Day" });
-  const [today] = choices(day);
-  expect(choices(day)).toHaveLength(7);
-  await choose(day, today as string);
-
-  // On a phone the orders stand under the product: both are in the page.
-  expect(
-    screen.getAllByRole("link", { name: "Order 1, Gedimino: 30" }),
-  ).toHaveLength(2);
-});
-
-test.each([
-  {
-    rights: ["point.stock.edit", "point.sales.view"],
-    href: "/orgs/o1/points/m1/sales?order=o2",
-  },
-  { rights: ["point.stock.edit"], href: undefined },
-])(
-  "Ordered: with sales a guest's order opens in Sales for whoever sees it: $rights",
-  async ({ rights, href }) => {
-    stub(rights);
-    renderAt("/orgs/o1/points/m1/requests", {
-      stock: true,
-      ordersToStock: true,
-      shipments: true,
-      sales: true,
-    });
-    const [named] = await screen.findAllByText(/Order 2, Mantas: 24$/);
-    expect(named?.closest("a")?.getAttribute("href") ?? undefined).toBe(href);
-  },
-);
-
-test("Ordered is shown at a point that ships without working to stock (#931)", async () => {
-  stub(["point.stock.edit"], { ...kitchen, to_stock: false });
-  renderAt("/orgs/o1/points/m1/requests", {
-    stock: true,
-    ordersToStock: true,
-    shipments: true,
-  });
-  await screen.findAllByRole("link", { name: "Order 1, Gedimino: 30" });
-  screen.getByRole("heading", { name: "Ordered" });
 });
 
 test("the requests: from whom, day, what, status and the next step", async () => {
@@ -469,8 +354,6 @@ test("without stock.edit there is no step and no New request", async () => {
   await screen.findAllByText("Gedimino");
   expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
   expect(screen.queryByRole("button", { name: "New request" })).toBeNull();
-  // Ordered is shown to a reader with stock.view alone.
-  await screen.findAllByRole("link", { name: "Order 1, Gedimino: 30" });
 });
 
 test("one's own new request is cancelled, confirmed", async () => {
@@ -522,13 +405,6 @@ test("an accepted request: being made with Open the order, and a new order once 
         response: new Response(),
       };
     }
-    if (path === "/v1/orgs/{org_id}/stock/points/{point_id}/to-make") {
-      return {
-        data: undefined,
-        error: { code: "to_make_point" },
-        response: new Response(null, { status: 409 }),
-      };
-    }
     if (path === "/v1/orgs/{org_id}/stock/points") {
       return { data: [kitchen], error: undefined, response: new Response() };
     }
@@ -537,7 +413,12 @@ test("an accepted request: being made with Open the order, and a new order once 
         data: {
           employee_id: "e1",
           rights: [],
-          points: [{ point_id: "m1", rights: ["point.stock.edit"] }],
+          points: [
+            {
+              point_id: "m1",
+              rights: ["point.stock.edit", "point.sales.view"],
+            },
+          ],
         },
         error: undefined,
         response: new Response(),
@@ -571,10 +452,10 @@ test("an accepted request: being made with Open the order, and a new order once 
     within(row("Zirmunai"))
       .getByRole("link", { name: "Open the order" })
       .getAttribute("href"),
-  ).toBe("/orgs/o1/points/m1/orders/o8");
+  ).toBe("/orgs/o1/points/m1/sales/orders/o8");
   expect(within(row("Zirmunai")).queryByRole("button")).toBeNull();
-  // A point that neither ships nor works to stock has no Ordered.
-  await waitFor(() => expect(screen.queryByText("Ordered")).toBeNull());
+  // What is ordered from the point is in Sales (#1367).
+  expect(screen.queryByText("Ordered")).toBeNull();
 
   fireEvent.click(
     within(row("Pilies")).getByRole("button", { name: "Open an order" }),
@@ -698,39 +579,6 @@ test("a guest's new request is changed with the same form (#814)", async () => {
   );
 });
 
-test("Ordered is not asked for at a point that neither works to stock nor ships (#972)", async () => {
-  const get = stub(["point.stock.edit"], { ...kitchen, to_stock: false });
-  const base = get.getMockImplementation() as (
-    path: string,
-    init: unknown,
-  ) => Promise<unknown>;
-  get.mockImplementation((async (path: string, init: unknown) => {
-    if (path === "/v1/orgs/{org_id}/stock/directory") {
-      return {
-        data: {
-          cards: [],
-          categories: [],
-          points: [{ id: "m1", name: "Kitchen", shipment: false }],
-        },
-        error: undefined,
-        response: new Response(),
-      };
-    }
-    return base(path, init);
-  }) as never);
-  renderAt("/orgs/o1/points/m1/requests", {
-    stock: true,
-    ordersToStock: true,
-    shipments: true,
-  });
-  await screen.findAllByText("Gedimino");
-  expect(screen.queryByRole("heading", { name: "Ordered" })).toBeNull();
-  expect(get).not.toHaveBeenCalledWith(
-    "/v1/orgs/{org_id}/stock/points/{point_id}/to-make",
-    expect.anything(),
-  );
-});
-
 // The Restocking part of a point's Requests (#1034). See docs/web/stock.md#requests.
 const restockLine = (over: object) => ({
   id: "l1",
@@ -817,15 +665,13 @@ test("Restocking stands at the top: the lines with who and when, the status and 
     .find((t) => within(t).queryByText("When and who") !== null) as HTMLElement;
   const row = (name: string) =>
     within(table).getByText(name).closest("tr") as HTMLElement;
-  // Restocking, Ordered and the requests each scroll in a block of their own.
-  await screen.findAllByRole("link", { name: "Order 1, Gedimino: 30" });
-  expect(screen.getAllByRole("table")).toHaveLength(3);
+  // Restocking and the requests each scroll in a block of their own.
+  await waitFor(() => expect(screen.getAllByRole("table")).toHaveLength(2));
   for (const list of screen.getAllByRole("table")) {
     await scrollsInBlock(list);
   }
   // On a phone the filters stay at the top.
   pinnedOnPhone(screen.getByRole("radio", { name: "Done and declined" }));
-  pinnedOnPhone(screen.getByRole("combobox", { name: "Day" }));
   within(row("Paper cup")).getByText("880 pcs");
   within(row("Paper cup")).getByText("Ordered");
   within(row("Paper cup")).getByRole("button", { name: "Receive" });
@@ -1072,31 +918,22 @@ test("a second Receive fills in what is left; more asks nothing; the lines are r
   await waitFor(() => expect(reads).toBeGreaterThan(before_));
 });
 
-test("coming back from an order brings the same place in Ordered and in the requests", async () => {
+test("coming back from an order brings the same place in the requests", async () => {
   stub();
   const router = renderAt("/orgs/o1/points/m1/requests", {
     stock: true,
     ordersToStock: true,
     shipments: true,
   });
-  const link = { name: "Order 1, Gedimino: 30" };
-  const ordered = async () =>
-    (await screen.findAllByRole("link", link))[0]?.closest(
-      "table",
-    ) as HTMLElement;
-  const leave = async () => {
-    await act(() => router.navigate("/orgs/o1/points/m1/orders/o1"));
-    await waitFor(() =>
-      expect(screen.queryAllByRole("link", link)).toEqual([]),
-    );
-  };
-  await keepsPlace(router, ordered, leave);
   await keepsPlace(
     router,
     async () => {
       await waitFor(() => expect(requestsTable()).toBeDefined());
       return requestsTable();
     },
-    leave,
+    async () => {
+      await act(() => router.navigate("/orgs/o1/points/m1/orders/o1"));
+      await waitFor(() => expect(screen.queryAllByText("Pilies")).toEqual([]));
+    },
   );
 });

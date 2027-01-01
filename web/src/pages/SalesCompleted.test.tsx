@@ -71,6 +71,61 @@ const day = {
   cash: "42.10",
   card: "139.30",
   transfer: "14.50",
+  point_orders: [
+    {
+      id: "k7",
+      point_id: "m1",
+      number: 7,
+      date: today,
+      status: "completed",
+      type: "shipment",
+      customer: "point",
+      customer_point_id: "m2",
+      customer_point_name: "Užupio 3",
+      created_by_name: "Tomas",
+      created_at: "2026-12-01T07:30:00Z",
+      completed_at: "2026-12-01T07:51:00Z",
+      cancellable: false,
+      ingredients: [],
+      unpriced: [],
+      shipment_status: "received",
+      shipped: [
+        {
+          product_id: "p1",
+          name: "Croissant",
+          base_unit: "pcs",
+          sent: "12.0000",
+          came: "12.0000",
+        },
+      ],
+      lines: [],
+    },
+    {
+      id: "k6",
+      point_id: "m1",
+      number: 6,
+      date: today,
+      status: "cancelled",
+      type: "shipment",
+      customer: "point",
+      customer_point_id: "m3",
+      customer_point_name: "Pilies 4",
+      created_by_name: "Tomas",
+      created_at: "2026-12-01T06:30:00Z",
+      cancelled_at: "2026-12-01T06:51:00Z",
+      cancellable: false,
+      ingredients: [],
+      unpriced: [],
+      lines: [
+        {
+          product_id: "p2",
+          name: "Cake",
+          base_unit: "pcs",
+          planned: "2.0000",
+        },
+      ],
+    },
+  ],
   orders: [
     done({
       id: "s13",
@@ -132,6 +187,7 @@ function stub(point: unknown = gedimino) {
     "/v1/orgs/{org_id}/sales/points": { points: [point] },
     "/v1/orgs/{org_id}/sales/points/{point_id}/orders": {
       orders: [],
+      point_orders: [],
       count: 0,
     },
     "/v1/orgs/{org_id}/sales/points/{point_id}/completed": day,
@@ -331,4 +387,43 @@ test("an address with a day and filters opens the same view", async () => {
     tag_id: "t2",
   });
   screen.getByRole("button", { name: "30 Nov 2026" });
+});
+
+test("an order for a point: For and its name, dashes, how far its shipment got; one cancelled says so; it opens (#1367)", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [],
+      points: [{ point_id: "m1", rights: ["point.sales.edit"] }],
+    },
+    "/v1/orgs/{org_id}/sales/points": { points: [gedimino] },
+    "/v1/orgs/{org_id}/sales/points/{point_id}/orders": {
+      orders: [],
+      point_orders: [],
+      count: 0,
+    },
+    "/v1/orgs/{org_id}/sales/points/{point_id}/completed": day,
+  });
+  const router = renderAt("/orgs/o1/points/m1/sales/completed", {
+    sales: true,
+  });
+  const table = await screen.findByRole("table");
+  const row = (text: string) =>
+    within(table).getByText(text).closest("tr") as HTMLElement;
+  within(row("For Užupio 3")).getByText("Croissant 12 pcs");
+  within(row("For Užupio 3")).getByText("Received");
+  expect(within(row("For Užupio 3")).getAllByText("\u2014")).toHaveLength(2);
+  within(row("For Pilies 4")).getByText("Cancelled");
+  // The latest first, guests' and points' together.
+  const numbers = within(table)
+    .getAllByRole("row")
+    .slice(1)
+    .map((r) => r.querySelector("td")?.textContent);
+  expect(numbers.slice(-2)).toEqual(["7", "6"]);
+  fireEvent.click(row("For Užupio 3"));
+  await waitFor(() =>
+    expect(router.state.location.search).toBe("?point_order=k7"),
+  );
 });

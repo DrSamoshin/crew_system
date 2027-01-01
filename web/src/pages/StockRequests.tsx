@@ -19,18 +19,19 @@ import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
-import { CodedError, message, refused } from "../lib/errors";
+import { message, refused } from "../lib/errors";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
+import { guestOrderPath, pointOrderPath } from "../lib/salesOrders";
 import {
   decimalOf,
-  hasOrders,
   holdsAt,
   pathOf,
   PointChooser,
   quantityOf,
+  seesSalesAt,
   stockTabs,
   SupplyDialog,
   usePurchasingTab,
@@ -41,9 +42,7 @@ import {
 import { entryOf, entryUnit } from "./StockCounts";
 import { RestockingOfPoint } from "./StockRestock";
 
-// The Requests tab of Stock (the shipments feature, #813), built from the mock-ups: at a point that
-// works to stock or ships, Ordered for a chosen day — from the open orders for guests and for points (#1365), each
-// product with how much and for whom, each order opening. Then the requests
+// The Requests tab of Stock (the shipments feature, #813), built from the mock-ups: the requests
 // to the point and from it, open first, received, not accepted, declined and cancelled behind a switch, each
 // with its next step: Accept and Decline while new, Open the order once accepted (#924, #931), Open an order and
 // Decline once its order was cancelled, Change and Cancel on one's own new request. An accepted one says how far
@@ -55,7 +54,6 @@ import { RestockingOfPoint } from "./StockRestock";
 type AskedRestockLine = components["schemas"]["AskedRestockLine"];
 type Request = components["schemas"]["Request"];
 type RequestLine = components["schemas"]["RequestLine"];
-type OrderedProduct = components["schemas"]["ToMakeProduct"];
 type Status = Request["status"];
 type Unit = RequestLine["base_unit"];
 type Draft = { product: string; quantity: string };
@@ -92,9 +90,7 @@ function useRequestsAccess(orgId: string, pointId: string) {
     edits: holdsAt(access.data, pointId, "point.stock.edit"),
     // With the sales feature a guest's request needs point.sales.edit (#1136).
     sells: (id: string) => holdsAt(access.data, id, "point.sales.edit"),
-    seesSales:
-      holdsAt(access.data, pointId, "point.sales.view") ||
-      holdsAt(access.data, pointId, "point.sales.edit"),
+    seesSales: seesSalesAt(access.data, pointId),
     sellsAnywhere:
       (access.data?.rights ?? []).some((r) => r.right === "point.sales.edit") ||
       (access.data?.points ?? []).some((a) =>
@@ -117,7 +113,7 @@ function useDirectory(orgId: string) {
   });
 }
 
-/** `.../points/{point_id}/requests`: Ordered and the requests of the chosen point. */
+/** `.../points/{point_id}/requests`: the requests of the chosen point. */
 export function StockRequests({
   restocking = false,
 }: {
@@ -300,16 +296,16 @@ export function StockRequests({
     </button>
   );
   const steps = (r: Request): ReactNode[] => {
-    // A request with a live order is followed through its order (#924), opened at the asked point; with the sales
-    // feature a guest's opens in Sales (#1155).
+    // A request with a live order is followed through its order (#924), which opens in Sales of the asked point for
+    // whoever sees it there (#1155, #1367).
     if (r.order !== undefined && r.order.status !== "cancelled") {
-      return r.direction === "to"
+      return r.direction === "to" && seesSales
         ? [
             <Link
               to={
-                sales && r.customer === "guest"
-                  ? `/orgs/${orgId}/points/${pointId}/sales?order=${r.order.id}`
-                  : `/orgs/${orgId}/points/${pointId}/orders/${r.order.id}`
+                r.customer === "guest"
+                  ? guestOrderPath(orgId, pointId, r.order.id)
+                  : pointOrderPath(orgId, pointId, r.order.id)
               }
               className="text-small text-accent-text hover:underline"
             >
@@ -523,9 +519,6 @@ export function StockRequests({
             onReceive={setReceiving}
           />
         )}
-        {point !== undefined && hasOrders(point) && (
-          <Ordered orgId={orgId} pointId={pointId} sales={sales && seesSales} />
-        )}
         <div className="flex flex-col gap-4">
           <div
             className={`flex flex-col gap-3 md:flex-row md:items-center md:justify-between ${pinnedFilters}`}
@@ -636,176 +629,6 @@ export function StockRequests({
         />
       )}
     </BlocksPage>
-  );
-}
-
-/** What is ordered from the point for a chosen day, from its open orders for guests and for points (#1365). */
-function Ordered({
-  orgId,
-  pointId,
-  sales,
-}: {
-  orgId: string;
-  pointId: string;
-  /** Whether a guest's order may be opened in Sales. */
-  sales: boolean;
-}) {
-  const t = useT();
-  const inSales = useSalesInStock();
-  const locale = useLocale();
-  const { language } = useLanguage();
-  const days = Array.from({ length: 7 }, (_, i) => dayFromToday(i));
-  const [{ day }, set] = useListView({ day: days });
-  const plan = useQuery({
-    queryKey: ["orgs", orgId, "stock", "points", pointId, "to-make", day],
-    queryFn: async () => {
-      const { data, error, response } = await client.GET(
-        "/v1/orgs/{org_id}/stock/points/{point_id}/to-make",
-        {
-          params: {
-            path: { org_id: orgId, point_id: pointId },
-            query: { date: day },
-          },
-        },
-      );
-      return data ?? refused(response, error);
-    },
-  });
-  // Its block, which scrolls on a desktop beside the requests' own.
-  const [block, setBlock] = useState<HTMLElement | null>(null);
-  useListPlace(plan.data !== undefined, block, "#ordered");
-  const quantity = (q: string, unit: Unit) =>
-    quantityOf(q, unit, t, language, locale);
-  const dayLabel = (d: string) =>
-    new Intl.DateTimeFormat(locale, {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      timeZone: "UTC",
-    }).format(dayOf(d));
-  // The orders it comes from, each for whom and opening its order: a guest's in Sales with the sales feature,
-  // for whoever sees Sales. A guest without a name is named by the type of the order.
-  const forWhom = (p: OrderedProduct) =>
-    p.orders.map((o, i) => {
-      const text = fill(t.stock.requests.ordered.order, {
-        number: String(o.number),
-        who:
-          o.customer_point?.name ??
-          o.guest_name ??
-          t.stock.requests.ordered.types[o.type],
-        n: entryOf(o.quantity, p.base_unit, locale),
-      });
-      const to =
-        o.customer === "point" || !inSales
-          ? `/orgs/${orgId}/points/${pointId}/orders/${o.order_id}`
-          : sales
-            ? `/orgs/${orgId}/points/${pointId}/sales?order=${o.order_id}`
-            : undefined;
-      return (
-        <span key={o.order_id}>
-          {i > 0 && " \u00b7 "}
-          {to === undefined ? (
-            text
-          ) : (
-            <Link
-              to={to}
-              className="text-text-primary hover:text-accent-text hover:underline"
-            >
-              {text}
-            </Link>
-          )}
-        </span>
-      );
-    });
-  const products = plan.data?.products ?? [];
-  const chooser = (
-    <Select
-      aria-label={t.stock.requests.ordered.day}
-      className="w-52 max-md:w-full"
-      value={day}
-      onChange={(v) => set({ day: v })}
-      options={days.map((d) => ({
-        value: d,
-        label: fill(t.stock.requests.ordered.forDay, { day: dayLabel(d) }),
-      }))}
-    />
-  );
-
-  // A point with neither Shipment nor To stock has no list of what is ordered.
-  if (plan.error instanceof CodedError && plan.error.code === "to_make_point") {
-    return null;
-  }
-  let body: ReactNode;
-  if (plan.isError) {
-    body = (
-      <ErrorPanel
-        title={t.stock.requests.ordered.loadFailed}
-        onRetry={() => void plan.refetch()}
-      />
-    );
-  } else if (plan.data === undefined) {
-    body = <SkeletonRows rows={2} />;
-  } else if (products.length === 0) {
-    body = (
-      <p className="text-small text-text-muted">
-        {t.stock.requests.ordered.nothing}
-      </p>
-    );
-  } else {
-    body = (
-      <>
-        <div className="max-md:hidden">
-          <Table
-            scrolls
-            onBlock={setBlock}
-            columns={[
-              { label: t.stock.requests.ordered.product },
-              { label: t.stock.requests.ordered.howMany, align: "right" },
-              { label: t.stock.requests.ordered.forWhom },
-            ]}
-          >
-            {products.map((p) => (
-              <TableRow key={p.product_id}>
-                <TableCell>{p.name}</TableCell>
-                <TableCell align="right">
-                  {quantity(p.quantity, p.base_unit)}
-                </TableCell>
-                <TableCell>{forWhom(p)}</TableCell>
-              </TableRow>
-            ))}
-          </Table>
-        </div>
-        <ul className="flex flex-col gap-3 md:hidden">
-          {products.map((p) => (
-            <li key={p.product_id} className="flex justify-between gap-3">
-              <span className="flex flex-col">
-                <span className="text-body text-text-primary">{p.name}</span>
-                <span className="text-caption text-text-muted">
-                  {forWhom(p)}
-                </span>
-              </span>
-              <span className="text-body-strong text-text-primary">
-                {quantity(p.quantity, p.base_unit)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-3 max-md:rounded-card max-md:border max-md:border-accent-border max-md:bg-accent-subtle max-md:p-4">
-      {/* On a phone the day stays at the top while its products scroll, on the card's own colour. */}
-      <div className="flex flex-col gap-3 max-md:sticky max-md:top-0 max-md:z-10 max-md:-mx-3 max-md:-my-2 max-md:bg-accent-subtle max-md:px-3 max-md:py-2 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
-          <h2 className="text-h3 text-text-primary">
-            {t.stock.requests.ordered.title}
-          </h2>
-          {chooser}
-        </div>
-      </div>
-      {body}
-    </div>
   );
 }
 

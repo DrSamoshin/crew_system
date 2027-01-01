@@ -229,8 +229,11 @@ func TestAnOrderIsShippedAgainAndRefunded(t *testing.T) {
 		Method: PaymentCash}, now); !errors.Is(err, ErrRefund) {
 		t.Errorf("the delivery price given back twice with sales.edit: %v", err)
 	}
-	// An order for another point still needs stock.edit.
-	if _, err := RefundOrder(sales, pool, seller, point, o.ID, one, now); !errors.Is(err, access.ErrNotFound) {
+	// So does an order for another point (#1367), which takes no method: nobody paid it.
+	if _, err := RefundOrder(sales, pool, s, point, o.ID, one, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("an order for a point refunded with stock.edit under sales: %v", err)
+	}
+	if _, err := RefundOrder(sales, pool, seller, point, o.ID, one, now); !errors.Is(err, ErrRefundMethod) {
 		t.Errorf("an order for a point refunded with sales.edit: %v", err)
 	}
 	var reason string

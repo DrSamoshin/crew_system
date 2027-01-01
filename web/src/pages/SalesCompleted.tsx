@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import type { components } from "../api/schema";
@@ -21,6 +21,7 @@ import { todayIn } from "../lib/hours";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
+import { PointOrderBadge } from "./SalesPointEnded";
 import { quantityOf } from "./Stock";
 
 // Completed in Sales (#1133, the sales feature), from the mock-up "sales completed": a day — today by default,
@@ -30,15 +31,19 @@ import { quantityOf } from "./Stock";
 // was completed, what, the type, the tags, how it was paid, the sum, and Refunded or Partly refunded. A row opens
 // the order (the `order` parameter of the address, which the order's view reads, #1134). With sales.view; the
 // tags offered are the till's with sales.edit, else those the day's orders carry. Today is the point's, from
-// the answer; times of day are on the point's clock (#1210). See
+// the answer; times of day are on the point's clock (#1210). An order for another point stands among them (#1367), with
+// For and its name, a dash for the payment and the sum, and how far its shipment has got; one cancelled while it was
+// open stands as Cancelled. It is in none of the figures and opens by the `point_order` parameter. See
 // docs/web/sales.md#completed.
 
 type SaleOrder = components["schemas"]["SaleOrder"];
+type PointOrder = components["schemas"]["Order"];
 type SalePoint = components["schemas"]["SalePoint"];
-type Kind = "on_site" | "takeaway" | "shipment";
+type Kind = "on_site" | "takeaway" | "shipment" | "point";
 type Payment = "cash" | "card" | "transfer";
 
-const TYPES: readonly (Kind | "")[] = ["", "on_site", "takeaway", "shipment"];
+const KINDS: readonly Kind[] = ["on_site", "takeaway", "shipment", "point"];
+const TYPES: readonly (Kind | "")[] = ["", ...KINDS];
 const PAYMENTS: readonly (Payment | "")[] = ["", "cash", "card", "transfer"];
 
 /** `2026-12-01` moved by n days. */
@@ -62,6 +67,34 @@ export function whatText(
       return n === 1 ? l.name : `${n} × ${l.name}`;
     })
     .join(", ");
+}
+
+/** What an order for a point holds, in a row: what was sent, or what was in it: `Croissant 12 pcs`. */
+export function pointWhatText(
+  order: PointOrder,
+  quantity: (q: string, unit: "g" | "ml" | "pcs") => string,
+): string {
+  const shipped = order.shipped ?? [];
+  return (
+    shipped.length > 0
+      ? shipped.map((l) => `${l.name} ${quantity(l.sent, l.base_unit)}`)
+      : order.lines.map((l) => `${l.name} ${quantity(l.planned, l.base_unit)}`)
+  ).join(", ");
+}
+
+/** A row of the day: a guest's order, or one for another point, as both are shown. */
+interface Row {
+  id: string;
+  number: number;
+  /** When it was completed, or cancelled. */
+  at: string;
+  what: string;
+  type: string;
+  tags: readonly { id: string; name: string }[];
+  payment: string;
+  sum: string;
+  badge: ReactNode;
+  open: () => void;
 }
 
 export function SalesCompleted({
@@ -143,9 +176,9 @@ export function SalesCompleted({
   ].filter((g, i, all) => all.findIndex((x) => x.id === g.id) === i);
   const tags =
     point.edit && tillTags.data !== undefined ? tillTags.data : carried;
-  const open = (o: SaleOrder) =>
+  const open = (key: "order" | "point_order", id: string) =>
     setParams((p) => {
-      p.set("order", o.id);
+      p.set(key, id);
       return p;
     });
   // An amount without the currency, in the language's number format, as the phone's breakdown shows it.
@@ -156,12 +189,41 @@ export function SalesCompleted({
     }).format(Number(v));
   const quantity = (q: string, unit: "g" | "ml" | "pcs") =>
     quantityOf(q, unit, t, language, locale);
-  const timeOf = (o: SaleOrder) =>
-    formatTime(
-      new Date(o.completed_at ?? o.created_at),
-      locale,
-      point.timezone,
-    );
+  const timeOf = (r: Row) => formatTime(new Date(r.at), locale, point.timezone);
+  // Both kinds in one list, the latest first.
+  const rows: Row[] = [
+    ...(sales.data?.orders ?? []).map((o): Row => ({
+      id: o.id,
+      number: o.number,
+      at: o.completed_at ?? o.created_at,
+      what: whatText(o, quantity),
+      type: f.types[o.type],
+      tags: o.tags,
+      payment:
+        o.payment_method === undefined
+          ? ""
+          : t.sales.new.payments[o.payment_method],
+      sum: money(o.total),
+      badge: o.refunded !== undefined && (
+        <Badge tone={o.refunded === "refunded" ? "neutral" : "warning"}>
+          {f.refunded[o.refunded]}
+        </Badge>
+      ),
+      open: () => open("order", o.id),
+    })),
+    ...(sales.data?.point_orders ?? []).map((o): Row => ({
+      id: o.id,
+      number: o.number,
+      at: o.completed_at ?? o.cancelled_at ?? o.date,
+      what: pointWhatText(o, quantity),
+      type: fill(f.forPoint, { who: o.customer_point_name ?? "" }),
+      tags: [],
+      payment: "\u2014",
+      sum: "\u2014",
+      badge: <PointOrderBadge order={o} />,
+      open: () => open("point_order", o.id),
+    })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
   const selects = (
     <>
@@ -171,7 +233,7 @@ export function SalesCompleted({
         value={kind}
         onChange={(v) => set({ type: v as Kind | "" })}
         empty={f.allTypes}
-        options={(["on_site", "takeaway", "shipment"] as const).map((k) => ({
+        options={KINDS.map((k) => ({
           value: k,
           label: f.types[k],
         }))}
@@ -326,7 +388,7 @@ export function SalesCompleted({
               </dl>
             </div>
           </section>
-          {sales.data.orders.length === 0 ? (
+          {rows.length === 0 ? (
             <EmptyState title={f.empty} help={null} />
           ) : (
             <>
@@ -346,14 +408,14 @@ export function SalesCompleted({
                     { label: "" },
                   ]}
                 >
-                  {sales.data.orders.map((o) => (
-                    <TableRow key={o.id} onOpen={() => open(o)}>
+                  {rows.map((o) => (
+                    <TableRow key={o.id} onOpen={o.open}>
                       <TableCell>
                         <span className="text-body-strong">{o.number}</span>
                       </TableCell>
                       <TableCell>{timeOf(o)}</TableCell>
-                      <TableCell>{whatText(o, quantity)}</TableCell>
-                      <TableCell>{f.types[o.type]}</TableCell>
+                      <TableCell>{o.what}</TableCell>
+                      <TableCell>{o.type}</TableCell>
                       <TableCell>
                         <span className="flex flex-wrap gap-1">
                           {o.tags.map((g) => (
@@ -361,34 +423,20 @@ export function SalesCompleted({
                           ))}
                         </span>
                       </TableCell>
-                      <TableCell>
-                        {o.payment_method === undefined
-                          ? ""
-                          : t.sales.new.payments[o.payment_method]}
-                      </TableCell>
-                      <TableCell align="right">{money(o.total)}</TableCell>
-                      <TableCell>
-                        {o.refunded !== undefined && (
-                          <Badge
-                            tone={
-                              o.refunded === "refunded" ? "neutral" : "warning"
-                            }
-                          >
-                            {f.refunded[o.refunded]}
-                          </Badge>
-                        )}
-                      </TableCell>
+                      <TableCell>{o.payment}</TableCell>
+                      <TableCell align="right">{o.sum}</TableCell>
+                      <TableCell>{o.badge}</TableCell>
                     </TableRow>
                   ))}
                 </Table>
               </div>
               <ul className="flex flex-col gap-2 md:hidden">
-                {sales.data.orders.map((o) => (
+                {rows.map((o) => (
                   <li key={o.id}>
                     <button
                       type="button"
                       aria-label={fill(f.open, { n: String(o.number) })}
-                      onClick={() => open(o)}
+                      onClick={o.open}
                       className="flex w-full flex-col gap-1 rounded-card border border-border-default bg-bg-canvas px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent-default"
                     >
                       <span className="flex w-full items-baseline justify-between gap-2">
@@ -396,32 +444,19 @@ export function SalesCompleted({
                           {o.number} · {timeOf(o)}
                         </span>
                         <span className="text-body-strong tabular-nums text-text-primary">
-                          {money(o.total)}
+                          {o.sum}
                         </span>
                       </span>
                       <span className="text-body-strong text-text-primary">
-                        {whatText(o, quantity)}
+                        {o.what}
                       </span>
                       <span className="flex w-full items-center justify-between gap-2">
                         <span className="text-caption text-text-muted">
-                          {[
-                            f.types[o.type],
-                            o.payment_method === undefined
-                              ? ""
-                              : t.sales.new.payments[o.payment_method],
-                          ]
+                          {[o.type, o.payment]
                             .filter((x) => x !== "")
                             .join(" · ")}
                         </span>
-                        {o.refunded !== undefined && (
-                          <Badge
-                            tone={
-                              o.refunded === "refunded" ? "neutral" : "warning"
-                            }
-                          >
-                            {f.refunded[o.refunded]}
-                          </Badge>
-                        )}
+                        {o.badge}
                       </span>
                     </button>
                   </li>

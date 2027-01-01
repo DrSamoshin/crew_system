@@ -381,6 +381,16 @@ func TestCompletingASaleOrderOverHTTP(t *testing.T) {
 		len(list.Orders) != 1 || list.Orders[0].Id != open.Id {
 		t.Fatalf("in progress: %d %s", rec.Code, rec.Body)
 	}
+	// What an order for a point is written from (#1367).
+	if rec := do(off, http.MethodGet, "/for-a-point", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("for a point while off: %d", rec.Code)
+	}
+	rec = do(on, http.MethodGet, "/for-a-point", "")
+	var from api.ForPoint
+	if err := json.Unmarshal(rec.Body.Bytes(), &from); err != nil || rec.Code != http.StatusOK || from.Points == nil ||
+		from.Products == nil || list.PointOrders == nil {
+		t.Errorf("for a point: %d %s", rec.Code, rec.Body)
+	}
 	rec = do(on, http.MethodGet, base, "")
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK ||
 		got.Status != api.SaleOrderStatusCompleted || got.Refundable || got.BringsNow != "0.00" || got.Refunded == nil ||

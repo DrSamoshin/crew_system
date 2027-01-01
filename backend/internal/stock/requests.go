@@ -476,19 +476,19 @@ func setRequestStatus(ctx context.Context, conn audit.Beginner, s *access.Subjec
 // docs/operations/transfers/requests.md#a-guests-request and
 // docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
 type requestAccess struct {
-	grant              access.Grant
-	stockErr, salesErr error
+	grant                  access.Grant
+	stockGrant, salesGrant access.Grant
+	stockErr, salesErr     error
 }
 
 // requestRights checks both rights at the point, refusing as point.stock.edit does when neither is held.
 func requestRights(ctx context.Context, s *access.Subject, pointID pgtype.UUID) (requestAccess, error) {
 	at := access.PointResource{ID: pointID, OrgID: s.OrgID}
 	g, stockErr := s.Can(access.PointStockEdit, at)
-	out := requestAccess{grant: g, stockErr: stockErr, salesErr: access.ErrNotFound}
+	out := requestAccess{grant: g, stockGrant: g, stockErr: stockErr, salesErr: access.ErrNotFound}
 	if salesOn(ctx) {
-		var sg access.Grant
-		if sg, out.salesErr = s.Can(access.PointSalesEdit, at); out.salesErr == nil && stockErr != nil {
-			out.grant = sg
+		if out.salesGrant, out.salesErr = s.Can(access.PointSalesEdit, at); out.salesErr == nil && stockErr != nil {
+			out.grant = out.salesGrant
 		}
 	}
 	if stockErr != nil && out.salesErr != nil {

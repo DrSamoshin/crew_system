@@ -121,6 +121,7 @@ function stub(o: unknown = order, point: unknown = gedimino) {
     "/v1/orgs/{org_id}/sales/points": { points: [point] },
     "/v1/orgs/{org_id}/sales/points/{point_id}/orders": {
       orders: [],
+      point_orders: [],
       count: 0,
     },
     "/v1/orgs/{org_id}/sales/points/{point_id}/orders/{order_id}": o,

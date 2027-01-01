@@ -42,8 +42,8 @@ var (
 	// ErrOrderCustomer is returned for an order to ship for a point that is not another open point of the
 	// organisation, or for a guest without a name, telephone and address within their lengths.
 	ErrOrderCustomer = errors.New("stock: an order ships to another open point of the organisation or to a guest with a name, telephone and address")
-	// ErrOrderGuestInSales is returned for an order to ship to a guest written or changed in Stock while sales are
-	// on: a delivery is written in Sales, paid (#1124).
+	// ErrOrderGuestInSales is returned for an order to ship to a guest written or changed as one for a point while
+	// sales are on: a delivery is written paid (#1124).
 	ErrOrderGuestInSales = errors.New("stock: with sales a delivery to a guest is written in Sales")
 )
 
@@ -70,15 +70,14 @@ type ShipOrderDraft struct {
 	NeededOn        time.Time
 	Comment         string
 	Lines           []ShipLineDraft
+	// Complete opens and completes an order for a point in one act: Open and complete (#1367).
+	Complete bool
 }
 
-// shipLine is a checked line: the quantity in the base unit, and for a guest the price and total. ready is the
-// goods that were free when it was written: kept in order_lines.from_stock for the version before #1365, which
-// may run beside this one, and read nowhere.
+// shipLine is a checked line: the quantity in the base unit, and for a guest the price and total.
 type shipLine struct {
 	card     db.MakeableCardRow
 	quantity decimal.Decimal
-	ready    decimal.Decimal
 	price    decimal.Decimal
 	total    decimal.Decimal
 }
@@ -154,11 +153,10 @@ func available(ctx context.Context, q *db.Queries, pointID, exceptOrder pgtype.U
 	return out, nil
 }
 
-// shipChange is an order to ship being changed (#925): it is left out of the reserve its own lines are
-// checked against, and a guest's line of a product it already has keeps the price it was added at.
+// shipChange is an order to ship being changed (#925): a guest's line of a product it already has keeps the price it
+// was added at.
 type shipChange struct {
-	orderID pgtype.UUID
-	prices  map[pgtype.UUID]decimal.Decimal
+	prices map[pgtype.UUID]decimal.Decimal
 }
 
 // shipLines checks the lines of an order to ship: each a shown product of the organisation kept in
@@ -202,25 +200,14 @@ func shipLines(ctx context.Context, q *db.Queries, s *access.Subject, pointID pg
 		out = append(out, shipLine{card: card, quantity: base.Round(4)})
 		products = append(products, card.ID)
 	}
-	// The batches stay locked until the order is written, so no ready goods are written down twice; locked in
-	// the order of the products' ids, as every other walk locks them.
+	// The batches stay locked until the order is written, so nothing an order made is cancelled while this one reserves
+	// it; locked in the order of the products' ids, as every other walk locks them.
 	locking := append([]pgtype.UUID{}, products...)
 	sort.Slice(locking, func(a, b int) bool { return bytes.Compare(locking[a].Bytes[:], locking[b].Bytes[:]) < 0 })
 	for _, p := range locking {
 		if _, err := q.LockProductBatches(ctx, db.LockProductBatchesParams{PointID: pointID, ProductID: p}); err != nil {
 			return nil, fmt.Errorf("stock: lock the batches: %w", err)
 		}
-	}
-	except := pgtype.UUID{}
-	if change != nil {
-		except = change.orderID
-	}
-	avail, err := available(ctx, q, pointID, except, products)
-	if err != nil {
-		return nil, err
-	}
-	for i := range out {
-		out[i].ready = decimal.Min(avail[out[i].card.ID], out[i].quantity)
 	}
 	if guest {
 		drafts := make([]RequestLineDraft, 0, len(out))
@@ -259,11 +246,12 @@ func pointShips(ctx context.Context, q *db.Queries, pointID pgtype.UUID) error {
 // for another open point of the organisation or for a guest with a name, telephone, address and delivery
 // price (zero allowed), the day it is needed, a comment of up to 500 characters and its lines (see
 // shipLines). The number is taken inside the insert, per point and day. Nothing leaves stock; an
-// ingredient short is a warning in the answer, never a refusal. It needs point.stock.edit and is recorded.
+// ingredient short is a warning in the answer, never a refusal. With Complete it is completed in the same act, and
+// what refuses completing it refuses all of it (#1367). It needs point.sales.edit (shipEdit) and is recorded.
 // See docs/operations/selling/order.md#from-a-request-or-without-one.
 func OpenShipmentOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID,
 	d ShipOrderDraft, now time.Time) (Order, error) {
-	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	g, err := s.Can(shipEdit(ctx), access.PointResource{ID: pointID, OrgID: s.OrgID})
 	if err != nil {
 		return Order{}, err
 	}
@@ -276,7 +264,7 @@ func OpenShipmentOrder(ctx context.Context, conn audit.Beginner, s *access.Subje
 		if err != nil {
 			return err
 		}
-		// With sales an order to ship in Stock is for another point only (#1124).
+		// With sales an order to ship written here is for another point only (#1124).
 		if salesOn(ctx) && d.Guest != nil {
 			return ErrOrderGuestInSales
 		}
@@ -284,8 +272,17 @@ func OpenShipmentOrder(ctx context.Context, conn audit.Beginner, s *access.Subje
 		if err != nil {
 			return err
 		}
-		out, err = readShipmentOrder(ctx, q, s, pointID, id, day)
-		return err
+		var short []catalogue.Named
+		if d.Complete {
+			if short, err = completeShipmentOrder(ctx, q, s, change, pointID, id, "", day, now); err != nil {
+				return err
+			}
+		}
+		if out, err = readShipmentOrder(ctx, q, s, pointID, id, day); err != nil {
+			return err
+		}
+		out.Short = short
+		return nil
 	})
 	if err != nil {
 		return Order{}, err
@@ -387,6 +384,9 @@ func shipDraftOf(pointID pgtype.UUID, d ShipOrderDraft) map[string]any {
 	if d.Comment != "" {
 		out["comment"] = d.Comment
 	}
+	if d.Complete {
+		out["complete"] = true
+	}
 	if d.CustomerPointID.Valid {
 		out["customer_point_id"] = d.CustomerPointID
 	}
@@ -471,6 +471,17 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 		if out, err = estimateOrder(ctx, q, out, lines, pointID, on, toMake, ready, false); err != nil {
 			return Order{}, err
 		}
+		// Sales shows no balances (#1367): which ingredients are short, and not what is on hand of them, unless the
+		// subject reads Stock too.
+		stocks, err := holds(s, access.PointStockView, pointID)
+		if err != nil {
+			return Order{}, err
+		}
+		if !stocks {
+			for i := range out.Ingredients {
+				out.Ingredients[i].OnHand, out.Ingredients[i].Stays = "", ""
+			}
+		}
 	} else {
 		for _, l := range lines {
 			out.Lines = append(out.Lines, OrderLine{ProductID: l.ProductID, Name: l.Name, BaseUnit: l.BaseUnit})
@@ -502,8 +513,11 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 		}
 		if err == nil {
 			out.ShipmentID, out.ShipmentStatus = sh.ID, sh.Status
+			if out.Shipped, err = shippedOf(ctx, q, sh.ID); err != nil {
+				return Order{}, err
+			}
 		}
-		if prices {
+		if prices && o.Status == OrderCompleted {
 			cost, err := q.OrderLeftStock(ctx, orderID)
 			if err != nil {
 				return Order{}, fmt.Errorf("stock: read what the order's goods cost: %w", err)
@@ -567,7 +581,9 @@ func orderHead(o db.GetOrderRow) Order {
 		Customer: o.Customer, CreatedByName: o.CreatedByName, Lines: []OrderLine{}, Ingredients: []OrderIngredient{},
 		Unpriced: []catalogue.Named{}, CustomerPointID: o.CustomerPointID, CustomerPointName: o.CustomerPointName,
 		GuestName: o.GuestName, GuestPhone: o.GuestPhone, GuestAddress: o.GuestAddress, Comment: o.Comment,
-		RequestID: o.RequestID, PaymentMethod: o.PaymentMethod}
+		RequestID: o.RequestID, PaymentMethod: o.PaymentMethod, RequestedByName: o.RequestedByName}
+	opened := o.CreatedAt.Time
+	out.CreatedAt = &opened
 	if o.DeliveryPrice != "" {
 		out.DeliveryPrice = fixed2(o.DeliveryPrice)
 	}
@@ -578,6 +594,11 @@ func orderHead(o db.GetOrderRow) Order {
 	if o.CompletedAt.Valid {
 		at := o.CompletedAt.Time
 		out.CompletedAt = &at
+	}
+	// Only an open order to ship is cancelled, and nothing changes it after that.
+	if o.Status == OrderCancelled && o.Type == OrderTypeShipment {
+		at := o.UpdatedAt.Time
+		out.CancelledAt = &at
 	}
 	return out
 }

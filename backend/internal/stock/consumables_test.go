@@ -126,8 +126,8 @@ func TestAConsumableHasLimitsAndIsAskedForButNeverConverted(t *testing.T) {
 		t.Errorf("an order for a point without the feature: error %v, want %v", err, ErrRequestProduct)
 	}
 	got, err := shipLines(on, q, s, uuid(t, mira), ship, false, now, nil)
-	if err != nil || len(got) != 1 || !got[0].ready.IsZero() {
-		t.Errorf("an order for a point carrying a consumable, all missing: %+v, %v", got, err)
+	if err != nil || len(got) != 1 || !got[0].quantity.Equal(dec("100")) {
+		t.Errorf("an order for a point carrying a consumable: %+v, %v", got, err)
 	}
 
 	for _, c := range []context.Context{off, on} {

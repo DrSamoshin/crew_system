@@ -369,6 +369,16 @@ func TestOrdersToShipOverHTTP(t *testing.T) {
 		strings.Contains(rec.Body.String(), "from_stock") || strings.Contains(rec.Body.String(), "to_make") {
 		t.Fatalf("an order to ship: %d %s", rec.Code, rec.Body)
 	}
+	// Opened and completed in one act (#1367): not for an order to stock, and refused whole while something is missing.
+	if rec := do(on, http.MethodPost, "/orders", `{"complete":true,"lines":[{"product_id":"`+flour+
+		`","quantity":"1","unit":"kg"}]}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("complete of an order to stock: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, "/orders", strings.Replace(strings.Replace(body, `"0.4"`, `"9"`, 1),
+		`"type":`, `"complete":true,"type":`, 1)); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), `"code":"order_missing"`) || !strings.Contains(rec.Body.String(), `"Flour"`) {
+		t.Errorf("opened and completed while missing: %d %s", rec.Code, rec.Body)
+	}
 	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, other, point, 1)); rec.Code !=
 		http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"code":"order_customer"`) {
 		t.Errorf("for the point itself: %d %s", rec.Code, rec.Body)

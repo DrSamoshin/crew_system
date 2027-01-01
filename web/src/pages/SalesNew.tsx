@@ -11,11 +11,19 @@ import { Input } from "../components/ui/Input";
 import { PeriodPopover } from "../components/ui/PeriodPicker";
 import { pinnedFilters } from "../components/ui/pinned";
 import { Segmented } from "../components/ui/Segmented";
+import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
-import { fill, useLanguage, useLocale, useT } from "../lib/language";
+import {
+  fill,
+  pluralText,
+  useLanguage,
+  useLocale,
+  useT,
+} from "../lib/language";
 import { useMoney } from "../lib/money";
+import { useForPoint, useRefreshPointOrders } from "./pointOrders";
 import { decimalOf, quantityOf } from "./Stock";
 
 // New order in Sales (#1129, the sales feature), from the mock-ups "sales new order" and "sales the order before
@@ -33,10 +41,19 @@ import { decimalOf, quantityOf } from "./Stock";
 // Shipment on, adds a name, a telephone, an address, the day — tomorrow until changed — and the delivery price,
 // which is in what is to pay; it has Take payment and no Paid and completed (#1131). See
 // docs/web/sales.md#new-order.
+//
+// For a point, at a point with Shipment on (#1367), is an order for another point without a request: it asks which point
+// and for which day, its tiles are what is kept in stock with how much is available in place of the price, and it has no
+// discounts, tags and payment; Open the order, or Open and complete in one act. Changing the type to it or from it keeps
+// the products offered there too and names those that are not.
 
 type SalePoint = components["schemas"]["SalePoint"];
 type SaleProduct = components["schemas"]["SaleProduct"];
-type Kind = "on_site" | "takeaway" | "shipment";
+type Kind = "on_site" | "takeaway" | "shipment" | "point";
+/** A product as a tile: with its price for a guest, with what is available for a point. */
+type Tile = Omit<SaleProduct, "price"> & { price?: string; available?: string };
+/** The order just written, for the message: its number, and whether it is paid, open or completed. */
+export type Written = { number: number; how: "paid" | "opened" | "completed" };
 /** A delivery's guest, day and price as typed. */
 type Guest = {
   name: string;
@@ -53,7 +70,7 @@ type Line = { product: string; quantity: string; discount?: string };
 /** A line's sum in whole cents before its discount, and after it. */
 export type Priced = { gross: number; total: number };
 
-/** The types a point sells here, in their order: On site, Takeaway, Delivery with Shipment on (#1131). */
+/** The types of a new order here, in their order: On site, Takeaway, and with Shipment on Delivery and For a point. */
 export function saleKinds(point: SalePoint): Kind[] {
   const kinds: Kind[] = [];
   if (point.on_site) {
@@ -63,7 +80,7 @@ export function saleKinds(point: SalePoint): Kind[] {
     kinds.push("takeaway");
   }
   if (point.shipment) {
-    kinds.push("shipment");
+    kinds.push("shipment", "point");
   }
   return kinds;
 }
@@ -321,7 +338,7 @@ function QuantityDialog({
   onDone,
   onClose,
 }: {
-  product: SaleProduct;
+  product: Tile;
   quantity: string;
   onDone: (quantity: string) => void;
   onClose: () => void;
@@ -426,6 +443,42 @@ function GuestFields({
   );
 }
 
+/** For which point and for which day, side by side. */
+function ForPointFields({
+  points,
+  chosen,
+  onPoint,
+  day,
+  onDay,
+}: {
+  points: readonly { id: string; name: string }[];
+  chosen: string;
+  onPoint: (id: string) => void;
+  day: string;
+  onDay: (day: string) => void;
+}) {
+  const t = useT();
+  const f = t.sales.new;
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Select
+        label={f.whichPoint}
+        placeholder={f.choosePoint}
+        value={chosen}
+        onChange={onPoint}
+        search
+        options={named(points)}
+      />
+      <Input
+        label={f.neededOn}
+        type="date"
+        value={day}
+        onChange={(e) => onDay(e.target.value)}
+      />
+    </div>
+  );
+}
+
 /**
  * The order: the type, the lines, what is to pay, the payment and the two buttons. On a desktop what is above
  * To pay scrolls and the payment stays at the bottom; on a phone's page all of it scrolls together.
@@ -450,6 +503,8 @@ function OrderPanel({
   comment,
   onComment,
   guest,
+  forPoint,
+  left,
   total,
   payment,
   onPayment,
@@ -460,7 +515,7 @@ function OrderPanel({
   kind: Kind | undefined;
   onKind: (k: Kind) => void;
   lines: Line[];
-  products: readonly SaleProduct[];
+  products: readonly Tile[];
   onLess: (product: string) => void;
   onMore: (product: string) => void;
   onAsk: (product: string) => void;
@@ -476,6 +531,10 @@ function OrderPanel({
   onComment: (comment: string) => void;
   // A delivery's name, telephone, address, day and price, above the tags.
   guest?: ReactNode;
+  // Which point and day, above the lines: an order for a point has no discounts, tags and payment.
+  forPoint?: ReactNode;
+  // Names the products that are not offered with this type.
+  left?: string;
   total: number;
   payment: Payment;
   onPayment: (p: Payment) => void;
@@ -506,6 +565,8 @@ function OrderPanel({
             />
           </div>
         )}
+        {forPoint}
+        {left !== undefined && <Banner tone="warning">{left}</Banner>}
         {lines.length === 0 ? (
           <p className="text-small text-text-muted">{f.empty}</p>
         ) : (
@@ -516,6 +577,13 @@ function OrderPanel({
                 return null;
               }
               const pieces = p.base_unit === "pcs";
+              const amount = quantityOf(
+                String(Number(l.quantity) * (pieces ? 1 : 1000)),
+                p.base_unit,
+                t,
+                language,
+                locale,
+              );
               const sum = priced[i] ?? { gross: 0, total: 0 };
               // The order's discount stands in place of the line's own.
               const d = whole ?? discountOf(l.discount);
@@ -530,7 +598,9 @@ function OrderPanel({
                       {p.name}
                     </span>
                     <span className="text-body-strong tabular-nums text-text-primary">
-                      {money(amountOf(sum.total))}
+                      {forPoint === undefined
+                        ? money(amountOf(sum.total))
+                        : amount}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-3">
@@ -555,13 +625,7 @@ function OrderPanel({
                             onClick={() => onAsk(l.product)}
                             className="px-2 text-small tabular-nums text-text-primary focus-visible:outline-2 focus-visible:outline-accent-default"
                           >
-                            {quantityOf(
-                              String(Number(l.quantity) * 1000),
-                              p.base_unit,
-                              t,
-                              language,
-                              locale,
-                            )}
+                            {amount}
                           </button>
                         )}
                         <button
@@ -575,7 +639,7 @@ function OrderPanel({
                           <Icon icon={Plus} />
                         </button>
                       </div>
-                      {whole !== undefined ? (
+                      {forPoint !== undefined ? null : whole !== undefined ? (
                         <span className="text-small text-accent-text">
                           {named}
                         </span>
@@ -590,7 +654,7 @@ function OrderPanel({
                         />
                       )}
                     </div>
-                    {sum.total !== sum.gross && (
+                    {forPoint === undefined && sum.total !== sum.gross && (
                       <s className="text-caption tabular-nums text-text-muted">
                         {money(amountOf(sum.gross))}
                       </s>
@@ -601,7 +665,7 @@ function OrderPanel({
             })}
           </ul>
         )}
-        {lines.length > 0 && (
+        {forPoint === undefined && lines.length > 0 && (
           <div>
             <DiscountChooser
               discounts={discounts}
@@ -614,7 +678,7 @@ function OrderPanel({
           </div>
         )}
         {guest}
-        {tags.length > 0 && (
+        {forPoint === undefined && tags.length > 0 && (
           <div className="flex flex-col gap-2">
             <span className="text-body-strong text-text-primary">{f.tags}</span>
             <div
@@ -652,23 +716,27 @@ function OrderPanel({
         />
       </div>
       <div className="flex shrink-0 flex-col gap-4 border-t border-border-default pt-4 md:-mx-5 md:px-5">
-        <div className="flex items-baseline justify-between gap-4">
-          <span className="text-h3 text-text-primary">{f.toPay}</span>
-          <span className="text-h1 tabular-nums text-text-primary">
-            {money(amountOf(total))}
-          </span>
-        </div>
-        <div className="*:w-full *:*:flex-1">
-          <Segmented<Payment>
-            label={f.payment}
-            options={(["cash", "card", "transfer"] as const).map((v) => ({
-              value: v,
-              label: f.payments[v],
-            }))}
-            value={payment}
-            onChange={onPayment}
-          />
-        </div>
+        {forPoint === undefined && (
+          <>
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="text-h3 text-text-primary">{f.toPay}</span>
+              <span className="text-h1 tabular-nums text-text-primary">
+                {money(amountOf(total))}
+              </span>
+            </div>
+            <div className="*:w-full *:*:flex-1">
+              <Segmented<Payment>
+                label={f.payment}
+                options={(["cash", "card", "transfer"] as const).map((v) => ({
+                  value: v,
+                  label: f.payments[v],
+                }))}
+                value={payment}
+                onChange={onPayment}
+              />
+            </div>
+          </>
+        )}
         {error !== null && error !== undefined && (
           <Banner tone="error">{message(error)}</Banner>
         )}
@@ -689,17 +757,22 @@ export function SalesNewOrder({
   /** The window goes with nothing written. */
   onClose: () => void;
   /** The order is written: the window goes, and the page names its number. */
-  onWritten: (number: number) => void;
+  onWritten: (written: Written) => void;
 }) {
   const t = useT();
   const f = t.sales.new;
   const money = useMoney();
+  const locale = useLocale();
+  const { language } = useLanguage();
   const queryClient = useQueryClient();
-  const products = useSaleProducts(orgId, point.id);
+  const sold = useSaleProducts(orgId, point.id);
   const kinds = saleKinds(point);
+  const from = useForPoint(orgId, point.id, point.shipment);
+  const refreshPointOrders = useRefreshPointOrders(orgId, point.id);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
-  const [lines, setLines] = useState<Line[]>([]);
+  // All that was put in, those not offered with the type chosen too: they come back with a type that has them.
+  const [entered, setLines] = useState<Line[]>([]);
   const [chosenKind, setKind] = useState<Kind | undefined>();
   const [payment, setPayment] = useState<Payment>("");
   const [asking, setAsking] = useState<string | undefined>();
@@ -710,6 +783,8 @@ export function SalesNewOrder({
   const [chosenTags, setTags] = useState<string[]>([]);
   const [comment, setComment] = useState("");
   const [guest, setGuest] = useState<Guest>(() => noGuest(point.timezone));
+  const [forWhom, setForWhom] = useState("");
+  const [neededOn, setNeededOn] = useState(() => tomorrow(point.timezone));
   const discounts = useQuery({
     queryKey: ["orgs", orgId, "sales", "points", point.id, "discounts"],
     queryFn: async () => {
@@ -737,7 +812,29 @@ export function SalesNewOrder({
     chosenKind !== undefined && kinds.includes(chosenKind)
       ? chosenKind
       : kinds[0];
-  const list = products.data ?? [];
+  const toPoint = kind === "point";
+  const offered: readonly Tile[] | undefined = toPoint
+    ? from.data?.products
+    : sold.data;
+  const list = offered ?? [];
+  const lines =
+    offered === undefined
+      ? entered
+      : entered.filter((l) => offered.some((p) => p.id === l.product));
+  const everywhere: readonly Tile[] = [
+    ...(sold.data ?? []),
+    ...(from.data?.products ?? []),
+  ];
+  // The products put in that are not offered with this type.
+  const leftOut = entered
+    .filter((l) => offered !== undefined && !lines.includes(l))
+    .map((l) => everywhere.find((p) => p.id === l.product)?.name ?? "");
+  const chooseKind = (k: Kind) => {
+    if ((k === "point") !== toPoint) {
+      setCategory("");
+    }
+    setKind(k);
+  };
   const productOf = (id: string) => list.find((p) => p.id === id);
   const priced = priceOrder(
     lines.map((l) => {
@@ -786,7 +883,7 @@ export function SalesNewOrder({
     }
     put(product, String(Number(line.quantity) - 1));
   };
-  const tap = (p: SaleProduct) => {
+  const tap = (p: Tile) => {
     if (p.base_unit === "pcs") {
       more(p.id);
     } else {
@@ -794,10 +891,40 @@ export function SalesNewOrder({
     }
   };
 
+  const bodyLines = () =>
+    lines.map((l) => {
+      const unit = productOf(l.product)?.base_unit ?? "pcs";
+      return {
+        product_id: l.product,
+        quantity: l.quantity,
+        unit: (unit === "g" ? "kg" : unit === "ml" ? "l" : "pcs") as
+          "kg" | "l" | "pcs",
+        ...(!toPoint &&
+          orderDiscount === undefined &&
+          l.discount !== undefined && { discount_id: l.discount }),
+      };
+    });
   const write = useMutation({
     // With no connection it fails at once and says so: a paused order would hold the window, and be written later.
     networkMode: "always",
-    mutationFn: async (complete: boolean) => {
+    mutationFn: async (complete: boolean): Promise<{ number: number }> => {
+      if (kind === "point") {
+        const { data, error, response } = await client.POST(
+          "/v1/orgs/{org_id}/stock/points/{point_id}/orders",
+          {
+            params: { path: { org_id: orgId, point_id: point.id } },
+            body: {
+              type: "shipment",
+              customer_point_id: forWhom,
+              needed_on: neededOn,
+              lines: bodyLines(),
+              ...(comment.trim() !== "" && { comment: comment.trim() }),
+              ...(complete && { complete: true }),
+            },
+          },
+        );
+        return data ?? refused(response, error);
+      }
       const { data, error, response } = await client.POST(
         "/v1/orgs/{org_id}/sales/points/{point_id}/orders",
         {
@@ -805,17 +932,7 @@ export function SalesNewOrder({
           body: {
             type: kind ?? "on_site",
             payment_method: payment,
-            lines: lines.map((l) => {
-              const unit = productOf(l.product)?.base_unit ?? "pcs";
-              return {
-                product_id: l.product,
-                quantity: l.quantity,
-                unit: (unit === "g" ? "kg" : unit === "ml" ? "l" : "pcs") as
-                  "kg" | "l" | "pcs",
-                ...(orderDiscount === undefined &&
-                  l.discount !== undefined && { discount_id: l.discount }),
-              };
-            }),
+            lines: bodyLines(),
             ...(orderDiscount !== undefined && { discount_id: orderDiscount }),
             ...(chosenTags.length > 0 && { tag_ids: chosenTags }),
             ...(comment.trim() !== "" && { comment: comment.trim() }),
@@ -835,6 +952,10 @@ export function SalesNewOrder({
       return data ?? refused(response, error);
     },
     onSuccess: () => {
+      if (toPoint) {
+        void refreshPointOrders();
+        return;
+      }
       // The tab under the window: the orders in progress, or the day, which the money stands on at once.
       for (const list of ["orders", "completed"]) {
         void queryClient.invalidateQueries({
@@ -844,18 +965,29 @@ export function SalesNewOrder({
     },
   });
   const submit = (complete: boolean) =>
-    write.mutate(complete, { onSuccess: (order) => onWritten(order.number) });
+    write.mutate(complete, {
+      onSuccess: (order) =>
+        onWritten({
+          number: order.number,
+          how: !toPoint ? "paid" : complete ? "completed" : "opened",
+        }),
+    });
   const close = () => {
     // An order being written is not dropped: the answer closes the window or says why not.
     if (write.isPending) {
       return;
     }
-    if (lines.length > 0) {
+    if (entered.length > 0) {
       setDropping(true);
     } else {
       onClose();
     }
   };
+  // Pieces as a number, as the mock-up writes them: "14 available", "12.4 kg available".
+  const availableOf = (p: Tile) =>
+    p.base_unit === "pcs"
+      ? new Intl.NumberFormat(locale).format(Number(p.available))
+      : quantityOf(p.available ?? "0", p.base_unit, t, language, locale);
   const title = (
     <span className="flex flex-col md:flex-row md:items-baseline md:gap-3">
       <span>{f.title}</span>{" "}
@@ -863,14 +995,15 @@ export function SalesNewOrder({
     </span>
   );
 
-  if (products.data === undefined) {
+  // While what is kept in stock is read, the window stands with the order in it; only the tiles wait.
+  if (sold.data === undefined) {
     return (
       <LargeWindow title={title} onClose={close}>
         <div className="flex-1 px-5 py-4 md:px-6">
-          {products.isError ? (
+          {sold.isError ? (
             <ErrorPanel
               title={f.productsFailed}
-              onRetry={() => void products.refetch()}
+              onRetry={() => void sold.refetch()}
             />
           ) : (
             <SkeletonRows rows={6} />
@@ -879,13 +1012,16 @@ export function SalesNewOrder({
       </LargeWindow>
     );
   }
-  const categories = list.reduce<{ id: string; name: string }[]>(
-    (out, p) =>
-      out.some((c) => c.id === p.category_id)
-        ? out
-        : [...out, { id: p.category_id, name: p.category_name }],
-    [],
-  );
+  const categories = list
+    .reduce<{ id: string; name: string }[]>(
+      (out, p) =>
+        out.some((c) => c.id === p.category_id)
+          ? out
+          : [...out, { id: p.category_id, name: p.category_name }],
+      [],
+    )
+    // What is kept in stock comes by name, not by category.
+    .sort((a, b) => (toPoint ? a.name.localeCompare(b.name) : 0));
   const needle = search.trim().toLocaleLowerCase();
   const shown = list.filter(
     (p) =>
@@ -896,8 +1032,9 @@ export function SalesNewOrder({
   const ready =
     kind !== undefined &&
     lines.length > 0 &&
-    payment !== "" &&
-    (!delivering || guestReady(guest)) &&
+    (toPoint
+      ? offered !== undefined && forWhom !== "" && neededOn !== ""
+      : payment !== "" && (!delivering || guestReady(guest))) &&
     !write.isPending;
   const take = (phone: boolean) => (
     <Button
@@ -906,19 +1043,19 @@ export function SalesNewOrder({
       disabled={!ready}
       onClick={() => submit(false)}
     >
-      {f.takePayment}
+      {toPoint ? f.openOrder : f.takePayment}
     </Button>
   );
   const both = (phone: boolean) => (
     <Button large={phone} disabled={!ready} onClick={() => submit(true)}>
-      {f.paidAndCompleted}
+      {toPoint ? f.openAndComplete : f.paidAndCompleted}
     </Button>
   );
   const panel = (phone: boolean) => (
     <OrderPanel
       kinds={kinds}
       kind={kind}
-      onKind={setKind}
+      onKind={chooseKind}
       lines={lines}
       products={list}
       onLess={less}
@@ -951,6 +1088,22 @@ export function SalesNewOrder({
       payment={payment}
       onPayment={setPayment}
       error={write.error}
+      {...(leftOut.length > 0 && {
+        left: fill(pluralText(language, leftOut.length, f.notOffered), {
+          names: leftOut.join(", "),
+        }),
+      })}
+      {...(toPoint && {
+        forPoint: (
+          <ForPointFields
+            points={from.data?.points ?? []}
+            chosen={forWhom}
+            onPoint={setForWhom}
+            day={neededOn}
+            onDay={setNeededOn}
+          />
+        ),
+      })}
       {...(delivering && {
         guest: <GuestFields guest={guest} onGuest={setGuest} />,
       })}
@@ -981,10 +1134,12 @@ export function SalesNewOrder({
             disabled={lines.length === 0}
             onClick={() => setOpen(true)}
           >
-            {fill(f.toOrder, {
-              n: String(count),
-              sum: money(amountOf(total)),
-            })}
+            {toPoint
+              ? fill(f.toOrderCount, { n: String(count) })
+              : fill(f.toOrder, {
+                  n: String(count),
+                  sum: money(amountOf(total)),
+                })}
           </Button>
         }
       >
@@ -1025,9 +1180,22 @@ export function SalesNewOrder({
               </div>
             )}
           </div>
-          {list.length === 0 || shown.length === 0 ? (
+          {offered === undefined ? (
+            from.isError ? (
+              <ErrorPanel
+                title={f.productsFailed}
+                onRetry={() => void from.refetch()}
+              />
+            ) : (
+              <SkeletonRows rows={6} />
+            )
+          ) : list.length === 0 || shown.length === 0 ? (
             <p className="text-small text-text-muted">
-              {list.length === 0 ? f.noProducts : f.noMatch}
+              {list.length > 0
+                ? f.noMatch
+                : toPoint
+                  ? f.nothingInStock
+                  : f.noProducts}
             </p>
           ) : (
             <ul
@@ -1052,7 +1220,11 @@ export function SalesNewOrder({
                       </span>
                       <span className="flex w-full items-baseline justify-between gap-2">
                         <span className="text-small tabular-nums text-text-secondary">
-                          {money(p.price)}
+                          {p.available === undefined
+                            ? money(p.price)
+                            : fill(f.available, {
+                                quantity: availableOf(p),
+                              })}
                         </span>
                         {line !== undefined && p.base_unit === "pcs" && (
                           <span className="text-caption text-accent-text">

@@ -12,6 +12,7 @@ import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { onPhone, pinnedOnPhone, pinnedToBottom } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
+import { chooseWithSearch } from "../test/select";
 import { lineCents, priceOrder } from "./SalesNew";
 
 vi.mock("../lib/session", () => ({
@@ -97,6 +98,7 @@ function stub(point: unknown = gedimino) {
     "/v1/orgs/{org_id}/sales/points": { points: [point] },
     "/v1/orgs/{org_id}/sales/points/{point_id}/orders": {
       orders: [],
+      point_orders: [],
       count: 0,
     },
     "/v1/orgs/{org_id}/sales/points/{point_id}/products": { products },
@@ -454,7 +456,7 @@ test("Delivery at a point with Shipment on adds the guest, the day and the price
     within(type)
       .getAllByRole("radio")
       .map((r) => r.textContent),
-  ).toEqual(["On site", "Takeaway", "Delivery"]);
+  ).toEqual(["On site", "Takeaway", "Delivery", "For a point"]);
   fireEvent.click(tile("Cappuccino"));
   fireEvent.click(within(type).getByRole("radio", { name: "Delivery" }));
   expect(
@@ -606,6 +608,7 @@ const day = {
   card: "0.00",
   transfer: "0.00",
   orders: [],
+  point_orders: [],
 };
 
 /** The close button of the window; the other one is the phone's. */
@@ -777,4 +780,129 @@ test("in Russian the window and its question follow the glossary", async () => {
   fireEvent.click(tile("Cappuccino"));
   fireEvent.keyDown(document, { key: "Escape" });
   screen.getByRole("dialog", { name: "Сбросить заказ?" });
+});
+
+// For a point (#1367): an order for another point without a request.
+
+const fromStock = {
+  points: [
+    { id: "m2", name: "Užupio 3" },
+    { id: "m3", name: "Pilies 4" },
+  ],
+  products: [
+    {
+      id: "p3",
+      name: "Beans",
+      base_unit: "g",
+      category_id: "c2",
+      category_name: "Beans",
+      available: "12400.0000",
+    },
+    {
+      id: "p9",
+      name: "Croissant",
+      base_unit: "pcs",
+      category_id: "c9",
+      category_name: "Bakery",
+      available: "4.0000",
+    },
+  ],
+};
+
+/** The window with For a point chosen, at a point with Shipment on. */
+async function forAPoint() {
+  const get = stub({ ...gedimino, shipment: true, timezone: "UTC" });
+  const answer = get.getMockImplementation() as unknown as (
+    path: string,
+  ) => Promise<unknown>;
+  get.mockImplementation(((path: string) =>
+    path === "/v1/orgs/{org_id}/sales/points/{point_id}/for-a-point"
+      ? Promise.resolve({
+          data: fromStock,
+          error: undefined,
+          response: new Response(),
+        })
+      : answer(path)) as never);
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  await screen.findByRole("list", { name: "Products" });
+}
+
+test("For a point: tiles of what is kept in stock with how much is available; no discounts, tags and payment", async () => {
+  await forAPoint();
+  fireEvent.click(within(order()).getByRole("radio", { name: "For a point" }));
+  await screen.findByText("4 available");
+  screen.getByText("12.4 kg available");
+  fireEvent.click(tile("Croissant"));
+  within(order()).getByText("1 pc");
+  within(order()).getByLabelText("Which point");
+  within(order()).getByLabelText("Day");
+  within(order()).getByRole("textbox", { name: "Comment" });
+  expect(within(order()).queryByText("To pay")).toBeNull();
+  expect(
+    within(order()).queryByRole("radiogroup", { name: "Payment" }),
+  ).toBeNull();
+  expect(within(order()).queryByRole("group", { name: "Tags" })).toBeNull();
+  expect(within(order()).queryByText(/Discount/)).toBeNull();
+});
+
+test.each([
+  ["Open the order", false, "Order 15 is open"],
+  ["Open and complete", true, "Order 15 is completed"],
+] as const)(
+  "For a point: %s waits for the point and writes the order",
+  async (button, complete, said) => {
+    await forAPoint();
+    const post = posted();
+    fireEvent.click(
+      within(order()).getByRole("radio", { name: "For a point" }),
+    );
+    await screen.findByText("4 available");
+    fireEvent.click(tile("Croissant"));
+    const write = () => within(order()).getByRole("button", { name: button });
+    expect(write().hasAttribute("disabled")).toBe(true);
+    await chooseWithSearch(
+      within(order()).getByLabelText("Which point"),
+      "Pilies 4",
+    );
+    fireEvent.change(within(order()).getByLabelText("Day"), {
+      target: { value: "2026-12-29" },
+    });
+    fireEvent.click(write());
+    await screen.findByText(said);
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/orders",
+      {
+        params: { path: { org_id: "o1", point_id: "m1" } },
+        body: {
+          type: "shipment",
+          customer_point_id: "m3",
+          needed_on: "2026-12-29",
+          lines: [{ product_id: "p9", quantity: "1", unit: "pcs" }],
+          ...(complete && { complete: true }),
+        },
+      },
+    );
+    expect(till()).toBeNull();
+  },
+);
+
+test("changing the type to For a point keeps what is offered there too and names what is not", async () => {
+  await forAPoint();
+  fireEvent.click(tile("Beans"));
+  const dialog = await screen.findByRole("dialog", { name: /How much/ });
+  fireEvent.change(within(dialog).getByLabelText("Quantity, kg"), {
+    target: { value: "0.5" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+  const other = products[0]?.name ?? "";
+  fireEvent.click(tile(other));
+  fireEvent.click(within(order()).getByRole("radio", { name: "For a point" }));
+  await within(order()).findByText(
+    `${other} is not offered here and is left out`,
+  );
+  within(order()).getByText("Beans");
+  // Back to a guest it is there again.
+  fireEvent.click(within(order()).getByRole("radio", { name: "On site" }));
+  within(order()).getByText(other);
+  expect(within(order()).queryByText(/is left out/)).toBeNull();
 });

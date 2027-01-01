@@ -20,14 +20,16 @@ import type { Dictionary } from "../lib/dictionaries/en";
 import { CodedError, refused } from "../lib/errors";
 import { fill, useT } from "../lib/language";
 import { useIsPhone } from "../lib/phone";
+import { inProgressKey } from "../lib/salesOrders";
 import type { Tab } from "../lib/sections";
 import { SalesCompleted } from "./SalesCompleted";
-import { inProgressKey, SalesInProgress } from "./SalesInProgress";
+import { SalesInProgress } from "./SalesInProgress";
 import { SaleOrderView } from "./SalesOrder";
 import { SaleRefundView } from "./SalesRefund";
-import { SalesNewOrder } from "./SalesNew";
+import { SalesNewOrder, type Written } from "./SalesNew";
+import { PointOrderView } from "./SalesPointEnded";
 
-// The Sales section (the sales feature, #1128): the orders of guests at a chosen point. The point is chosen at
+// The Sales section (the sales feature, #1128): the orders of guests and for other points (#1367) at a chosen point. The point is chosen at
 // the top, of those where the reader holds sales and that work with On site, Takeaway or Shipment; the tabs are
 // In progress with how many there are, and Completed, at their addresses. New order, with sales.edit, is a button
 // on every tab — at the top right, on a phone pinned to the bottom — that opens the till in a window over the tab
@@ -216,7 +218,7 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
   // The order just written, named over the tab it was written from until that tab is left.
   const place = salesPath(orgId, pointId, tab);
   const [paid, setPaid] = useState<
-    { number: number; place: string } | undefined
+    { written: Written; place: string } | undefined
   >();
   if (paid !== undefined && paid.place !== place) {
     setPaid(undefined);
@@ -283,7 +285,9 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
       {paid !== undefined && (
         <div className="mb-4">
           <Banner tone="success">
-            {fill(t.sales.new.paid, { n: String(paid.number) })}
+            {fill(t.sales.new[paid.written.how], {
+              n: String(paid.written.number),
+            })}
           </Banner>
         </div>
       )}
@@ -301,6 +305,7 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
             orgId={orgId}
             point={point}
             orders={count.data.orders}
+            pointOrders={count.data.point_orders}
           />
         ))}
       {tab === "completed" && point !== undefined && (
@@ -313,8 +318,8 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
           orgId={orgId}
           point={point}
           onClose={closeNew}
-          onWritten={(number) => {
-            setPaid({ number, place });
+          onWritten={(written) => {
+            setPaid({ written, place });
             closeNew();
           }}
         />
@@ -322,6 +327,8 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
       {/* The order a card or a row opens (#1134). */}
       {point !== undefined && <SaleOrderView orgId={orgId} point={point} />}
       {point !== undefined && <SaleRefundView orgId={orgId} point={point} />}
+      {/* One for another point that is not open any more (#1367). */}
+      {point !== undefined && <PointOrderView orgId={orgId} point={point} />}
     </section>
   );
 }

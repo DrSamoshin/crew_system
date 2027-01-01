@@ -294,13 +294,11 @@ test("with sales Open the order of an accepted guest's request opens it in Sales
   ).toBe("/orgs/o1/points/m1/sales?order=o8");
 });
 
-test("without sales Open the order of a guest's request opens the Stock order (#1155)", async () => {
+test("without a right to Sales an accepted request has no link to its order (#1367)", async () => {
   stub(["point.stock.edit", "point.stock.view"]);
-  renderAt("/orgs/o1/points/m1/requests", { ...flags, sales: false });
+  renderAt("/orgs/o1/points/m1/requests", flags);
   await screen.findAllByText("Lina");
   expect(
-    within(row("Lina"))
-      .getByRole("link", { name: "Open the order" })
-      .getAttribute("href"),
-  ).toBe("/orgs/o1/points/m1/orders/o8");
+    within(row("Lina")).queryByRole("link", { name: "Open the order" }),
+  ).toBeNull();
 });

@@ -95,6 +95,10 @@ type OrderRefund struct {
 	Total       string
 	BackInStock bool
 	Day         time.Time
+	// The reason, when it was made and by whom; nobody for the system's (#1367).
+	Reason         string
+	RefundedAt     time.Time
+	RefundedByName string
 }
 
 // refundedOf answers what was given back of each line of an order, and its refund rows.
@@ -151,11 +155,11 @@ func lockOrderToShip(ctx context.Context, q *db.Queries, pointID, orderID pgtype
 }
 
 // ShipOrderAgain makes a new ready shipment of a completed order to ship whose latest shipment was cancelled or
-// not accepted, holding the order's lines less what was refunded. It needs point.stock.edit and is recorded.
-// With the sales feature a guest's delivery is shipped again in Sales (ShipSaleOrderAgain), not here (#1154).
+// not accepted, holding the order's lines less what was refunded. It needs point.sales.edit (shipEdit,
+// #1367) and is recorded. With the sales feature a guest's delivery is shipped again by ShipSaleOrderAgain (#1154).
 func ShipOrderAgain(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	now time.Time) (Order, error) {
-	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	g, err := s.Can(shipEdit(ctx), access.PointResource{ID: pointID, OrgID: s.OrgID})
 	if err != nil {
 		return Order{}, err
 	}
@@ -211,7 +215,7 @@ func ShipSaleOrderAgain(ctx context.Context, conn audit.Beginner, s *access.Subj
 		if err != nil {
 			return err
 		}
-		// Only a guest's delivery; an order for another point is shipped again in Stock.
+		// Only a guest's delivery; an order for another point is shipped again by ShipOrderAgain.
 		if o.Customer != CustomerGuest {
 			return access.ErrNotFound
 		}
@@ -293,26 +297,18 @@ func shipAgain(ctx context.Context, q *db.Queries, s *access.Subject, change *au
 
 // RefundOrder refunds a completed order to ship whose shipment has ended, and that no other point received: the
 // lines given back, each a refund row at its share of the line's sum dated the point's day, back in stock at
-// the last price or lost; for a guest the delivery price, whole and once. It needs point.stock.edit and is
-// recorded.
+// the last price or lost; for a guest the delivery price, whole and once. It needs point.stock.edit, or
+// with the sales feature point.sales.edit instead, and is recorded.
 //
-// With the sales feature (#1123) a guest's order is refunded with point.sales.edit, not point.stock.edit, and a
+// With the sales feature (#1123, #1367) an order is refunded with point.sales.edit, not point.stock.edit, and a
 // reason of up to 300 characters may be given, the same on every row. How a guest's money was given back is said, and
 // the refund, its lines and the delivery price together, is one transaction below zero by that method (#1364); without
 // the sales feature it is not asked, and the money goes back the way it came.
 func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	d RefundDraft, now time.Time) (Order, error) {
-	at := access.PointResource{ID: pointID, OrgID: s.OrgID}
-	g, stockErr := s.Can(access.PointStockEdit, at)
-	salesErr := access.ErrNotFound
-	if salesOn(ctx) {
-		var sg access.Grant
-		if sg, salesErr = s.Can(access.PointSalesEdit, at); salesErr == nil && stockErr != nil {
-			g = sg
-		}
-	}
-	if stockErr != nil && salesErr != nil {
-		return Order{}, stockErr
+	g, err := s.Can(shipEdit(ctx), access.PointResource{ID: pointID, OrgID: s.OrgID})
+	if err != nil {
+		return Order{}, err
 	}
 	// A reason comes with sales; without the feature none is kept.
 	if !salesOn(ctx) {
@@ -330,7 +326,7 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		PointID: pointID, Request: map[string]any{"point_id": pointID, "order_id": orderID, "lines": drafts,
 			"delivery": d.Delivery, "method": d.Method, "reason": d.Reason}}
 	var out Order
-	err := audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
 		day, err := pointToday(ctx, q, s, pointID, now)
 		if err != nil {
@@ -339,14 +335,6 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		o, err := lockOrderToShip(ctx, q, pointID, orderID)
 		if err != nil {
 			return err
-		}
-		// With sales a guest's order needs sales.edit, any other stock.edit.
-		if salesOn(ctx) && o.Customer == CustomerGuest {
-			if salesErr != nil {
-				return salesErr
-			}
-		} else if stockErr != nil {
-			return stockErr
 		}
 		if o.Status != OrderCompleted {
 			return ErrOrderNotCompleted
@@ -595,7 +583,8 @@ func refundsToRead(rows []db.OrderRefundsRow, sums bool) []OrderRefund {
 	for _, r := range rows {
 		quantity, _ := parseDec(r.Quantity)
 		refund := OrderRefund{ID: r.ID, ProductID: r.ProductID, Name: r.Name, BaseUnit: r.BaseUnit,
-			Quantity: quantity.StringFixed(4), BackInStock: r.ReturnedToStock, Day: r.RefundedOn.Time}
+			Quantity: quantity.StringFixed(4), BackInStock: r.ReturnedToStock, Day: r.RefundedOn.Time,
+			Reason: r.Reason, RefundedAt: r.CreatedAt.Time, RefundedByName: r.RefundedByName}
 		if r.Total != "" && sums {
 			refund.Total = fixed2(r.Total)
 		}

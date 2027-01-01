@@ -122,23 +122,10 @@ func TestAGuestsOrderIsWrittenWhenTheGuestPays(t *testing.T) {
 			t.Errorf("line %d = %+v, want %+v", i+1, o.Lines[i], w)
 		}
 	}
-	// What it takes from stock: all of what is kept, none of what is made by its recipe.
-	var fromStock []string
-	rows, err := pool.Query(ctx, `SELECT from_stock::text FROM order_lines WHERE order_id = $1 ORDER BY position`, o.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for rows.Next() {
-		var v string
-		if err := rows.Scan(&v); err != nil {
-			t.Fatal(err)
-		}
-		fromStock = append(fromStock, v)
-	}
-	rows.Close()
-	if len(fromStock) != 4 || fromStock[0] != "3.0000" || fromStock[1] != "0.0000" || fromStock[2] != "333.0000" ||
-		fromStock[3] != "0.0000" {
-		t.Errorf("from stock = %v", fromStock)
+	// Nothing writes the part from stock nor the method and day of payment in their old columns any more (#1367).
+	if n := countRows(t, pool, `SELECT count(*) FROM order_lines WHERE from_stock IS NOT NULL`) + countRows(t, pool,
+		`SELECT count(*) FROM orders WHERE paid_on IS NOT NULL OR payment_method IS NOT NULL`); n != 0 {
+		t.Errorf("%d rows of the old columns written", n)
 	}
 
 	// It reserves as an open order does: the croissants and the cookies themselves, the cappuccinos' flour,
@@ -629,14 +616,15 @@ func TestAGuestsOrderIsCompletedWhateverTheStockSays(t *testing.T) {
 		t.Errorf("croissant after paid and completed = %s", got)
 	}
 
-	// The order paid and completed in one act is recorded once, created as it stands at the end.
+	// The order paid and completed in one act is recorded once, created as it stands at the end, and completed without a
+	// method of its own: that is in its payment (#1367).
 	var after string
 	if err := pool.QueryRow(plain, `SELECT (payload->'after'->('orders/' || $1::uuid::text)->>'status') || ':' ||
-		(payload->'after'->('orders/' || $1::uuid::text)->>'payment_method') || ':' ||
+		(payload->'after'->('orders/' || $1::uuid::text) ? 'payment_method')::text || ':' ||
 		(NOT COALESCE(payload->'before' ? ('orders/' || $1::uuid::text), false))::text
 		FROM audit_records WHERE action = 'createSaleOrder' AND target_id = $1::uuid`, both.ID).Scan(&after); err != nil {
 		t.Errorf("the audit record of paid and completed: %v", err)
-	} else if after != "completed:card:true" {
+	} else if after != "completed:false:true" {
 		t.Errorf("the audit record of paid and completed = %s", after)
 	}
 
@@ -1153,11 +1141,11 @@ func TestADeliveryIsWrittenPaidInSales(t *testing.T) {
 	}
 	exec(`UPDATE points SET orders_shipment = true WHERE id = $1`, mira)
 
-	// With sales Stock ships to another point only, and its orders leave guests' orders out.
-	if _, err := OpenShipmentOrder(ctx, pool, keeper, point, ShipOrderDraft{Guest: &Guest{Name: "Anna", Phone: "+1",
+	// With sales an order to ship is for another point only, and the orders of Stock leave guests' orders out.
+	if _, err := OpenShipmentOrder(ctx, pool, seller, point, ShipOrderDraft{Guest: &Guest{Name: "Anna", Phone: "+1",
 		Address: "Main 1", DeliveryPrice: "0"}, NeededOn: day("2026-12-28"),
 		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"}}}, now); !errors.Is(err, ErrOrderGuestInSales) {
-		t.Errorf("a guest's order in Stock under sales: %v", err)
+		t.Errorf("a guest's order written as one for a point under sales: %v", err)
 	}
 	orders, err := Orders(ctx, pool, keeper, point, "", "", true, now)
 	if err != nil {
@@ -1178,12 +1166,15 @@ func TestADeliveryIsWrittenPaidInSales(t *testing.T) {
 	if err != nil || guests == 0 {
 		t.Errorf("without sales Stock lists them: %+v %v", all, err)
 	}
-	// Nor does Stock change, complete or cancel a delivery written in Sales.
-	if _, err := CancelOrder(ctx, pool, keeper, point, o.ID, true, now); !errors.Is(err, ErrOrderGuestInSales) {
-		t.Errorf("cancelled in Stock: %v", err)
+	// A delivery written in Sales is not cancelled, nor completed as an order for a point is; stock.edit finds none.
+	if _, err := CancelOrder(ctx, pool, keeper, point, o.ID, true, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("cancelled with stock.edit: %v", err)
 	}
-	if _, err := CompleteOrder(ctx, pool, keeper, point, o.ID, nil, PaymentCash, true, now); !errors.Is(err, ErrOrderGuestInSales) {
-		t.Errorf("completed in Stock: %v", err)
+	if _, err := CancelOrder(ctx, pool, seller, point, o.ID, true, now); !errors.Is(err, ErrOrderGuestInSales) {
+		t.Errorf("a delivery cancelled: %v", err)
+	}
+	if _, err := CompleteOrder(ctx, pool, seller, point, o.ID, nil, PaymentCash, true, now); !errors.Is(err, ErrOrderGuestInSales) {
+		t.Errorf("completed as one for a point: %v", err)
 	}
 	// A discount on the whole order goes to its lines, as on any guest's order; the delivery price is not discounted.
 	var ten pgtype.UUID
@@ -1201,7 +1192,7 @@ func TestADeliveryIsWrittenPaidInSales(t *testing.T) {
 
 // A delivery written in Sales is completed as any guest's order (#1125): with point.sales.edit, whatever the stock
 // says; its Delivery consumables leave and it gets its shipment, ready, with exactly what the order holds. Its cost
-// stands on the day of completion, its income on paid_on. Its shipment is sent and marked delivered or not
+// stands on the day of completion, its income on the day of its payment. Its shipment is sent and marked delivered or not
 // accepted with point.sales.edit as well as point.stock.edit. See docs/operations/selling/order.md#completing-an-order
 // and docs/operations/transfers/shipment-and-receipt.md#rights.
 func TestADeliveryIsCompletedInSales(t *testing.T) {
@@ -1457,9 +1448,10 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 	if got, err := ReadSaleOrder(ctx, pool, seller, point, o.ID, now); err != nil || !got.Refundable || !got.ShipsAgain {
 		t.Errorf("refundable and shipped again once not accepted = %+v %+v %v", got.Refundable, got.ShipsAgain, err)
 	}
-	// Stock no longer ships a guest's delivery again; sales.view does nothing; without the feature Sales does not.
-	if _, err := ShipOrderAgain(ctx, pool, keeper, point, o.ID, now); !errors.Is(err, ErrOrderGuestInSales) {
-		t.Errorf("shipped again in Stock under sales: %v", err)
+	// A guest's delivery is not shipped again as an order for a point is; sales.view does nothing; without the feature
+	// Sales does not.
+	if _, err := ShipOrderAgain(ctx, pool, seller, point, o.ID, now); !errors.Is(err, ErrOrderGuestInSales) {
+		t.Errorf("shipped again as an order for a point: %v", err)
 	}
 	if _, err := ShipSaleOrderAgain(ctx, pool, reader, point, o.ID, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("shipped again with sales.view: %v", err)
@@ -1503,15 +1495,15 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 	if got, err := ReadSaleOrder(ctx, pool, seller, point, o.ID, now); err != nil || got.ShipsAgain {
 		t.Errorf("refunded whole, shipped again = %+v %v", got.ShipsAgain, err)
 	}
-	// An order for another point is shipped again in Stock as before, and not in Sales.
+	// An order for another point is shipped again with sales.edit too, by an operation of its own (#1367).
 	exec(`INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at, created_at, updated_at)
 		VALUES (gen_random_uuid(), $1, $2, 0.5, 30, now(), now(), now())`, mira, croissant)
-	opened, err := OpenShipmentOrder(ctx, pool, keeper, point, ShipOrderDraft{CustomerPointID: uuid(t, soho),
+	opened, err := OpenShipmentOrder(ctx, pool, seller, point, ShipOrderDraft{CustomerPointID: uuid(t, soho),
 		NeededOn: day("2026-12-29"), Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs"}}}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	toSoho, err := CompleteOrder(ctx, pool, keeper, point, opened.ID, nil, "", true, now)
+	toSoho, err := CompleteOrder(ctx, pool, seller, point, opened.ID, nil, "", true, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1519,10 +1511,13 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := ShipSaleOrderAgain(ctx, pool, seller, point, toSoho.ID, now); !errors.Is(err, access.ErrNotFound) {
-		t.Errorf("an order for another point shipped again in Sales: %v", err)
+		t.Errorf("an order for another point shipped again as a delivery: %v", err)
 	}
-	if _, err := ShipOrderAgain(ctx, pool, keeper, point, toSoho.ID, now); err != nil {
-		t.Errorf("an order for another point shipped again in Stock under sales: %v", err)
+	if _, err := ShipOrderAgain(ctx, pool, keeper, point, toSoho.ID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("an order for another point shipped again with stock.edit: %v", err)
+	}
+	if _, err := ShipOrderAgain(ctx, pool, seller, point, toSoho.ID, now); err != nil {
+		t.Errorf("an order for another point shipped again with sales.edit: %v", err)
 	}
 	var recorded int
 	if err := pool.QueryRow(plain, `SELECT count(*) FROM audit_records WHERE action = 'shipSaleOrderAgain'

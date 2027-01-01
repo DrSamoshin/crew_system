@@ -11,7 +11,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { sinceText } from "./SalesInProgress";
+import { choices } from "../test/select";
+import { inOrder, sinceText } from "./SalesInProgress";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -95,7 +96,65 @@ const orders = [
   }),
 ];
 
-function stub(point: unknown = gedimino) {
+const plan = {
+  date: "2026-12-02",
+  products: [
+    {
+      product_id: "p1",
+      name: "Croissant",
+      base_unit: "pcs",
+      quantity: "21.0000",
+      orders: [
+        {
+          order_id: "k17",
+          number: 17,
+          type: "shipment",
+          customer: "point",
+          customer_point: { id: "m2", name: "Pilies 4" },
+          quantity: "20.0000",
+        },
+        {
+          order_id: "s2",
+          number: 16,
+          type: "shipment",
+          customer: "guest",
+          guest_name: "Mantas Ž.",
+          quantity: "1.0000",
+        },
+      ],
+    },
+  ],
+};
+/** An open order for another point, as the API answers it. */
+const forPoint = (o: Record<string, unknown>) => ({
+  id: "k17",
+  point_id: "m1",
+  number: 17,
+  date: today,
+  status: "open",
+  type: "shipment",
+  customer: "point",
+  customer_point_id: "m2",
+  customer_point_name: "Pilies 4",
+  needed_on: "2099-12-02",
+  created_at: new Date().toISOString(),
+  created_by_name: "Tomas",
+  cancellable: false,
+  ingredients: [],
+  unpriced: [],
+  lines: [
+    {
+      product_id: "p1",
+      name: "Croissant",
+      base_unit: "pcs",
+      planned: "20.0000",
+      missing: "0.0000",
+    },
+  ],
+  ...o,
+});
+
+function stub(point: unknown = gedimino, pointOrders: unknown[] = []) {
   vi.mocked(token).mockResolvedValue("t1");
   return stubGet({
     "/v1/me/organisations": { platform: false, organisations: [coffee] },
@@ -113,8 +172,10 @@ function stub(point: unknown = gedimino) {
     "/v1/orgs/{org_id}/sales/points": { points: [point] },
     "/v1/orgs/{org_id}/sales/points/{point_id}/orders": {
       orders,
-      count: 3,
+      point_orders: pointOrders,
+      count: 3 + pointOrders.length,
     },
+    "/v1/orgs/{org_id}/stock/points/{point_id}/to-make": plan,
   });
 }
 
@@ -133,7 +194,7 @@ test("how long ago: minutes, then hours", () => {
   ).toBe("1 h 5 min");
 });
 
-test("cards in the order of the answer: an earlier day says its date; lines, comment, tags, a delivery's day and guest", async () => {
+test("cards, the oldest first: an earlier day says its date; lines, comment, tags, a delivery's day and guest", async () => {
   stub();
   renderAt("/orgs/o1/points/m1/sales", { sales: true });
   await screen.findByRole("button", { name: "Open order 14" });
@@ -154,7 +215,8 @@ test("cards in the order of the answer: an earlier day says its date; lines, com
   ).toBe("true");
   within(card(16)).getByText("Delivery");
   within(card(16)).getByText("Beans, 250 g");
-  within(card(16)).getByText("For 2 Dec · Mantas Ž.");
+  within(card(16)).getByText("For 2 Dec");
+  within(card(16)).getByText("Mantas Ž.");
   expect(within(card(16)).queryByRole("radiogroup")).toBeNull();
 });
 
@@ -227,6 +289,7 @@ test("nothing in progress says so", async () => {
     "/v1/orgs/{org_id}/sales/points": { points: [gedimino] },
     "/v1/orgs/{org_id}/sales/points/{point_id}/orders": {
       orders: [],
+      point_orders: [],
       count: 0,
     },
   });
@@ -314,6 +377,7 @@ test("times and the earlier day on the point's clock, not the device's", async (
             lines: [line("l2", "Cake", "1")],
           }),
         ],
+        point_orders: [],
         count: 2,
       },
     });
@@ -324,4 +388,121 @@ test("times and the earlier day on the point's clock, not the device's", async (
   } finally {
     vi.useRealTimers();
   }
+});
+
+// Orders for other points among the guests' (#1367).
+
+test("an order for a point is a card among them: its name and its day; the tab counts it; it opens its page", async () => {
+  stub(gedimino, [forPoint({ comment: "Back door" })]);
+  const router = renderAt("/orgs/o1/points/m1/sales", { sales: true });
+  await screen.findByRole("button", { name: "Open order 17" });
+  screen.getByRole("link", { name: "In progress 4" });
+  within(card(17)).getByText("For Pilies 4");
+  within(card(17)).getByText("For 2 Dec");
+  within(card(17)).getByText("20 × Croissant");
+  within(card(17)).getByText("Back door");
+  // The later day comes after all of today and before.
+  expect(
+    screen
+      .getAllByRole("button", { name: /^Open order/ })
+      .map((b) => b.textContent),
+  ).toEqual(["7", "14", "16", "17"]);
+  fireEvent.click(screen.getByRole("button", { name: "Open order 17" }));
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe(
+      "/orgs/o1/points/m1/sales/orders/k17",
+    ),
+  );
+});
+
+test("Complete for a point asks nothing; while something is missing it is disabled with the reason", async () => {
+  stub(gedimino, [
+    forPoint({}),
+    forPoint({
+      id: "k18",
+      number: 18,
+      lines: [
+        {
+          product_id: "p9",
+          name: "Syrup",
+          base_unit: "pcs",
+          planned: "10.0000",
+          missing: "4.0000",
+        },
+      ],
+    }),
+  ]);
+  const post = vi.spyOn(client, "POST").mockResolvedValue({
+    data: {},
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/points/m1/sales", { sales: true });
+  await screen.findByRole("button", { name: "Open order 18" });
+  within(card(18)).getByText("Missing: Syrup");
+  expect(
+    within(card(18))
+      .getByRole("button", { name: "Complete" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+  fireEvent.click(within(card(17)).getByRole("button", { name: "Complete" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/complete",
+      {
+        params: { path: { org_id: "o1", point_id: "m1", order_id: "k17" } },
+        body: {},
+      },
+    ),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("Ordered stands above the cards: the days there are orders for, each product, how much and for whom", async () => {
+  const get = stub(gedimino, [forPoint({})]);
+  renderAt("/orgs/o1/points/m1/sales", { sales: true });
+  const ordered = await screen.findByRole("region", { name: "Ordered" });
+  const link = (
+    await within(ordered).findAllByRole("link", {
+      name: "Order 17, Pilies 4: 20",
+    })
+  )[0];
+  expect(link?.getAttribute("href")).toBe(
+    "/orgs/o1/points/m1/sales/orders/k17",
+  );
+  expect(
+    within(ordered)
+      .getAllByRole("link", { name: "Order 16, Mantas Ž.: 1" })[0]
+      ?.getAttribute("href"),
+  ).toBe("/orgs/o1/points/m1/sales?order=s2");
+  expect(within(ordered).getAllByText("21 pcs").length).toBeGreaterThan(0);
+  // The nearest day to come is chosen.
+  expect(get).toHaveBeenCalledWith(
+    "/v1/orgs/{org_id}/stock/points/{point_id}/to-make",
+    {
+      params: {
+        path: { org_id: "o1", point_id: "m1" },
+        query: { date: "2099-12-02" },
+      },
+    },
+  );
+  expect(
+    choices(within(ordered).getByRole("combobox", { name: "Day" })),
+  ).toHaveLength(2);
+});
+
+test("the order of the cards: no day, today and before by age; then the later days, the nearest first", () => {
+  const g = (number: number, date: string, needed_on?: string) =>
+    ({
+      number,
+      date,
+      created_at: `${date}T10:00:00Z`,
+      ...(needed_on !== undefined && { needed_on }),
+    }) as never;
+  const numbers = inOrder(
+    [g(5, "2026-12-02"), g(1, "2026-12-01", "2026-12-05")],
+    [g(2, "2026-12-01", "2026-12-02"), g(3, "2026-12-01", "2026-12-03")],
+    "2026-12-02",
+  ).map((c) => (c.guest ?? c.point).number);
+  expect(numbers).toEqual([2, 5, 3, 1]);
 });

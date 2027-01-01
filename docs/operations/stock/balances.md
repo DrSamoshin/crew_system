@@ -3,8 +3,8 @@ title: Balances and Batches
 type: page
 tags: [crew_system, operations, stock, batches, fifo, negative]
 sources: []
-related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md, ../selling/refunds.md, ../catalog/products.md, ../supply/_index.md, stock-balances.md, ../selling/order.md, ../transfers/shipment-and-receipt.md, ../transfers/requests.md, ../../web/stock.md, conversion.md, ../supply/restocking.md]
-updated: 2026-12-29
+related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md, ../selling/refunds.md, ../catalog/products.md, ../supply/_index.md, stock-balances.md, ../selling/order.md, ../transfers/shipment-and-receipt.md, ../transfers/requests.md, ../../web/stock.md, conversion.md, ../supply/restocking.md, ../economics/point-economics.md]
+updated: 2027-01-01
 stable: false
 ---
 
@@ -12,17 +12,21 @@ stable: false
 
 ## A batch
 
-Stock is kept **per point, per product, per price**. That triple is a batch, and the price being
-part of its identity is what lets a deduction be costed rather than only counted.
+Stock is kept **per point, per product, per price**. That is a batch, and the price being
+part of its identity is what lets a deduction be costed rather than only counted. A price is more than one
+figure: the VAT in it, the internal price and what the goods really cost belong to it — the whole key is in
+[stock_balances](stock-balances.md).
 
 Quantity is in the product's base unit — see [units](../catalog/units.md).
 
-- Supplying at a price that already has a batch **tops that batch up**
-- Supplying at a new price **creates a batch**
-- Two batches of one product at one point never share a price; equal prices merge
+- Supplying at a price that already has a batch, with the same VAT in it, **tops that batch up**
+- Supplying at a new price, or at the same one with another rate of [VAT](../economics/point-economics.md#vat), **creates a batch**
+- Two batches of one product at one point are never alike in all of this; those that are merge
 - **What was made at the point carries a second figure, its internal price** — see
   [pricing](../catalog/pricing.md#the-internal-price-travels-with-the-goods). It is part of the batch's
   identity too
+- **Goods from an own point, and what is made or converted of them, also carry what they
+  [really cost](../economics/point-economics.md#two-blocks-with-the-same-lines)**, with the VAT in it. Two batches that differ only by that stay apart
 
 ## Deduction walks batches, oldest first
 
@@ -92,8 +96,8 @@ what it finds at the [last price](#the-last-price), which is the wrong one. So a
 directly.
 
 - The same price returns the batch untouched
-- **A batch already exists at the new price** → its quantity absorbs this one's and this row is
-  removed. Two batches at one price never coexist
+- **A batch [alike in everything](#a-batch) already exists at the new price** → its quantity absorbs this one's and this row is
+  removed
 - Otherwise the price is corrected in place
 - **What was already taken from the batch keeps the old price**: movements are not rewritten
 
@@ -102,6 +106,6 @@ product was counted; before that the supply is cancelled and entered again.
 
 ## What batches by price do not give
 
-Traceability. Two deliveries at the same price are one row, so the system cannot answer which
+Traceability. Two deliveries at the same price and rate of VAT are one row, so the system cannot answer which
 delivery a bag came from, when it was roasted or when it expires. The decision is deliberate — the
 batch exists to carry a price, not a lot.

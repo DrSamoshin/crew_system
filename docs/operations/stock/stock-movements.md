@@ -22,7 +22,7 @@ Every change to a balance, and nothing changes a balance without one. See
 | `quantity` | `NUMERIC(14,4) NOT NULL` | Signed: positive in, negative out |
 | `amount` | `NUMERIC(14,4) NOT NULL` | What the quantity cost, with the same sign |
 | `internal_amount` | `NUMERIC(14,4) NOT NULL DEFAULT 0` | The part of `amount` taken from or put into batches that are `is_internal` |
-| `made_amount` | `NUMERIC(14,4)` | What the quantity really cost, with the same sign, of goods from an own point; null where it is not known |
+| `made_amount` | `NUMERIC(14,4)` | What the quantity really cost, with the same sign, of goods from an own point, or made or converted of them; null where it is not known |
 | `vat_amount` | `NUMERIC(14,4) NOT NULL DEFAULT 0` | The [VAT](../economics/point-economics.md#vat) in `amount`, with the same sign |
 | `made_vat_amount` | `NUMERIC(14,4) NOT NULL DEFAULT 0` | The VAT in `made_amount`; 0 where that is null |
 | `vat_rate` | `NUMERIC(5,2)` | The rate entered with a supply, a percentage from 0 to 100; 0 is no VAT, null a supply entered without a rate |

@@ -3,7 +3,7 @@ title: The Economics of the Organisation and of a Point
 type: page
 tags: [crew_system, operations, economics, profit, taxes, vat, distribution]
 sources: []
-related: [_index.md, profit.md, costs.md, costs-tables.md, month-close.md, ../selling/order.md, ../catalog/pricing.md, ../staff/pay.md, ../points/points.md, ../organisation/organisations.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../../web/economics.md, ../../web/stock.md, ../stock/stock-balances.md, ../stock/stock-movements.md]
+related: [_index.md, profit.md, costs.md, costs-tables.md, month-close.md, ../selling/order.md, ../catalog/pricing.md, ../staff/pay.md, ../points/points.md, ../organisation/organisations.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../../web/economics.md, ../../web/stock.md, ../stock/stock-balances.md, ../stock/stock-movements.md, ../stock/balances.md]
 updated: 2027-01-01
 stable: false
 ---

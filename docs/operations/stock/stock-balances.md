@@ -20,7 +20,7 @@ A batch: what is at a point, of one product, at one price. See [balances](balanc
 | `unit_price` | `NUMERIC(14,6) NOT NULL` | What a base unit cost. Part of the identity |
 | `internal_price` | `NUMERIC(14,6)` | Per base unit; only for goods made at this point that has one. Part of the identity |
 | `is_internal` | `BOOLEAN NOT NULL DEFAULT false` | Came from another point of the organisation at an internal price or at cost. Part of the identity |
-| `made_price` | `NUMERIC(14,6)` | What a base unit really cost the point that made it; only of goods from an own point. Part of the identity |
+| `made_price` | `NUMERIC(14,6)` | What a base unit really cost the point that made it; only of goods from an own point, or made or converted of them. Part of the identity |
 | `unit_vat` | `NUMERIC(14,6) NOT NULL DEFAULT 0` | The [VAT](../economics/point-economics.md#vat) in `unit_price`; none in the price of goods from an own point. Part of the identity |
 | `made_vat` | `NUMERIC(14,6) NOT NULL DEFAULT 0` | The VAT in `made_price`; 0 without one. Part of the identity |
 | `quantity` | `NUMERIC(14,4) NOT NULL` | In the product's base unit. **May be negative** |

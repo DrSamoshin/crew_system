@@ -54,10 +54,10 @@ func TestTheDiscountsOfAMonth(t *testing.T) {
 	order := func(point, status, total, paid string) string {
 		t.Helper()
 		number++
-		return one(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, payment_method, paid_on,
-			total, completed_on, completed_at, created_by, created_at, updated_at)
-			VALUES (gen_random_uuid(), $1, $2, $3::date, 'on_site', 'guest', $4, 'cash', $3::date, $5::numeric, $3::date,
-			now(), $6, now(), now()) RETURNING id::text`, point, number, paid, status, total, owner)
+		return one(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, total, completed_on,
+			completed_at, created_by, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, $3::date, 'on_site', 'guest', $4, $5::numeric, $3::date, now(), $6,
+			now(), now()) RETURNING id::text`, point, number, paid, status, total, owner)
 	}
 	line := func(order string, position int, quantity, total string, id, name, off any) string {
 		t.Helper()

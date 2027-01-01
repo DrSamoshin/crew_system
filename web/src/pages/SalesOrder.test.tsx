@@ -56,6 +56,7 @@ const order = {
   status: "completed",
   payment_method: "card",
   paid_on: "2026-12-01",
+  paid_at: "2026-12-01T10:24:00Z",
   total: "12.50",
   created_by_name: "Ieva Kazlauskienė",
   created_at: "2026-12-01T10:24:00Z",
@@ -146,7 +147,9 @@ test("the number, the day and time, the type, who took it; the lines with their 
   within(drawer).getByText("Latte 450 ml");
   within(drawer).getByText("Yesterday's, 20%");
   expect(within(drawer).getByText("4.50", { selector: "s" }).tagName).toBe("S");
-  within(drawer).getByText("Paid by card");
+  within(drawer).getByText(
+    `Paid by card, 1 Dec, ${formatTime(new Date("2026-12-01T10:24:00Z"), "en-GB")}`,
+  );
   within(drawer).getByText("12.50");
   within(drawer).getByText("V60 × 1");
   within(drawer).getByText("\u22124.50");
@@ -215,7 +218,7 @@ test("nothing left to refund, or a delivery whose shipment has not ended, has no
   stub({ ...order, refundable: false });
   renderAt("/orgs/o1/points/m1/sales?order=s11", { sales: true });
   const drawer = await screen.findByRole("dialog", { name: "Order 11" });
-  await within(drawer).findByText("Paid by card");
+  await within(drawer).findByText(/^Paid by card, /);
   expect(within(drawer).queryByRole("button", { name: "Refund" })).toBeNull();
 });
 
@@ -254,7 +257,9 @@ test("in Russian the order follows the glossary", async () => {
   stub();
   renderAt("/orgs/o1/points/m1/sales?order=s11", { sales: true });
   const drawer = await screen.findByRole("dialog", { name: "Заказ 11" });
-  await within(drawer).findByText("Оплачено картой");
+  await within(drawer).findByText(
+    `Оплачено картой, 1 дек., ${formatTime(new Date("2026-12-01T10:24:00Z"), "ru")}`,
+  );
   within(drawer).getByText("Возвраты");
   within(drawer).getByText(/ · Наличные · It was cold$/);
   within(drawer).getByRole("button", { name: "Возврат" });
@@ -311,7 +316,7 @@ test("no Ship again when the answer says it is not shipped again, or with sales.
   stub({ ...order, type: "shipment", ships_again: false });
   renderAt("/orgs/o1/points/m1/sales?order=s11", { sales: true });
   const drawer = await screen.findByRole("dialog", { name: "Order 11" });
-  await within(drawer).findByText("Paid by card");
+  await within(drawer).findByText(/^Paid by card, /);
   expect(
     within(drawer).queryByRole("button", { name: "Ship again" }),
   ).toBeNull();
@@ -322,7 +327,7 @@ test("no Ship again when the answer says it is not shipped again, or with sales.
   );
   renderAt("/orgs/o1/points/m1/sales?order=s11", { sales: true });
   const read = await screen.findByRole("dialog", { name: "Order 11" });
-  await within(read).findByText("Paid by card");
+  await within(read).findByText(/^Paid by card, /);
   expect(within(read).queryByRole("button", { name: "Ship again" })).toBeNull();
 });
 
@@ -336,4 +341,24 @@ test("the day and time and the refunds' times are on the point's clock (#1210)",
     "On site · 1 Dec 2026, 00:24 · taken by Ieva Kazlauskienė",
   );
   within(drawer).getByText("00:40 · Ieva Kazlauskienė · Cash · It was cold");
+});
+
+test("how and when it was paid stand beside the total, on the point's clock, in progress too (#1376)", async () => {
+  // Written and paid apart: the moment is the payment's, not the order's. At UTC+14 it is 2 Dec.
+  for (const [payment_method, text] of [
+    ["cash", "Paid in cash, 2 Dec, 01:05"],
+    ["card", "Paid by card, 2 Dec, 01:05"],
+    ["transfer", "Paid by transfer, 2 Dec, 01:05"],
+  ]) {
+    for (const status of ["open", "completed"]) {
+      stub(
+        { ...order, status, payment_method, paid_at: "2026-12-01T11:05:00Z" },
+        { ...gedimino, timezone: "Pacific/Kiritimati" },
+      );
+      renderAt("/orgs/o1/points/m1/sales?order=s11", { sales: true });
+      const drawer = await screen.findByRole("dialog", { name: "Order 11" });
+      await within(drawer).findByText(text as string);
+      cleanup();
+    }
+  }
 });

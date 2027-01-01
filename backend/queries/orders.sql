@@ -346,7 +346,7 @@ RETURNING id;
 -- A guest's order of the point, on site, to go or delivered, with who wrote it (#1117); a delivery's guest, day
 -- needed and delivery price (#1124); how and when it was paid is its payment's (#1364).
 SELECT o.id, o.number, o.occurred_on, o.type, o.status, t.method AS payment_method,
-       t.occurred_on AS paid_on, COALESCE(o.total::text, '')::text AS total, COALESCE(u.display_name, '')::text AS created_by_name,
+       t.occurred_on AS paid_on, t.created_at AS paid_at, COALESCE(o.total::text, '')::text AS total, COALESCE(u.display_name, '')::text AS created_by_name,
        o.created_at, COALESCE(o.comment, '')::text AS comment, o.completed_at, o.completed_on,
        COALESCE(o.guest_name, '')::text AS guest_name, COALESCE(o.guest_phone, '')::text AS guest_phone,
        COALESCE(o.guest_address, '')::text AS guest_address,

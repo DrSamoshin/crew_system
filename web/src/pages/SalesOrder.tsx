@@ -11,7 +11,7 @@ import { Input } from "../components/ui/Input";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
-import { formatDate, formatTime } from "../lib/format";
+import { formatDate, formatShortDate, formatTime } from "../lib/format";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { useMoney } from "../lib/money";
 import { inProgressKey, shipmentsKey } from "../lib/salesOrders";
@@ -21,7 +21,7 @@ import { quantityOf } from "./Stock";
 // An order in Sales (#1134, the sales feature), from the mock-up "sales an order": opened from a card of In
 // progress or a row of Completed by the `order` parameter of the address — a drawer on a desktop, a page on a
 // phone. The number, the day and time, the type, who took it; a delivery's guest; the lines with their discounts;
-// the total and how it was paid; a delivery's shipment with its status (#1368); the tags and the comment, changed there with sales.edit; its refunds with who,
+// the total and how and when it was paid (#1376); a delivery's shipment with its status (#1368); the tags and the comment, changed there with sales.edit; its refunds with who,
 // when, how the money was given back (#1364) and the reason. Refund stands while something is left to give back —
 // only on a completed order, and on a delivery once its shipment has ended, as the answer's `refundable` says; it
 // opens the refund (the `refund` parameter, #1135). Ship again, with sales.edit, for a delivery whose latest
@@ -124,6 +124,8 @@ function OrderBody({
   );
   const created = new Date(order.created_at);
   const when = `${formatDate(new Date(`${order.date}T00:00:00Z`), locale, "UTC")}, ${formatTime(created, locale, point.timezone)}`;
+  const paidAt = new Date(order.paid_at);
+  const paid = `${formatShortDate(paidAt, locale, point.timezone)}, ${formatTime(paidAt, locale, point.timezone)}`;
   const quantity = (q: string, unit: "g" | "ml" | "pcs") =>
     unit === "pcs"
       ? `× ${Number(q)}`
@@ -202,9 +204,7 @@ function OrderBody({
       </ul>
       <div className="flex items-baseline justify-between gap-4">
         <span className="text-body-strong text-text-primary">
-          {order.payment_method === undefined
-            ? ""
-            : f.paid[order.payment_method]}
+          {fill(f.paid[order.payment_method], { when: paid })}
         </span>
         <span className="text-h2 tabular-nums text-text-primary">
           {money(order.total)}

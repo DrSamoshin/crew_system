@@ -120,7 +120,7 @@ func TestASaleOrderOverHTTP(t *testing.T) {
 	var got api.SaleOrder
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusCreated ||
 		got.Number != 2 || got.Status != api.SaleOrderStatusOpen || got.PaymentMethod != api.SaleOrderPaymentMethodCard ||
-		got.Total != "5.00" || len(got.Lines) != 1 || got.Lines[0].Name != "Tea" || got.Lines[0].Total != "5.00" {
+		got.Total != "5.00" || got.PaidAt.IsZero() || len(got.Lines) != 1 || got.Lines[0].Name != "Tea" || got.Lines[0].Total != "5.00" {
 		t.Fatalf("an order: %d %s", rec.Code, rec.Body)
 	}
 	for _, c := range []struct {

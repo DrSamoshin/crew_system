@@ -5,6 +5,7 @@ import {
   formatDay,
   formatFieldNumber,
   formatMoney,
+  formatShortDate,
   formatTime,
   formatTimeRange,
   isDay,
@@ -22,6 +23,9 @@ test("a date formats as 18 Dec 2026 and a day as Thu 17 Dec", () => {
   expect(formatDay(new Date("2026-12-17T12:00:00Z"), undefined, "UTC")).toBe(
     "Thu 17 Dec",
   );
+  const late = new Date("2026-12-01T23:30:00Z");
+  expect(formatShortDate(late, undefined, "UTC")).toBe("1 Dec");
+  expect(formatShortDate(late, "ru", "Europe/Vilnius")).toBe("2 дек.");
 });
 
 test("time is 24-hour, on the given clock, and a span uses an en dash", () => {

@@ -174,6 +174,8 @@ type SaleOrder struct {
 	Status        string
 	PaymentMethod string
 	PaidOn        time.Time
+	// PaidAt is the moment it was paid, of its payment in order_transactions (#1376).
+	PaidAt        time.Time
 	Total         string
 	CreatedByName string
 	CreatedAt     time.Time
@@ -699,7 +701,7 @@ func readSaleOrder(ctx context.Context, q *db.Queries, pointID, orderID pgtype.U
 		return SaleOrder{}, fmt.Errorf("stock: find the order: %w", err)
 	}
 	out := SaleOrder{ID: o.ID, PointID: pointID, Number: o.Number, Day: o.OccurredOn.Time, Type: o.Type,
-		Status: o.Status, PaymentMethod: o.PaymentMethod, PaidOn: o.PaidOn.Time, Total: o.Total,
+		Status: o.Status, PaymentMethod: o.PaymentMethod, PaidOn: o.PaidOn.Time, PaidAt: o.PaidAt.Time, Total: o.Total,
 		CreatedByName: o.CreatedByName, CreatedAt: o.CreatedAt.Time, Lines: []SaleLine{}, Tags: []SaleTag{},
 		Comment: o.Comment}
 	if o.CompletedAt.Valid {

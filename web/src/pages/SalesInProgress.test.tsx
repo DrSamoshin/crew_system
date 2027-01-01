@@ -58,6 +58,7 @@ const order = (o: Record<string, unknown>) => ({
   status: "open",
   payment_method: "card",
   paid_on: today,
+  paid_at: `${today}T10:24:00Z`,
   total: "9.00",
   created_by_name: "Tomas",
   created_at: new Date(Date.now() - 6 * 60000).toISOString(),

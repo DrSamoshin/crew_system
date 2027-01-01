@@ -637,7 +637,7 @@ func TestAGuestsOrderIsCompletedWhateverTheStockSays(t *testing.T) {
 	next := now.Add(24 * time.Hour)
 	lateDone, err := CompleteSaleOrder(ctx, pool, seller, point, late.ID, next)
 	if err != nil || lateDone.CompletedOn == nil || lateDone.CompletedOn.Format(time.DateOnly) != "2026-12-28" ||
-		lateDone.PaidOn.Format(time.DateOnly) != "2026-12-27" || lateDone.Total != "3.00" {
+		lateDone.PaidOn.Format(time.DateOnly) != "2026-12-27" || !lateDone.PaidAt.Equal(now) || lateDone.Total != "3.00" {
 		t.Errorf("completed the next day = %+v %v", lateDone, err)
 	}
 	var lateMoves string

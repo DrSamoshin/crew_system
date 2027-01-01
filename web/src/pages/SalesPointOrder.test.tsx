@@ -412,6 +412,8 @@ test("completed, it opens in Completed: sent and came, the shipment, the refund 
     "For Gedimino 12 · 1 Dec 2026, 08:00 · taken by Tomas",
   );
   within(drawer).getByText("For 2 Dec 2026 · by the request of Ona");
+  // Nobody pays between points (#1376).
+  expect(within(drawer).queryByText(/Paid/)).toBeNull();
   const row = within(within(drawer).getByRole("table"))
     .getByText("Croissant")
     .closest("tr") as HTMLElement;

@@ -80,6 +80,9 @@ that was asked for keeps the price of the request in any quantity, and an added 
 write no requests for guests, neither from a telephone call nor at the counter: whoever is at the counter pays, and that is an [order without a
 request](../selling/order.md#from-a-request-or-without-one). Decided 2027-01-01, was: a member of staff wrote it down.
 
+**None written by staff is left**: on 2027-01-01 production held no request at all, of a guest or of a point, and no shipment or open order either. Nobody writes one for a guest before the
+change is deployed, and nothing is built for them.
+
 ## What is ordered from a point
 
 **The sum of what its open [orders](../selling/order.md#an-open-order) hold for guests and for other points**, for every product and the day it is needed. It is calculated, not entered.

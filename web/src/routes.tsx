@@ -32,7 +32,7 @@ import { DesignCosts } from "./pages/DesignCosts";
 import { DesignEquipment } from "./pages/DesignEquipment";
 import { EquipmentCard } from "./pages/EquipmentCard";
 import { Catalogue } from "./pages/Catalogue";
-import { SalesLanding, SalesPage } from "./pages/Sales";
+import { SalesLanding, SalesNewAddress, SalesPage } from "./pages/Sales";
 import { CatalogueCard } from "./pages/CatalogueCard";
 import { CatalogueCategories } from "./pages/CatalogueCategories";
 import { CatalogueCategory } from "./pages/CatalogueCategory";
@@ -443,7 +443,7 @@ export function routes(flags: Flags): RouteObject[] {
                 },
               ]
             : []),
-          // The Sales section: a chosen point and three tabs (#1128).
+          // The Sales section: a chosen point, its tabs and the window New order (#1128, #1366).
           ...(flags.sales
             ? [
                 { path: "sales", element: <SalesLanding /> },
@@ -453,7 +453,7 @@ export function routes(flags: Flags): RouteObject[] {
                 },
                 {
                   path: "points/:pointId/sales/new",
-                  element: <SalesPage tab="new" />,
+                  element: <SalesNewAddress />,
                 },
                 {
                   path: "points/:pointId/sales/completed",

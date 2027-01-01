@@ -176,6 +176,8 @@ export const en = {
     costs: "Costs",
     profit: "Profit",
     equipment: "Equipment",
+    cards: "Cards",
+    categories: "Categories",
   },
   frame: {
     menu: "Menu",

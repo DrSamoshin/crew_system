@@ -38,10 +38,11 @@ SELECT s.id, s.point_id, o.request_id, s.order_id, o.customer, o.customer_point_
        COALESCE(o.guest_name, '')::text AS guest_name, COALESCE(o.guest_phone, '')::text AS guest_phone,
        COALESCE(o.guest_address, '')::text AS guest_address,
        COALESCE(o.delivery_price::text, '')::text AS delivery_price,
-       COALESCE(o.payment_method, '')::text AS payment_method, COALESCE(o.comment, '')::text AS comment
+       COALESCE(t.method, '')::text AS payment_method, COALESCE(o.comment, '')::text AS comment
 FROM shipments s
 JOIN points p ON p.id = s.point_id
 JOIN orders o ON o.id = s.order_id
+LEFT JOIN order_transactions t ON t.order_id = o.id AND t.type = 'payment'
 WHERE s.id = @id AND p.org_id = @org_id
 FOR UPDATE OF s;
 
@@ -71,11 +72,12 @@ SELECT s.id, s.point_id, sp.name AS point_name, o.request_id, s.order_id, o.numb
        COALESCE(o.guest_name, '')::text AS guest_name, COALESCE(o.guest_phone, '')::text AS guest_phone,
        COALESCE(o.guest_address, '')::text AS guest_address,
        COALESCE(o.delivery_price::text, '')::text AS delivery_price,
-       COALESCE(o.payment_method, '')::text AS payment_method, COALESCE(o.comment, '')::text AS comment, s.status,
+       COALESCE(t.method, '')::text AS payment_method, COALESCE(o.comment, '')::text AS comment, s.status,
        s.dispatched_at, s.received_on, s.created_at, s.updated_at, sp.timezone AS point_timezone
 FROM shipments s
 JOIN points sp ON sp.id = s.point_id
 JOIN orders o ON o.id = s.order_id
+LEFT JOIN order_transactions t ON t.order_id = o.id AND t.type = 'payment'
 LEFT JOIN points cp ON cp.id = o.customer_point_id
 WHERE (s.point_id = @point_id AND @outgoing::boolean OR o.customer_point_id = @point_id AND @incoming::boolean)
   AND (sqlc.narg(status)::text IS NULL

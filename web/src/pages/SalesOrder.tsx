@@ -21,11 +21,11 @@ import { quantityOf } from "./Stock";
 // progress or a row of Completed by the `order` parameter of the address — a drawer on a desktop, a page on a
 // phone. The number, the day and time, the type, who took it; a delivery's guest; the lines with their discounts;
 // the total and how it was paid; the tags and the comment, changed there with sales.edit; its refunds with who,
-// when and the reason. Refund stands while something is left to give back — only on a completed order, and on a
-// delivery once its shipment has ended, as the answer's `refundable` says; it opens the refund (the `refund`
-// parameter, #1135). Ship again, with sales.edit, for a delivery whose latest shipment was cancelled or not
-// accepted while something is not refunded, as the answer's `ships_again` says (#1155). Times are on the point's
-// clock (#1210). See docs/web/sales.md#an-order.
+// when, how the money was given back (#1364) and the reason. Refund stands while something is left to give back —
+// only on a completed order, and on a delivery once its shipment has ended, as the answer's `refundable` says; it
+// opens the refund (the `refund` parameter, #1135). Ship again, with sales.edit, for a delivery whose latest
+// shipment was cancelled or not accepted while something is not refunded, as the answer's `ships_again` says
+// (#1155). Times are on the point's clock (#1210). See docs/web/sales.md#an-order.
 
 type SaleOrder = components["schemas"]["SaleOrder"];
 type SalePoint = components["schemas"]["SalePoint"];
@@ -292,6 +292,9 @@ function OrderBody({
                   {[
                     formatTime(new Date(r.refunded_at), locale, point.timezone),
                     r.refunded_by_name,
+                    r.method === undefined
+                      ? undefined
+                      : t.sales.new.payments[r.method],
                     r.reason,
                   ]
                     .filter((x) => x !== undefined && x !== "")

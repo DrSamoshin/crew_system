@@ -459,7 +459,7 @@ func (s *Server) RefundOrder(w http.ResponseWriter, r *http.Request, orgID api.O
 			Quantity: l.Quantity, Unit: string(l.Unit), BackInStock: l.BackInStock != nil && *l.BackInStock})
 	}
 	d.Delivery = body.Delivery != nil && *body.Delivery
-	d.Reason = deref(body.Reason)
+	d.Method, d.Reason = deref(body.Method), deref(body.Reason)
 	got, err := stock.RefundOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: orderID, Valid: true}, d, s.orgs.Now())
 	if err != nil {

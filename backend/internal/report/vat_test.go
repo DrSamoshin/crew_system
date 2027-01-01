@@ -97,6 +97,7 @@ func (w *vatWorld) move(point, kind, quantity, amount, vat, internal string, mad
 
 func (w *vatWorld) read(user string, month time.Month, vat bool) Profit {
 	w.t.Helper()
+	fillTransactions(w.t, w.pool)
 	p, err := ReadProfit(context.Background(), w.pool, subject(w.t, w.pool, user), 2026, month, false, vat)
 	if err != nil {
 		w.t.Fatal(err)

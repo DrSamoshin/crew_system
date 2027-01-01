@@ -329,7 +329,7 @@ func TestCompletingASaleOrderOverHTTP(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE order_lines SET from_stock = 0 WHERE id = $1`, first.Lines[0].Id.String()); err != nil {
 		t.Fatal(err)
 	}
-	refund := `{"reason":"Cold","lines":[{"line_id":"` + first.Lines[0].Id.String() + `","quantity":"1","unit":"pcs"}]}`
+	refund := `{"reason":"Cold","method":"card","lines":[{"line_id":"` + first.Lines[0].Id.String() + `","quantity":"1","unit":"pcs"}]}`
 	if rec := do(off, http.MethodPost, base+"/refund", refund); rec.Code != http.StatusNotFound {
 		t.Errorf("a refund while off: %d", rec.Code)
 	}
@@ -337,10 +337,16 @@ func TestCompletingASaleOrderOverHTTP(t *testing.T) {
 		!strings.Contains(rec.Body.String(), "refund_reason") {
 		t.Errorf("a long reason: %d %s", rec.Code, rec.Body)
 	}
+	// How the money was given back is asked (#1364).
+	if rec := do(on, http.MethodPost, base+"/refund", strings.Replace(refund, `"method":"card",`, "", 1)); rec.Code !=
+		http.StatusBadRequest || !strings.Contains(rec.Body.String(), "refund_method") {
+		t.Errorf("no method: %d %s", rec.Code, rec.Body)
+	}
 	rec = do(on, http.MethodPost, base+"/refund", refund)
 	var refunded api.SaleOrder
 	if err := json.Unmarshal(rec.Body.Bytes(), &refunded); err != nil || rec.Code != http.StatusOK || refunded.Refunded == nil ||
-		len(refunded.Refunds) != 1 || refunded.Refunds[0].Reason == nil || *refunded.Refunds[0].Reason != "Cold" {
+		len(refunded.Refunds) != 1 || refunded.Refunds[0].Reason == nil || *refunded.Refunds[0].Reason != "Cold" ||
+		refunded.Refunds[0].Method == nil || *refunded.Refunds[0].Method != api.SaleRefundMethodCard {
 		t.Fatalf("refunded: %d %s", rec.Code, rec.Body)
 	}
 	// The day (#1122): 404 while off; the completed orders and what the day brought, by card.

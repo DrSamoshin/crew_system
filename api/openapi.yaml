@@ -5554,7 +5554,8 @@ paths:
         and is recorded in the audit log (#927). With the sales feature a
         guest's order is refunded with point.sales.edit instead of
         point.stock.edit, and a reason of up to 300 characters may be given,
-        the same on every row (#1123). See
+        the same on every row (#1123); how the money was given back is said
+        too, and may differ from how it was paid (#1364). See
         docs/operations/selling/refunds.md#any-completed-order-whole-or-in-part.
       security:
         - bearer: []
@@ -5585,8 +5586,10 @@ paths:
             Nothing is given back, a product is not on the order or is given
             twice, a quantity is not above zero or is above what is left of the
             line, the delivery price is not a guest's or was given back
-            already, or a reason is over 300 characters. Codes: `order_refund`,
-            `supply_unit`, `refund_reason`
+            already, a reason is over 300 characters, or with the sales feature
+            a guest's refund without cash, card or transfer, and any method for
+            an order for a point. Codes: `order_refund`, `supply_unit`,
+            `refund_reason`, `refund_method`
           content:
             application/json:
               schema:
@@ -6560,8 +6563,10 @@ paths:
         stands on the day it was paid and refunds on the day they were made,
         so the sum is what orders paid that day came to — an order still in
         progress included — less what refunds made that day gave back, how
-        many orders were paid, and cash, card and transfer apart by the
-        method each order was paid with. No cost. See
+        many orders were paid, and cash, card and transfer apart: a payment
+        under the method it was paid by, a refund under the method it was
+        given back by. The filter by payment is the method the order was paid
+        by. No cost. See
         docs/web/sales.md#completed.
       security:
         - bearer: []
@@ -6762,7 +6767,9 @@ paths:
         left. Each line given back is a refund row dated the point's day,
         copying the name, the price and the discount, at its share of the
         line's sum; a reason of up to 300 characters may be written, the same
-        on every row. For a product kept in stock the goods are lost, the
+        on every row. How the money was given back is said, and may differ
+        from how the order was paid (#1364). For a product kept in stock the
+        goods are lost, the
         default, or back in stock at the last price; consumables never come
         back. It answers the order and is recorded in the audit log, which
         says who made it. See docs/operations/selling/refunds.md.
@@ -6794,8 +6801,9 @@ paths:
           description: >-
             Nothing is given back, a line is not the order's or is given twice,
             a quantity is not above zero or is above what is left of the line,
-            back in stock for a product not kept there, or a reason over 300
-            characters. Codes: `order_refund`, `supply_unit`, `refund_reason`
+            back in stock for a product not kept there, a reason over 300
+            characters, or a method that is not cash, card or transfer. Codes:
+            `order_refund`, `supply_unit`, `refund_reason`, `refund_method`
           content:
             application/json:
               schema:
@@ -15403,14 +15411,24 @@ components:
         refunded_by_name:
           type: string
           description: Who made it, as the audit log records the write; empty when unknown
+        method:
+          type: string
+          enum: [cash, card, transfer]
+          description: How the money was given back; absent when the refund gave back nothing
     SaleRefundDraft:
       type: object
-      required: [lines]
+      required: [lines, method]
       properties:
         lines:
           type: array
           items:
             $ref: "#/components/schemas/SaleRefundLineDraft"
+        method:
+          type: string
+          description: >-
+            How the money was given back: cash, card or transfer; required. A
+            free string, so a missing or unknown method is refused as
+            `refund_method`, not as invalid_request
         reason:
           type: string
           description: Optional, up to 300 characters, the same on every row
@@ -15963,6 +15981,12 @@ components:
         delivery:
           type: boolean
           description: For a guest, the delivery price given back, whole
+        method:
+          type: string
+          description: >-
+            For a guest, how the money was given back: cash, card or transfer;
+            required with the sales feature, and not given for a point. A
+            missing or unknown method is refused as `refund_method`
         reason:
           type: string
           description: Optional, up to 300 characters, the same on every row; with the sales feature
@@ -18154,6 +18178,7 @@ components:
         - sale_delivery_complete
         - order_guest_in_sales
         - refund_reason
+        - refund_method
         - recipe_yield
         - recipe_minutes
         - recipe_quantity

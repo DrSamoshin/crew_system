@@ -339,7 +339,8 @@ func (s *Server) RefundSaleOrder(w http.ResponseWriter, r *http.Request, orgID a
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
-	d := stock.SaleRefundDraft{Lines: make([]stock.SaleRefundLineDraft, 0, len(body.Lines)), Reason: deref(body.Reason)}
+	d := stock.SaleRefundDraft{Lines: make([]stock.SaleRefundLineDraft, 0, len(body.Lines)),
+		Method: body.Method, Reason: deref(body.Reason)}
 	for _, l := range body.Lines {
 		if !l.Unit.Valid() {
 			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
@@ -383,10 +384,15 @@ func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 	}
 	out.Refunds = make([]api.SaleRefund, 0, len(o.Refunds))
 	for _, f := range o.Refunds {
-		out.Refunds = append(out.Refunds, api.SaleRefund{Id: f.ID.Bytes, LineId: f.LineID.Bytes, ProductId: f.ProductID.Bytes,
+		refund := api.SaleRefund{Id: f.ID.Bytes, LineId: f.LineID.Bytes, ProductId: f.ProductID.Bytes,
 			Name: f.Name, BaseUnit: api.SaleRefundBaseUnit(f.BaseUnit), Quantity: f.Quantity, Total: f.Total,
 			BackInStock: f.BackInStock, Date: openapi_types.Date{Time: f.Day}, Reason: opt(f.Reason),
-			RefundedAt: f.RefundedAt, RefundedByName: f.RefundedByName})
+			RefundedAt: f.RefundedAt, RefundedByName: f.RefundedByName}
+		if f.Method != "" {
+			method := api.SaleRefundMethod(f.Method)
+			refund.Method = &method
+		}
+		out.Refunds = append(out.Refunds, refund)
 	}
 	if o.CompletedOn != nil {
 		out.CompletedOn = &openapi_types.Date{Time: *o.CompletedOn}

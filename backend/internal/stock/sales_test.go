@@ -843,7 +843,7 @@ func TestRefundingAGuestsOrder(t *testing.T) {
 	}
 	croissantLine, cappuccinoLine := o.Lines[0].ID, o.Lines[1].ID
 	one := SaleRefundDraft{Lines: []SaleRefundLineDraft{{LineID: croissantLine, Quantity: "1", Unit: "pcs", BackInStock: true}},
-		Reason: "Dropped it"}
+		Method: PaymentCash, Reason: "Dropped it"}
 	if _, err := RefundSaleOrder(ctx, pool, seller, point, o.ID, one, now); !errors.Is(err, ErrOrderNotCompleted) {
 		t.Errorf("refunding an order in progress: %v", err)
 	}
@@ -871,13 +871,15 @@ func TestRefundingAGuestsOrder(t *testing.T) {
 		d    SaleRefundDraft
 		want error
 	}{
-		"nothing":        {SaleRefundDraft{}, ErrRefund},
-		"not its line":   {SaleRefundDraft{Lines: []SaleRefundLineDraft{{LineID: uuid(t, orgID), Quantity: "1", Unit: "pcs"}}}, ErrRefund},
-		"above the line": {SaleRefundDraft{Lines: []SaleRefundLineDraft{{LineID: croissantLine, Quantity: "4", Unit: "pcs"}}}, ErrRefund},
-		"a line twice":   {SaleRefundDraft{Lines: []SaleRefundLineDraft{{LineID: croissantLine, Quantity: "1", Unit: "pcs"}, {LineID: croissantLine, Quantity: "1", Unit: "pcs"}}}, ErrRefund},
-		"not kept back":  {SaleRefundDraft{Lines: []SaleRefundLineDraft{{LineID: cappuccinoLine, Quantity: "1", Unit: "pcs", BackInStock: true}}}, ErrRefund},
+		"nothing":        {SaleRefundDraft{Method: PaymentCash}, ErrRefund},
+		"not its line":   {SaleRefundDraft{Method: PaymentCash, Lines: []SaleRefundLineDraft{{LineID: uuid(t, orgID), Quantity: "1", Unit: "pcs"}}}, ErrRefund},
+		"above the line": {SaleRefundDraft{Method: PaymentCash, Lines: []SaleRefundLineDraft{{LineID: croissantLine, Quantity: "4", Unit: "pcs"}}}, ErrRefund},
+		"a line twice":   {SaleRefundDraft{Method: PaymentCash, Lines: []SaleRefundLineDraft{{LineID: croissantLine, Quantity: "1", Unit: "pcs"}, {LineID: croissantLine, Quantity: "1", Unit: "pcs"}}}, ErrRefund},
+		"not kept back":  {SaleRefundDraft{Method: PaymentCash, Lines: []SaleRefundLineDraft{{LineID: cappuccinoLine, Quantity: "1", Unit: "pcs", BackInStock: true}}}, ErrRefund},
 		"a long reason":  {SaleRefundDraft{Lines: one.Lines, Reason: strings.Repeat("ж", 301)}, ErrRefundReason},
-		"zero":           {SaleRefundDraft{Lines: []SaleRefundLineDraft{{LineID: croissantLine, Quantity: "0", Unit: "pcs"}}}, ErrRefund},
+		"no method":      {SaleRefundDraft{Lines: one.Lines}, ErrRefundMethod},
+		"by cheque":      {SaleRefundDraft{Lines: one.Lines, Method: "cheque"}, ErrRefundMethod},
+		"zero":           {SaleRefundDraft{Method: PaymentCash, Lines: []SaleRefundLineDraft{{LineID: croissantLine, Quantity: "0", Unit: "pcs"}}}, ErrRefund},
 	} {
 		if _, err := RefundSaleOrder(ctx, pool, seller, point, o.ID, c.d, now); !errors.Is(err, c.want) {
 			t.Errorf("%s: error %v, want %v", name, err, c.want)
@@ -907,7 +909,7 @@ func TestRefundingAGuestsOrder(t *testing.T) {
 	}
 
 	// The rest, lost: the last part of the line takes what is left of its sum and discount; nothing comes back.
-	got, err = RefundSaleOrder(ctx, pool, seller, point, o.ID, SaleRefundDraft{Lines: []SaleRefundLineDraft{
+	got, err = RefundSaleOrder(ctx, pool, seller, point, o.ID, SaleRefundDraft{Method: PaymentCash, Lines: []SaleRefundLineDraft{
 		{LineID: croissantLine, Quantity: "2", Unit: "pcs"}, {LineID: cappuccinoLine, Quantity: "1", Unit: "pcs"}}},
 		now.Add(time.Minute))
 	if err != nil || got.Refunded != RefundedWhole || got.BringsNow != "0.00" || got.Refundable || len(got.Refunds) != 3 {
@@ -940,7 +942,7 @@ func TestRefundingAGuestsOrder(t *testing.T) {
 		WHERE original_line_id = $1`, cappuccinoLine).Scan(&cappuccinoBack); err != nil || cappuccinoBack != "null" {
 		t.Errorf("the cappuccino's returned_to_stock = %s %v", cappuccinoBack, err)
 	}
-	if _, err := RefundSaleOrder(ctx, pool, seller, point, o.ID, SaleRefundDraft{Lines: []SaleRefundLineDraft{
+	if _, err := RefundSaleOrder(ctx, pool, seller, point, o.ID, SaleRefundDraft{Method: PaymentCash, Lines: []SaleRefundLineDraft{
 		{LineID: cappuccinoLine, Quantity: "1", Unit: "pcs"}}}, now); !errors.Is(err, ErrRefund) {
 		t.Errorf("refunded beyond what is left: %v", err)
 	}
@@ -1006,7 +1008,7 @@ func TestWhatADayBrought(t *testing.T) {
 	complete(b, now.Add(time.Minute))
 	complete(e, now.Add(2*time.Minute))
 	// Today one of yesterday's croissants is given back.
-	if _, err := RefundSaleOrder(ctx, pool, seller, point, d.ID, SaleRefundDraft{Lines: []SaleRefundLineDraft{
+	if _, err := RefundSaleOrder(ctx, pool, seller, point, d.ID, SaleRefundDraft{Method: PaymentCash, Lines: []SaleRefundLineDraft{
 		{LineID: d.Lines[0].ID, Quantity: "1", Unit: "pcs"}}}, now.Add(3*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
@@ -1462,7 +1464,7 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 		t.Errorf("shipped again in Sales with sales off: %v", err)
 	}
 	// A croissant was given back: the new shipment holds what was not refunded.
-	if _, err := RefundOrder(ctx, pool, seller, point, o.ID, RefundDraft{Lines: []RefundLineDraft{{ProductID: croissant,
+	if _, err := RefundOrder(ctx, pool, seller, point, o.ID, RefundDraft{Method: PaymentCard, Lines: []RefundLineDraft{{ProductID: croissant,
 		Quantity: "1", Unit: "pcs"}}}, now); err != nil {
 		t.Fatal(err)
 	}
@@ -1487,7 +1489,7 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 	if got, err := ReadSaleOrder(ctx, pool, seller, point, o.ID, later); err != nil || !got.ShipsAgain {
 		t.Errorf("shipped again once cancelled = %+v %v", got.ShipsAgain, err)
 	}
-	if _, err := RefundOrder(ctx, pool, seller, point, o.ID, RefundDraft{Lines: []RefundLineDraft{
+	if _, err := RefundOrder(ctx, pool, seller, point, o.ID, RefundDraft{Method: PaymentCard, Lines: []RefundLineDraft{
 		{ProductID: croissant, Quantity: "1", Unit: "pcs"}, {ProductID: cappuccino, Quantity: "1", Unit: "pcs"}}}, now); err != nil {
 		t.Fatal(err)
 	}

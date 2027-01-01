@@ -171,6 +171,7 @@ test("each line with what is left, Lost or Back in stock for what was taken from
       lines: [
         { line_id: "l3", quantity: "1", unit: "pcs", back_in_stock: true },
       ],
+      method: "card",
       reason: "Dropped",
     },
   });
@@ -214,6 +215,7 @@ test("a delivery gives back its price, whole, as an order to ship", async () => 
     name: /^The delivery price/,
   }) as HTMLInputElement;
   expect(price.checked).toBe(true);
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Transfer" }));
   fireEvent.click(
     within(dialog).getByRole("button", { name: /^Refund .*11\.50/ }),
   );
@@ -228,8 +230,36 @@ test("a delivery gives back its price, whole, as an order to ship", async () => 
         { product_id: "p3", quantity: "1", unit: "pcs" },
       ],
       delivery: true,
+      method: "transfer",
     },
   });
+});
+
+test("how the money was given back: the method it was paid by, chosen otherwise when it was (#1364)", async () => {
+  stub();
+  const post = posted();
+  renderAt("/orgs/o1/points/m1/sales?refund=s11", { sales: true });
+  const dialog = await screen.findByRole("dialog", {
+    name: "Refund of order 11",
+  });
+  const how = within(dialog).getByRole("radiogroup", {
+    name: "How it was given back",
+  });
+  expect(
+    within(how)
+      .getAllByRole("radio")
+      .map((x) => [x.textContent, x.getAttribute("aria-checked")]),
+  ).toEqual([
+    ["Cash", "false"],
+    ["Card", "true"],
+    ["Transfer", "false"],
+  ]);
+  fireEvent.click(within(how).getByRole("radio", { name: "Cash" }));
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: /^Refund .*8\.00/ }),
+  );
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect(post.mock.calls[0]?.[1]).toMatchObject({ body: { method: "cash" } });
 });
 
 test("in Russian", async () => {
@@ -240,6 +270,9 @@ test("in Russian", async () => {
     name: "Возврат заказа 11",
   });
   within(dialog).getByRole("textbox", { name: "Причина" });
+  within(
+    within(dialog).getByRole("radiogroup", { name: "Как вернули деньги" }),
+  ).getByRole("radio", { name: "Карта" });
 });
 
 test("back in stock no more than the order took from stock, less what came back already", async () => {

@@ -184,7 +184,7 @@ func TestWhatIsMadeCarriesTheVATOfWhatItWasMadeOf(t *testing.T) {
 	dough, bun, sugar := bakery(t, pool)
 	flour := productID(t, pool, "flour")
 	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit", "point.stock.view",
-		"point.prices.view")
+		"point.prices.view", "point.sales.edit")
 	point, receiver := uuid(t, mira), uuid(t, soho)
 	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true WHERE id = $1`, point); err != nil {
 		t.Fatal(err)

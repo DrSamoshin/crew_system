@@ -151,11 +151,11 @@ func lockOrderToShip(ctx context.Context, q *db.Queries, pointID, orderID pgtype
 }
 
 // ShipOrderAgain makes a new ready shipment of a completed order to ship whose latest shipment was cancelled or
-// not accepted, holding the order's lines less what was refunded. It needs point.stock.edit and is recorded.
-// With the sales feature a guest's delivery is shipped again in Sales (ShipSaleOrderAgain), not here (#1154).
+// not accepted, holding the order's lines less what was refunded. It needs point.sales.edit (shipEdit,
+// #1367) and is recorded. With the sales feature a guest's delivery is shipped again by ShipSaleOrderAgain (#1154).
 func ShipOrderAgain(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	now time.Time) (Order, error) {
-	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	g, err := s.Can(shipEdit(ctx), access.PointResource{ID: pointID, OrgID: s.OrgID})
 	if err != nil {
 		return Order{}, err
 	}
@@ -211,7 +211,7 @@ func ShipSaleOrderAgain(ctx context.Context, conn audit.Beginner, s *access.Subj
 		if err != nil {
 			return err
 		}
-		// Only a guest's delivery; an order for another point is shipped again in Stock.
+		// Only a guest's delivery; an order for another point is shipped again by ShipOrderAgain.
 		if o.Customer != CustomerGuest {
 			return access.ErrNotFound
 		}
@@ -296,7 +296,7 @@ func shipAgain(ctx context.Context, q *db.Queries, s *access.Subject, change *au
 // the last price or lost; for a guest the delivery price, whole and once. It needs point.stock.edit and is
 // recorded.
 //
-// With the sales feature (#1123) a guest's order is refunded with point.sales.edit, not point.stock.edit, and a
+// With the sales feature (#1123, #1367) an order is refunded with point.sales.edit, not point.stock.edit, and a
 // reason of up to 300 characters may be given, the same on every row. How a guest's money was given back is said, and
 // the refund, its lines and the delivery price together, is one transaction below zero by that method (#1364); without
 // the sales feature it is not asked, and the money goes back the way it came.
@@ -340,8 +340,8 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		if err != nil {
 			return err
 		}
-		// With sales a guest's order needs sales.edit, any other stock.edit.
-		if salesOn(ctx) && o.Customer == CustomerGuest {
+		// With sales an order for a guest or for another point needs sales.edit (#1367).
+		if salesOn(ctx) {
 			if salesErr != nil {
 				return salesErr
 			}

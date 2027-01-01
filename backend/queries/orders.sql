@@ -32,7 +32,7 @@ FOR UPDATE OF o;
 -- name: OrderLines :many
 -- The lines of an order in their order, with each product's name and unit; refund rows left out. Of an
 -- order to ship for a guest the price and total (#938), and as from_stock what it takes of the product itself,
--- as GuestOrderLines says. The column order_lines.from_stock is only written (#1365).
+-- as GuestOrderLines says: counted, not the column order_lines.from_stock, which nothing reads or writes (#1367).
 SELECT l.id, l.position, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.made_quantity::text, '')::text AS made_quantity,
        (l.quantity * (CASE WHEN o.status = 'completed'
@@ -65,18 +65,22 @@ WHERE o.point_id = @point_id AND o.type = ANY(@types::text[])
 ORDER BY o.occurred_on DESC, o.number DESC;
 
 -- name: GetOrder :one
--- An order of the point of any of the types given, with who opened it and for whom (#938).
+-- An order of the point of any of the types given, with who opened it and for whom (#938); who wrote the request it
+-- came from and, of one cancelled while it was open, when: nothing changes a cancelled order after that (#1367).
 SELECT o.id, o.number, o.occurred_on, o.type, o.customer, o.status,
        COALESCE(u.display_name, '')::text AS created_by_name, o.completed_at, o.customer_point_id,
        COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(o.guest_name, '')::text AS guest_name,
        COALESCE(o.guest_phone, '')::text AS guest_phone, COALESCE(o.guest_address, '')::text AS guest_address,
        COALESCE(o.delivery_price::text, '')::text AS delivery_price, o.needed_on,
        COALESCE(o.comment, '')::text AS comment, o.request_id, COALESCE(o.total::text, '')::text AS total,
-       COALESCE(t.method, '')::text AS payment_method, o.delivery_refunded_on
+       COALESCE(t.method, '')::text AS payment_method, o.delivery_refunded_on, o.created_at, o.updated_at,
+       COALESCE(ru.display_name, '')::text AS requested_by_name
 FROM orders o
 LEFT JOIN users u ON u.id = o.created_by
 LEFT JOIN order_transactions t ON t.order_id = o.id AND t.type = 'payment'
 LEFT JOIN points cp ON cp.id = o.customer_point_id
+LEFT JOIN requests r ON r.id = o.request_id
+LEFT JOIN users ru ON ru.id = r.created_by
 WHERE o.id = @id AND o.point_id = @point_id AND o.type = ANY(@types::text[]);
 
 -- name: InsertShipmentOrder :one
@@ -92,10 +96,9 @@ FROM orders o WHERE o.point_id = @point_id AND o.occurred_on = @occurred_on
 RETURNING id, number;
 
 -- name: InsertShipmentOrderLine :one
--- A line of an order to ship, and for a guest the external price and total (#938). from_stock, the ready goods
--- that were free when the line was written, is kept for the version before #1365 and read nowhere.
-INSERT INTO order_lines (id, order_id, position, product_id, quantity, from_stock, unit_price, total, created_at)
-VALUES (gen_random_uuid(), @order_id, @position, @product_id, @quantity::numeric, @from_stock::numeric,
+-- A line of an order to ship, and for a guest the external price and total (#938).
+INSERT INTO order_lines (id, order_id, position, product_id, quantity, unit_price, total, created_at)
+VALUES (gen_random_uuid(), @order_id, @position, @product_id, @quantity::numeric,
         sqlc.narg(unit_price)::numeric, sqlc.narg(total)::numeric, @now)
 RETURNING id;
 
@@ -307,25 +310,24 @@ WHERE p.org_id = @org_id AND p.id = @id;
 -- A guest's order on site or to go, written paid and open, its number taken inside the insert as InsertOrder
 -- takes it (#1117); a delivery with the guest, the day needed and the delivery price (#1124). See
 -- docs/operations/selling/order.md#a-guest-pays-first. A delivery from a guest's request carries the request and
--- the day it was paid, which may be before the day it is written (#1126). payment_method and
--- paid_on are written for the version before order_transactions and read by nothing (#1364).
-INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, payment_method, paid_on, total,
+-- is paid on the day of the request, which may be before the day it is written (#1126): its payment says so. Of the old
+-- columns payment_method is still written, as orders_payment_check asks it of a completed order; nothing reads it (#1367).
+INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, payment_method, total,
                     guest_name, guest_phone, guest_address, delivery_price, needed_on, request_id, created_by,
                     created_at, updated_at)
 SELECT gen_random_uuid(), @point_id, COALESCE(max(o.number), 0) + 1, @occurred_on, @type, 'guest', 'open',
-       @payment_method, @paid_on, @total::numeric, sqlc.narg(guest_name), sqlc.narg(guest_phone),
+       @payment_method, @total::numeric, sqlc.narg(guest_name), sqlc.narg(guest_phone),
        sqlc.narg(guest_address), sqlc.narg(delivery_price)::numeric, sqlc.narg(needed_on), sqlc.narg(request_id),
        sqlc.narg(created_by), @now, @now
 FROM orders o WHERE o.point_id = @point_id AND o.occurred_on = @occurred_on
 RETURNING id, number;
 
 -- name: InsertGuestOrderLine :one
--- A line of a guest's order: the snapshots of the name, the category and the price, the total, and what it
--- takes from stock — all of a product kept in stock, none of one made by its recipe (#1117); the discount it
+-- A line of a guest's order: the snapshots of the name, the category and the price, the total (#1117); the discount it
 -- took, its name and the money taken off (#1118); the rate of its VAT, null when none is paid (#1321).
-INSERT INTO order_lines (id, order_id, position, product_id, quantity, from_stock, name, category_name, unit_price,
+INSERT INTO order_lines (id, order_id, position, product_id, quantity, name, category_name, unit_price,
                          discount_id, discount_name, discount_amount, total, vat_rate, created_at)
-VALUES (gen_random_uuid(), @order_id, @position, @product_id, @quantity::numeric, @from_stock::numeric, @name,
+VALUES (gen_random_uuid(), @order_id, @position, @product_id, @quantity::numeric, @name,
         @category_name, @unit_price::numeric, sqlc.narg(discount_id), sqlc.narg(discount_name),
         sqlc.narg(discount_amount)::numeric, @total::numeric, sqlc.narg(vat_rate)::numeric, @now)
 RETURNING id;
@@ -347,7 +349,8 @@ WHERE o.id = @id AND o.point_id = @point_id AND o.customer = 'guest' AND o.type 
 -- name: GuestOrderLines :many
 -- The lines of a guest's order in their order, as they were snapshotted; refund rows left out (#1117).
 -- from_stock is what the line takes of the product itself: all of it when the product is kept in stock, else
--- nothing; of a completed order what really left, by its sale movements. The column order_lines.from_stock is only written (#1365).
+-- nothing; of a completed order what really left, by its sale movements. It is counted, not the column
+-- order_lines.from_stock, which nothing reads or writes (#1367).
 SELECT l.id, l.position, l.product_id, COALESCE(l.name, '')::text AS name,
        COALESCE(l.category_name, '')::text AS category_name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total,
@@ -426,6 +429,24 @@ SELECT o.id FROM orders o
 JOIN order_transactions t ON t.order_id = o.id AND t.type = 'payment'
 WHERE o.point_id = $1 AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway', 'shipment') AND o.status = 'open'
 ORDER BY o.occurred_on, o.created_at, o.number, o.id;
+
+-- name: PointOrdersInProgress :many
+-- The open orders of a point for other points, the oldest first (#1367). See docs/web/sales.md#in-progress.
+SELECT id FROM orders
+WHERE point_id = $1 AND type = 'shipment' AND customer = 'point' AND status = 'open'
+ORDER BY occurred_on, created_at, number, id;
+
+-- name: PointOrdersOfDay :many
+-- The orders of a point for other points completed on the point's day, and those cancelled while open on it, the latest
+-- first, of the number when given (#1367). Only an open one is cancelled, and nothing changes it after that, so
+-- updated_at is when it was. See docs/web/sales.md#completed.
+SELECT o.id FROM orders o
+JOIN points p ON p.id = o.point_id
+WHERE o.point_id = @point_id AND o.type = 'shipment' AND o.customer = 'point'
+  AND (o.status = 'completed' AND o.completed_on = @day::date
+       OR o.status = 'cancelled' AND (o.updated_at AT TIME ZONE p.timezone)::date = @day::date)
+  AND (sqlc.narg(number)::integer IS NULL OR o.number = sqlc.narg(number)::integer)
+ORDER BY COALESCE(o.completed_at, o.updated_at) DESC, o.number DESC, o.id DESC;
 
 -- name: SaleOrderRefunds :many
 -- The refund rows of a guest's order in the order they were made, with the reason, when and who made each: the

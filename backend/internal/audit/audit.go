@@ -177,7 +177,8 @@ func (c *Change) Created(table string, id pgtype.UUID, after Fields) {
 
 // Updated records a changed row. Only the fields whose values differ are kept, in before and
 // after both; a row with no field changed is not recorded. A field given on one side only counts
-// as null on the other.
+// as null on the other. A row created in the same operation stays a created one: its after takes what
+// changed, as it stands at the end.
 func (c *Change) Updated(table string, id pgtype.UUID, before, after Fields) error {
 	c.check(table, id)
 	names := map[string]bool{}
@@ -203,6 +204,19 @@ func (c *Change) Updated(table string, id pgtype.UUID, before, after Fields) err
 		return nil
 	}
 	k := key(table, id)
+	if created, ok := c.after[k]; ok {
+		if _, had := c.before[k]; !had {
+			merged := make(Fields, len(created)+len(a))
+			for name, v := range created {
+				merged[name] = v
+			}
+			for name, v := range a {
+				merged[name] = v
+			}
+			c.put(&c.after, k, merged)
+			return nil
+		}
+	}
 	c.put(&c.before, k, b)
 	c.put(&c.after, k, a)
 	return nil

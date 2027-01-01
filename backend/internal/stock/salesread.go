@@ -171,18 +171,20 @@ type SaleDayFilter struct {
 // SaleDay is a point's day in Sales: the orders completed on it, the latest first, and what the day brought for
 // what is shown — the sum less refunds, how many orders, and cash, card and transfer apart.
 type SaleDay struct {
-	Day      time.Time
-	Orders   []SaleOrder
-	Sum      string
-	Count    int
-	Cash     string
-	Card     string
-	Transfer string
+	Day    time.Time
+	Orders []SaleOrder
+	// PointOrders are those for other points, completed or cancelled while open on the day; in none of the figures (#1367).
+	PointOrders []Order
+	Sum         string
+	Count       int
+	Cash        string
+	Card        string
+	Transfer    string
 }
 
-// ErrSaleDayFilter is returned for a type other than on site, takeaway or a delivery, or a method other than
+// ErrSaleDayFilter is returned for a type other than on site, takeaway, a delivery or for a point, or a method other than
 // cash, card or transfer, in the filters of a day.
-var ErrSaleDayFilter = errors.New("stock: a day is filtered by on site, takeaway or delivery and by cash, card or transfer")
+var ErrSaleDayFilter = errors.New("stock: a day is filtered by on site, takeaway, delivery or for a point and by cash, card or transfer")
 
 // ReadSaleDay answers a point's day in Sales (#1122): the guests' orders on site or to go completed on the day, of
 // the filters, the latest first; and what the day brought of the same filters. Money stands on the day it was paid
@@ -198,7 +200,7 @@ func ReadSaleDay(ctx context.Context, conn db.DBTX, s *access.Subject, pointID p
 		return SaleDay{}, err
 	}
 	switch f.Type {
-	case "", OrderTypeOnSite, OrderTypeTakeaway, OrderTypeShipment:
+	case "", OrderTypeOnSite, OrderTypeTakeaway, OrderTypeShipment, SaleTypePoint:
 	default:
 		return SaleDay{}, ErrSaleDayFilter
 	}
@@ -222,13 +224,19 @@ func ReadSaleDay(ctx context.Context, conn db.DBTX, s *access.Subject, pointID p
 	if err != nil {
 		return SaleDay{}, fmt.Errorf("stock: read the day's orders: %w", err)
 	}
-	out := SaleDay{Day: day, Orders: make([]SaleOrder, 0, len(ids))}
+	out := SaleDay{Day: day, Orders: make([]SaleOrder, 0, len(ids)), PointOrders: []Order{}}
 	for _, id := range ids {
 		o, err := readSaleOrder(ctx, q, pointID, id)
 		if err != nil {
 			return SaleDay{}, err
 		}
 		out.Orders = append(out.Orders, o)
+	}
+	// Nobody pays for an order for another point and it has no tags, so either filter leaves them out (#1367).
+	if (f.Type == "" || f.Type == SaleTypePoint) && f.Payment == "" && !f.TagID.Valid {
+		if out.PointOrders, err = pointOrdersOfDay(ctx, q, s, pointID, day, number, today); err != nil {
+			return SaleDay{}, err
+		}
 	}
 	paid, err := q.SaleDayPaid(ctx, db.SaleDayPaidParams{PointID: pointID, Day: on, Number: number, Type: typ,
 		Payment: payment, TagID: f.TagID})

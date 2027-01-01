@@ -57,6 +57,7 @@ func orderToAPI(o stock.Order) api.Order {
 	out.GuestName, out.GuestPhone, out.GuestAddress = opt(o.GuestName), opt(o.GuestPhone), opt(o.GuestAddress)
 	out.DeliveryPrice, out.NeededOn, out.Comment = opt(o.DeliveryPrice), optDate(o.NeededOn), opt(o.Comment)
 	out.RequestId, out.Brings = optUUID(o.RequestID), opt(o.Brings)
+	out.CreatedAt, out.RequestedByName = o.CreatedAt, opt(o.RequestedByName)
 	if o.PaymentMethod != "" {
 		pm := api.OrderPaymentMethod(o.PaymentMethod)
 		out.PaymentMethod = &pm
@@ -64,6 +65,12 @@ func orderToAPI(o stock.Order) api.Order {
 	if o.ShipmentID.Valid {
 		status := api.OrderShipmentStatus(o.ShipmentStatus)
 		out.ShipmentId, out.ShipmentStatus = optUUID(o.ShipmentID), &status
+		shipped := make([]api.ShippedLine, 0, len(o.Shipped))
+		for _, l := range o.Shipped {
+			shipped = append(shipped, api.ShippedLine{ProductId: l.ProductID.Bytes, Name: l.Name,
+				BaseUnit: api.ShippedLineBaseUnit(l.BaseUnit), Sent: l.Sent, Came: opt(l.Came)})
+		}
+		out.Shipped = &shipped
 	}
 	// Its refunds (#927).
 	if o.Refunds != nil {
@@ -182,7 +189,7 @@ func (s *Server) OpenOrder(w http.ResponseWriter, r *http.Request, orgID api.Org
 		s.openShipmentOrder(w, r, subject, pointID, body)
 		return
 	}
-	if body.Type != nil && *body.Type != api.NewOrderTypeToStock {
+	if body.Type != nil && *body.Type != api.NewOrderTypeToStock || body.Complete != nil {
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
@@ -328,7 +335,8 @@ func (s *Server) CompleteOrder(w http.ResponseWriter, r *http.Request, orgID api
 // required, a date or made is not taken.
 func (s *Server) openShipmentOrder(w http.ResponseWriter, r *http.Request, subject *access.Subject,
 	pointID api.PointId, body api.NewOrder) {
-	if !s.shipments || body.NeededOn == nil || body.Date != nil || body.Made != nil {
+	if !s.shipments || body.NeededOn == nil || body.Date != nil || body.Made != nil ||
+		body.Complete != nil && *body.Complete && body.Guest != nil {
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
@@ -337,6 +345,7 @@ func (s *Server) openShipmentOrder(w http.ResponseWriter, r *http.Request, subje
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
+	d.Complete = body.Complete != nil && *body.Complete
 	got, err := stock.OpenShipmentOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		d, s.orgs.Now())
 	if err != nil {

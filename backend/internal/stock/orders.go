@@ -125,18 +125,23 @@ type Order struct {
 	Customer          string
 	CustomerPointID   pgtype.UUID
 	CustomerPointName string
-	GuestName         string
-	GuestPhone        string
-	GuestAddress      string
-	DeliveryPrice     string
-	NeededOn          *time.Time
-	Comment           string
-	RequestID         pgtype.UUID
-	Brings            string
+	// Of one to ship (#1367): when it was opened, and who wrote the request it came from.
+	CreatedAt       *time.Time
+	RequestedByName string
+	GuestName       string
+	GuestPhone      string
+	GuestAddress    string
+	DeliveryPrice   string
+	NeededOn        *time.Time
+	Comment         string
+	RequestID       pgtype.UUID
+	Brings          string
 	// Of a completed order to ship (#926): how a guest paid, and its shipment with its status.
 	PaymentMethod  string
 	ShipmentID     pgtype.UUID
 	ShipmentStatus string
+	// Shipped is what its latest shipment carries: what was sent, and what came once it was received (#1367).
+	Shipped []ShippedLine
 	// Of a completed one (#927): its refund rows, the system's included; how far it is refunded; what it
 	// brings now, the sum less what was refunded; and the day a guest's delivery price was given back.
 	Refunds            []OrderRefund
@@ -463,14 +468,15 @@ func ChangeOrderLines(ctx context.Context, conn audit.Beginner, s *access.Subjec
 // docs/operations/selling/order.md#cancelling-a-completed-order-to-stock.
 //
 // With shipments (the shipments feature, #925) an open order to ship is cancelled too: it frees its reserve
-// and moves nothing, and the request it came from stays accepted with no live order.
+// and moves nothing, and the request it came from stays accepted with no live order. With the sales feature it
+// needs point.sales.edit instead (#1367).
 func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	shipments bool, now time.Time) (Order, error) {
-	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	rights, err := requestRights(ctx, s, pointID)
 	if err != nil {
 		return Order{}, err
 	}
-	op := audit.Operation{Action: ActionCancelOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+	op := audit.Operation{Action: ActionCancelOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(rights.grant),
 		PointID: pointID, Request: map[string]any{"point_id": pointID, "order_id": orderID}}
 	var out Order
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
@@ -480,6 +486,9 @@ func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		}
 		o, err := q.LockOrder(ctx, db.LockOrderParams{ID: orderID, PointID: pointID})
 		if errors.Is(err, pgx.ErrNoRows) && shipments {
+			if err := rights.allowOrder(ctx, OrderTypeShipment); err != nil {
+				return err
+			}
 			return cancelShipmentOrder(ctx, q, s, change, pointID, orderID, now, &out)
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -487,6 +496,9 @@ func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		}
 		if err != nil {
 			return fmt.Errorf("stock: find the order: %w", err)
+		}
+		if err := rights.allowOrder(ctx, OrderTypeToStock); err != nil {
+			return err
 		}
 		change.Target("orders", orderID)
 		switch o.Status {
@@ -518,12 +530,20 @@ func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 // who opened it, status, its products with planned and — for one that was completed — made, and with
 // point.prices.view the material cost of a completed one: the amount its products came in at. With
 // shipments (the shipments feature, #938) orders to ship too, with for whom, the day needed, per line what
-// was asked, and what it brings; without it orders to stock only. It needs
-// point.stock.view. See docs/web/stock.md#orders.
+// was asked, and what it brings; without it orders to stock only. With the sales feature the list holds what the point
+// makes for its own stock, and orders to ship only when asked for by their type, those for other points, with
+// point.sales.view instead of point.stock.view (#1367). See docs/web/stock.md#orders.
 func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, status, kind string,
 	shipments bool, now time.Time) ([]OrderSummary, error) {
-	if _, err := s.Can(access.PointStockView, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
+	views, err := orderViews(ctx, s, pointID)
+	if err != nil {
 		return nil, err
+	}
+	if salesOn(ctx) && kind == "" {
+		kind = OrderTypeToStock
+	}
+	if kind != OrderTypeShipment && !views.toStock || kind == OrderTypeShipment && !views.toShip {
+		return nil, access.ErrNotFound
 	}
 	q := db.New(conn)
 	today, err := pointToday(ctx, q, s, pointID, now)
@@ -633,10 +653,11 @@ func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype
 // their amounts. It needs point.stock.view. See docs/web/stock.md#orders.
 //
 // With shipments (the shipments feature, #938) an order to ship is read too (readShipmentOrder), and an
-// order to stock answers its type.
+// order to stock answers its type. With the sales feature one to ship needs point.sales.view instead (#1367).
 func ReadOrder(ctx context.Context, conn db.DBTX, s *access.Subject, pointID, orderID pgtype.UUID,
 	made map[pgtype.UUID]string, shipments bool, now time.Time) (Order, error) {
-	if _, err := s.Can(access.PointStockView, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
+	views, err := orderViews(ctx, s, pointID)
+	if err != nil {
 		return Order{}, err
 	}
 	q := db.New(conn)
@@ -652,9 +673,15 @@ func ReadOrder(ctx context.Context, conn db.DBTX, s *access.Subject, pointID, or
 		if err != nil {
 			return Order{}, fmt.Errorf("stock: find the order: %w", err)
 		}
+		if !views.sees(head.Type) {
+			return Order{}, access.ErrNotFound
+		}
 		if head.Type == OrderTypeShipment {
 			return readShipmentOrder(ctx, q, s, pointID, orderID, today)
 		}
+	}
+	if !views.toStock {
+		return Order{}, access.ErrNotFound
 	}
 	sent := map[pgtype.UUID]decimal.Decimal{}
 	for id, v := range made {

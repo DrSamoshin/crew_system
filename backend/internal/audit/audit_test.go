@@ -97,6 +97,28 @@ func TestUpdatedComparesFieldsOfBothSides(t *testing.T) {
 	}
 }
 
+// A row created and then changed in one operation stays a created one, as it stands at the end.
+func TestUpdatedARowJustCreated(t *testing.T) {
+	var c Change
+	id := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
+	created := Fields{"status": "open", "number": 1}
+	c.Created("orders", id, created)
+	if err := c.Updated("orders", id, Fields{"status": "open"}, Fields{"status": "completed"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.before) != 0 || len(c.after) != 1 {
+		t.Fatalf("before = %v, after = %v", c.before, c.after)
+	}
+	for _, f := range c.after {
+		if f["status"] != "completed" || f["number"] != 1 {
+			t.Errorf("after = %v", f)
+		}
+	}
+	if created["status"] != "open" {
+		t.Errorf("the fields given were changed: %v", created)
+	}
+}
+
 func TestWriteRefusesARowWithoutAnID(t *testing.T) {
 	pool := fixture(t)
 	err := Write(context.Background(), pool, operation, func(_ context.Context, _ pgx.Tx, c *Change) error {

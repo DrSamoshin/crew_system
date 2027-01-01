@@ -50,11 +50,11 @@ type ToMake struct {
 }
 
 // ReadToMake answers what is ordered for a day — its today when nil — from a point with the order type Shipment
-// or To stock, from its open orders, by product name. It needs point.stock.view at the point; the names of the
+// or To stock, from its open orders, by product name. It needs point.sales.view at the point (shipView, #1367); the names of the
 // points the orders are for come with it.
 func ReadToMake(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, day *time.Time,
 	now time.Time) (ToMake, error) {
-	if _, err := s.Can(access.PointStockView, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
+	if _, err := s.Can(shipView(ctx), access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
 		return ToMake{}, err
 	}
 	q := db.New(conn)

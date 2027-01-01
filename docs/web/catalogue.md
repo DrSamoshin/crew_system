@@ -96,7 +96,7 @@ in the dialog says so; no price changes. It applies from now — see
 One look here and in [Balances](stock.md#balances); the rules are in [product-fields](../operations/catalog/product-fields.md#finding-by-a-field).
 
 - **Categories** is a list with check marks: "Coffee beans, Drip bags", "3 categories" when they do not fit
-- **Filters**, with how many are chosen, opens a drawer on a desktop and a full page on a phone: a block for each field, the first five values and Show all under them; at
+- **Filters**, with how many are chosen, opens a drawer on a desktop and a full page on a phone: a block for each field, the first five values, [the most common first](../operations/catalog/product-fields.md#finding-by-a-field), and Show all under them; at
   the bottom Clear and "Show 4 products", the number changes as values are chosen
 - **The first three fields that are filled in stand under the name** in both lists; the category when none is
 - **What is chosen stands over the list**, each with a cross, and Clear all at the end. On a phone the line scrolls sideways

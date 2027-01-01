@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, catalog, categories, fields, online-shop]
 sources: []
 related: [_index.md, ../access/rights-and-roles.md, ../../web/design.md, ../schema.md, ../../first-feature.md, units.md, product.md, products.md, product-categories.md, ../_todo.md, ../../web/catalogue.md]
-updated: 2026-12-31
+updated: 2027-01-01
 stable: false
 ---
 
@@ -44,6 +44,8 @@ The same in the catalogue and in the balances of a point; an online shop takes t
 - **Values of one field add up, fields narrow each other**: Ethiopia or Kenya, and Washed. A number is asked from and to
 - **Each value says how many products it would show** with the rest that is chosen; one that would show none is grey and is not
   pressed, and a value that no product of the chosen categories has is not there at all. In the balances the products of that point are counted
+- **The values of a field stand by how many products of the chosen categories have it**, the most first, then by name. That number is counted without the filters, so
+  the order does not move while values are chosen; the number shown beside a value does change. The common ones are then the first five. Decided 2027-01-01, was: by name
 - A category taken off the choice takes off the filters by the fields that only it had
 
 ## Another pack of the same coffee

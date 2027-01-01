@@ -3,8 +3,8 @@ title: The Economics of the Organisation and of a Point
 type: page
 tags: [crew_system, operations, economics, profit, taxes, vat, distribution]
 sources: []
-related: [_index.md, profit.md, costs.md, costs-tables.md, month-close.md, ../selling/order.md, ../catalog/pricing.md, ../staff/pay.md, ../points/points.md, ../organisation/organisations.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../../web/economics.md]
-updated: 2026-12-31
+related: [_index.md, profit.md, costs.md, costs-tables.md, month-close.md, ../selling/order.md, ../catalog/pricing.md, ../staff/pay.md, ../points/points.md, ../organisation/organisations.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../../web/economics.md, ../../web/stock.md, ../stock/stock-balances.md, ../stock/stock-movements.md]
+updated: 2027-01-01
 stable: false
 ---
 
@@ -104,6 +104,7 @@ A setting of the organisation, in force from a date, with its history; a change 
 
 **Every sum is with VAT, everywhere, and says so**: prices, the stock at cost, Bought this month, the material cost, the production price, markups, the lines of the
 economics, Costs and Equipment. No screen has columns with and without it. Decided 2026-12-31, replacing three figures on every line.
+In Stock it is said at [three sums](../../web/stock.md#balances), to everyone who sees them.
 
 **In the economics VAT is a line of its own among the expenses, beside the tax**:
 

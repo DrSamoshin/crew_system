@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, stock, supply, requests, orders, shipments, delivery]
 sources: []
 related: [_index.md, catalogue.md, costs.md, design.md, languages.md, ../operations/stock/_index.md, ../operations/stock/balances.md, ../operations/stock/inventory.md, ../operations/supply/supply.md, ../operations/selling/order.md, ../operations/transfers/_index.md, ../operations/transfers/requests.md, ../operations/transfers/shipment-and-receipt.md, ../operations/access/rights-and-roles.md, design/screens/stock/_index.md, ../first-feature.md, ../operations/stock/conversion.md, ../operations/supply/restocking.md, sales.md]
-updated: 2026-12-31
+updated: 2027-01-01
 stable: false
 ---
 
@@ -41,6 +41,8 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
   back from today's balance in the order movements were entered
 - **VAT beside the price** of a supply and of a batch, when the organisation pays it — see
   [where a rate is entered](../operations/economics/point-economics.md#vat)
+- **While the organisation pays VAT, three sums say "with VAT"**: the whole stock at cost, Bought this month, and the sum at cost of a product on its page. Everyone
+  who sees the sums reads it, with `prices.view` alone too, so whoever sees the prices also learns that VAT is paid. Without VAT the words are absent. Decided 2027-01-01
 - **Add a supply**: what came, how much and in which unit, the price for all of it or per unit, the date — today by
   default. It shows what is there now, the price per unit it comes to and the last one. "Add and enter another"
   keeps the form open for the next line of a delivery

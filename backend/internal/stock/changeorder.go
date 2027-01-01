@@ -155,7 +155,7 @@ func changeToStock(ctx context.Context, q *db.Queries, s *access.Subject, change
 	}
 	lines := make([]OrderLineDraft, 0, len(drafts))
 	for _, l := range drafts {
-		lines = append(lines, OrderLineDraft{ProductID: l.ProductID, Quantity: l.Quantity, Unit: l.Unit})
+		lines = append(lines, OrderLineDraft(l))
 	}
 	quantities, cards, err := orderLines(ctx, q, s, lines)
 	if err != nil {

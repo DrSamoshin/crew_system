@@ -90,6 +90,7 @@ func TestTheDiscountsOfAMonth(t *testing.T) {
 		}
 		return &id
 	}
+	fillTransactions(t, pool)
 	full := subject(t, pool, owner)
 	p, err := ReadProfit(ctx, pool, full, 2026, time.November, false, false)
 	if err != nil || p.Organisation == nil || len(p.Points) != 2 {

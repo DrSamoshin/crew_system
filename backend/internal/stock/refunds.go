@@ -60,6 +60,9 @@ var (
 	ErrRefund = errors.New("stock: a refund gives back lines of the order, each once and never above what is left, or a guest's delivery price once")
 	// ErrRefundReason is returned for a refund's reason over 300 characters (#1123).
 	ErrRefundReason = errors.New("stock: a refund's reason has up to 300 characters")
+	// ErrRefundMethod is returned for a guest's refund that does not say cash, card or transfer, and for one of an
+	// order for a point that says any: nobody paid it (#1364).
+	ErrRefundMethod = errors.New("stock: a guest's refund is given back in cash, by card or by transfer, a point's by none")
 )
 
 // RefundLineDraft is a line given back: the product, how many in its unit or in kg / l, and whether the goods
@@ -75,6 +78,8 @@ type RefundLineDraft struct {
 type RefundDraft struct {
 	Lines    []RefundLineDraft
 	Delivery bool
+	// Method is how a guest's money was given back: cash, card or transfer (#1364).
+	Method string
 	// Reason is optional, up to 300 characters, the same on every row of the refund (#1123).
 	Reason string
 }
@@ -292,7 +297,9 @@ func shipAgain(ctx context.Context, q *db.Queries, s *access.Subject, change *au
 // recorded.
 //
 // With the sales feature (#1123) a guest's order is refunded with point.sales.edit, not point.stock.edit, and a
-// reason of up to 300 characters may be given, the same on every row.
+// reason of up to 300 characters may be given, the same on every row. How a guest's money was given back is said, and
+// the refund, its lines and the delivery price together, is one transaction below zero by that method (#1364); without
+// the sales feature it is not asked, and the money goes back the way it came.
 func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	d RefundDraft, now time.Time) (Order, error) {
 	at := access.PointResource{ID: pointID, OrgID: s.OrgID}
@@ -321,7 +328,7 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 	}
 	op := audit.Operation{Action: ActionRefundOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
 		PointID: pointID, Request: map[string]any{"point_id": pointID, "order_id": orderID, "lines": drafts,
-			"delivery": d.Delivery, "reason": d.Reason}}
+			"delivery": d.Delivery, "method": d.Method, "reason": d.Reason}}
 	var out Order
 	err := audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
@@ -343,6 +350,15 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		}
 		if o.Status != OrderCompleted {
 			return ErrOrderNotCompleted
+		}
+		method := d.Method
+		if o.Customer == CustomerGuest && method == "" && !salesOn(ctx) {
+			if method, err = q.OrderPaidBy(ctx, orderID); err != nil {
+				return fmt.Errorf("stock: read how the order was paid: %w", err)
+			}
+		}
+		if o.Customer == CustomerGuest && !paymentMethods[method] || o.Customer != CustomerGuest && method != "" {
+			return ErrRefundMethod
 		}
 		statuses, err := q.OrderShipmentStatuses(ctx, orderID)
 		if err != nil {
@@ -431,15 +447,18 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 			return ErrRefund
 		}
 		change.Target("orders", orderID)
+		sum := decimal.Zero
 		for _, g := range gives {
 			share := refundShare{quantity: g.quantity, back: g.back, last: g.last, given: given[g.line.ID],
 				reason: d.Reason, discount: g.line.DiscountAmount, discountGiven: discountGiven[g.line.ID]}
 			if guestSales {
 				share.notKept = !kept(g.line.FromStock)
 			}
-			if err := refundLine(ctx, q, s, change, pointID, orderID, g.line, share, day, now); err != nil {
+			back, err := refundLine(ctx, q, s, change, pointID, orderID, g.line, share, day, now)
+			if err != nil {
 				return err
 			}
+			sum = sum.Add(back)
 		}
 		if d.Delivery {
 			if err := q.SetDeliveryRefunded(ctx, db.SetDeliveryRefundedParams{Day: pgtype.Date{Time: day, Valid: true},
@@ -448,6 +467,16 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 			}
 			if err := change.Updated("orders", orderID, audit.Fields{"delivery_refunded_on": nil},
 				audit.Fields{"delivery_refunded_on": day.Format(time.DateOnly)}); err != nil {
+				return err
+			}
+			price, err := parseDec(o.DeliveryPrice)
+			if err != nil {
+				return err
+			}
+			sum = sum.Add(price)
+		}
+		if o.Customer == CustomerGuest {
+			if err := writeRefund(ctx, q, s, change, pointID, orderID, sum, method, day, now); err != nil {
 				return err
 			}
 		}
@@ -477,13 +506,14 @@ type refundShare struct {
 // refundLine writes the refund row of a quantity of an order line, at its share of the line's sum — the last
 // part of a line takes what is left of the sum, given what earlier refunds took, so the parts add up to it —
 // and when the goods came back a refund movement into stock at the last price. A guest's line's discount is
-// shared out the same way, and the reason kept on the row (#1123).
+// shared out the same way, and the reason kept on the row (#1123). It answers the sum given back.
 func refundLine(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change, pointID,
-	orderID pgtype.UUID, line db.OrderLinesRow, r refundShare, day, now time.Time) error {
+	orderID pgtype.UUID, line db.OrderLinesRow, r refundShare, day, now time.Time) (decimal.Decimal, error) {
 	quantity, back, last, given := r.quantity, r.back, r.last, r.given
+	sum := decimal.Zero
 	original, err := parseDec(line.Quantity)
 	if err != nil {
-		return err
+		return sum, err
 	}
 	var total, discount pgtype.Numeric
 	fields := audit.Fields{"order_id": orderID, "product_id": line.ProductID, "quantity": quantity.StringFixed(4),
@@ -498,64 +528,64 @@ func refundLine(ctx context.Context, q *db.Queries, s *access.Subject, change *a
 	if r.discount != "" && original.IsPositive() {
 		off, err := parseDec(r.discount)
 		if err != nil {
-			return err
+			return sum, err
 		}
 		share := off.Mul(quantity).Div(original).Round(2)
 		if last {
 			share = off.Sub(r.discountGiven)
 		}
 		if discount, err = numeric(share, 2); err != nil {
-			return err
+			return sum, err
 		}
 		fields["discount_amount"] = share.StringFixed(2)
 	}
 	if line.Total != "" && original.IsPositive() {
-		sum, err := parseDec(line.Total)
+		of, err := parseDec(line.Total)
 		if err != nil {
-			return err
+			return sum, err
 		}
-		share := sum.Mul(quantity).Div(original).Round(2)
+		sum = of.Mul(quantity).Div(original).Round(2)
 		if last {
-			share = sum.Sub(given)
+			sum = of.Sub(given)
 		}
-		if total, err = numeric(share, 2); err != nil {
-			return err
+		if total, err = numeric(sum, 2); err != nil {
+			return sum, err
 		}
-		fields["total"] = share.StringFixed(2)
+		fields["total"] = sum.StringFixed(2)
 	}
 	qn, err := numeric(quantity, 4)
 	if err != nil {
-		return err
+		return sum, err
 	}
 	id, err := q.InsertRefundLine(ctx, db.InsertRefundLineParams{Quantity: qn, Total: total, DiscountAmount: discount,
 		ReturnedToStock: pgtype.Bool{Bool: back, Valid: !r.notKept}, RefundedOn: pgtype.Date{Time: day, Valid: true},
 		RefundReason: textOf(r.reason), Now: ts(now), OriginalID: line.ID})
 	if err != nil {
-		return fmt.Errorf("stock: write the refund: %w", err)
+		return sum, fmt.Errorf("stock: write the refund: %w", err)
 	}
 	change.Created("order_lines", id, fields)
 	if !back {
-		return nil
+		return sum, nil
 	}
 	// Back in stock at the last price and with that batch's internal price: it tops up the batch the goods
 	// entered last.
 	arrival, _, err := lastBatch(ctx, q, pointID, line.ProductID)
 	if err != nil {
-		return err
+		return sum, err
 	}
 	before, err := snapshot(ctx, q, pointID, line.ProductID)
 	if err != nil {
-		return err
+		return sum, err
 	}
 	m := Move{PointID: pointID, ProductID: line.ProductID, Type: MoveRefund, Day: day, UserID: s.UserID, OrderID: orderID}
 	moveID, err := Put(ctx, q, arrival.into(m, quantity), quantity, arrival.price, arrival.internal, now)
 	if err != nil {
-		return err
+		return sum, err
 	}
 	change.Created("stock_movements", moveID, audit.Fields{"point_id": pointID, "product_id": line.ProductID,
 		"type": MoveRefund, "quantity": quantity.StringFixed(4), "amount": quantity.Mul(arrival.price.Round(6)).StringFixed(4),
 		"occurred_on": day.Format(time.DateOnly), "user_id": s.UserID, "order_id": orderID})
-	return recordBatches(ctx, q, change, pointID, line.ProductID, before)
+	return sum, recordBatches(ctx, q, change, pointID, line.ProductID, before)
 }
 
 // refundsToRead answers an order's refund rows as it is read; the sums only when shown, as what the order brings:

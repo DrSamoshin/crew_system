@@ -92,6 +92,7 @@ const order = {
       back_in_stock: false,
       date: "2026-12-01",
       reason: "It was cold",
+      method: "cash",
       refunded_at: "2026-12-01T10:40:00Z",
       refunded_by_name: "Ieva Kazlauskienė",
     },
@@ -148,7 +149,7 @@ test("the number, the day and time, the type, who took it; the lines with their 
   within(drawer).getByText("V60 × 1");
   within(drawer).getByText("\u22124.50");
   within(drawer).getByText(
-    `${formatTime(new Date("2026-12-01T10:40:00Z"), "en-GB")} · Ieva Kazlauskienė · It was cold`,
+    `${formatTime(new Date("2026-12-01T10:40:00Z"), "en-GB")} · Ieva Kazlauskienė · Cash · It was cold`,
   );
 });
 
@@ -253,6 +254,7 @@ test("in Russian the order follows the glossary", async () => {
   const drawer = await screen.findByRole("dialog", { name: "Заказ 11" });
   await within(drawer).findByText("Оплачено картой");
   within(drawer).getByText("Возвраты");
+  within(drawer).getByText(/ · Наличные · It was cold$/);
   within(drawer).getByRole("button", { name: "Возврат" });
 });
 
@@ -320,5 +322,5 @@ test("the day and time and the refunds' times are on the point's clock (#1210)",
   within(drawer).getByText(
     "On site · 1 Dec 2026, 00:24 · taken by Ieva Kazlauskienė",
   );
-  within(drawer).getByText("00:40 · Ieva Kazlauskienė · It was cold");
+  within(drawer).getByText("00:40 · Ieva Kazlauskienė · Cash · It was cold");
 });

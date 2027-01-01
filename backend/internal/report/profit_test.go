@@ -116,6 +116,7 @@ func TestTheProfitOfAMonth(t *testing.T) {
 		VALUES (gen_random_uuid(), $1, 2, '2026-11-14', 'shipment', 'guest', 'open', 'Anna', '+100', 'Main st 1', 3.50,
 		'card', '2026-11-14', '2026-11-14', 8.50, $2, now(), now())`, pointB, owner)
 
+	fillTransactions(t, pool)
 	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, false, false)
 	if err != nil {
 		t.Fatal(err)
@@ -397,6 +398,7 @@ func TestInternalIncomeAndADeliveryGivenBack(t *testing.T) {
 		3.50, '2026-11-14', 'cash', '2026-11-11', '2026-11-11', 8.70, '2026-11-11', now(), $2, now(), now())
 		RETURNING id::text`, pointA, owner)
 
+	fillTransactions(t, pool)
 	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, false, false)
 	if err != nil || len(p.Points) == 0 || p.Points[0].Name != "A" {
 		t.Fatalf("profit = %+v %v", p, err)

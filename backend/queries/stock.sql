@@ -472,24 +472,17 @@ WHERE p.org_id = @org_id AND i.type = 'transfer_in' AND i.made_amount IS NULL
 -- and what was given back on those days, whenever the order was paid. The three make what guests paid. See
 -- docs/operations/discounts/bearers.md.
 WITH d AS (
-    SELECT o.point_id, o.total + COALESCE(x.off, 0) AS full_price, COALESCE(x.off, 0) AS discounts,
+    SELECT t.point_id, t.amount + COALESCE(x.off, 0) AS full_price, COALESCE(x.off, 0) AS discounts,
            0::numeric AS refunds
     FROM orders o
+    JOIN order_transactions t ON t.order_id = o.id AND t.type = 'payment'
     LEFT JOIN (SELECT l.order_id, sum(l.discount_amount) AS off
                FROM order_lines l WHERE NOT l.is_refund GROUP BY l.order_id) x ON x.order_id = o.id
-    WHERE o.customer = 'guest' AND o.status <> 'cancelled' AND o.total IS NOT NULL
-      AND o.paid_on BETWEEN @from_day AND @to_day
+    WHERE o.status <> 'cancelled' AND t.occurred_on BETWEEN @from_day AND @to_day
     UNION ALL
-    SELECT o.point_id, 0, 0, l.total
-    FROM order_lines l
-    JOIN orders o ON o.id = l.order_id
-    WHERE o.customer = 'guest' AND l.is_refund AND l.total IS NOT NULL
-      AND l.refunded_on BETWEEN @from_day AND @to_day
-    UNION ALL
-    SELECT o.point_id, 0, 0, o.delivery_price
-    FROM orders o
-    WHERE o.customer = 'guest' AND o.delivery_price IS NOT NULL
-      AND o.delivery_refunded_on BETWEEN @from_day AND @to_day
+    SELECT t.point_id, 0, 0, -t.amount
+    FROM order_transactions t
+    WHERE t.type = 'refund' AND t.occurred_on BETWEEN @from_day AND @to_day
 )
 SELECT d.point_id, COALESCE(sum(d.full_price), 0)::text AS full_price, COALESCE(sum(d.discounts), 0)::text AS discounts,
        COALESCE(sum(d.refunds), 0)::text AS refunds
@@ -506,9 +499,9 @@ GROUP BY d.point_id;
 WITH d AS (
     SELECT o.point_id, l.vat_rate AS rate, l.total AS amount
     FROM orders o
+    JOIN order_transactions t ON t.order_id = o.id AND t.type = 'payment'
     JOIN order_lines l ON l.order_id = o.id AND NOT l.is_refund
-    WHERE o.customer = 'guest' AND o.status <> 'cancelled' AND o.total IS NOT NULL
-      AND o.paid_on BETWEEN @from_day AND @to_day
+    WHERE o.status <> 'cancelled' AND t.occurred_on BETWEEN @from_day AND @to_day
     UNION ALL
     SELECT o.point_id, l.vat_rate, -l.total
     FROM order_lines l
@@ -516,18 +509,19 @@ WITH d AS (
     WHERE o.customer = 'guest' AND l.is_refund AND l.refunded_on BETWEEN @from_day AND @to_day
     UNION ALL
     SELECT o.point_id, v.rate,
-           CASE WHEN o.status <> 'cancelled' AND o.total IS NOT NULL AND o.paid_on BETWEEN @from_day AND @to_day
+           CASE WHEN o.status <> 'cancelled' AND t.occurred_on BETWEEN @from_day AND @to_day
                 THEN o.delivery_price ELSE 0 END
            - CASE WHEN o.delivery_refunded_on BETWEEN @from_day AND @to_day THEN o.delivery_price ELSE 0 END
     FROM orders o
+    JOIN order_transactions t ON t.order_id = o.id AND t.type = 'payment'
     JOIN points p ON p.id = o.point_id
     JOIN LATERAL (
         SELECT CASE WHEN c.pays THEN c.rate END AS rate FROM org_vat c
-        WHERE c.org_id = p.org_id AND c.starts_on <= o.paid_on
+        WHERE c.org_id = p.org_id AND c.starts_on <= t.occurred_on
         ORDER BY c.starts_on DESC LIMIT 1
     ) v ON true
-    WHERE o.customer = 'guest' AND o.delivery_price IS NOT NULL
-      AND (o.paid_on BETWEEN @from_day AND @to_day OR o.delivery_refunded_on BETWEEN @from_day AND @to_day)
+    WHERE o.delivery_price IS NOT NULL
+      AND (t.occurred_on BETWEEN @from_day AND @to_day OR o.delivery_refunded_on BETWEEN @from_day AND @to_day)
 )
 SELECT d.point_id, d.rate::text AS rate, sum(d.amount)::text AS amount
 FROM d
@@ -544,9 +538,10 @@ SELECT o.point_id, COALESCE(l.discount_name, '')::text AS name, count(DISTINCT o
        sum(l.quantity)::text AS pieces, sum(l.discount_amount)::text AS amount
 FROM order_lines l
 JOIN orders o ON o.id = l.order_id
+JOIN order_transactions t ON t.order_id = o.id AND t.type = 'payment'
 JOIN points p ON p.id = o.point_id
-WHERE p.org_id = @org_id AND o.customer = 'guest' AND o.status <> 'cancelled' AND o.total IS NOT NULL
-  AND o.paid_on BETWEEN @from_day AND @to_day
+WHERE p.org_id = @org_id AND o.status <> 'cancelled'
+  AND t.occurred_on BETWEEN @from_day AND @to_day
   AND NOT l.is_refund AND l.discount_amount IS NOT NULL
 GROUP BY o.point_id, COALESCE(l.discount_name, '');
 

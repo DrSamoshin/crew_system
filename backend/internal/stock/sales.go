@@ -811,6 +811,10 @@ func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, chang
 		created["request_id"] = w.requestID
 	}
 	change.Created("orders", row.ID, created)
+	// What the guest paid, on the day they paid (#1364).
+	if err := writePayment(ctx, q, s, change, pointID, row.ID, total, w.method, w.paidOn, now); err != nil {
+		return none, nil, err
+	}
 	// A line keeps the rate of the day its income stands on, so a later change moves no past sale (#1321).
 	var offered *decimal.Decimal
 	if vatOn(ctx) {

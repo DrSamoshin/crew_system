@@ -9,6 +9,7 @@ import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
+import { Segmented } from "../components/ui/Segmented";
 import { Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
@@ -20,12 +21,13 @@ import { saleOrderKey } from "./SalesOrder";
 import { decimalOf, quantityOf } from "./Stock";
 import { entryOf, entryUnit } from "./StockCounts";
 
-// The refund of a guest's order in Sales (#1135, the sales feature), from the mock-up "sales refund": opened from an
-// order by the `refund` parameter of the address. For each line how many of what is not refunded yet — all of it to
-// begin with — its share of the line's sum, and for what the line took from stock Lost, the default, or Back in
-// stock; for a delivery its price, whole; a reason, optional. The button says the sum. An order on site or to go is
-// refunded in Sales by line, a delivery as an order to ship by product, with its price. See
-// docs/web/sales.md#refund and docs/operations/selling/refunds.md.
+// The refund of a guest's order in Sales (#1135, the sales feature), from the mock-up "sales refund": opened from
+// an order by the `refund` parameter of the address. For each line how many of what is not refunded yet — all of
+// it to begin with — its share of the line's sum, and for what the line took from stock Lost, the default, or Back
+// in stock; for a delivery its price, whole; how the money was given back, the method it was paid by chosen
+// beforehand (#1364); a reason, optional. The button says the sum. An order on site or to go is refunded in Sales
+// by line, a delivery as an order to ship by product, with its price. See docs/web/sales.md#refund and
+// docs/operations/selling/refunds.md.
 
 type SaleOrder = components["schemas"]["SaleOrder"];
 type SaleLine = components["schemas"]["SaleLine"];
@@ -59,6 +61,7 @@ function RefundForm({
     lines.map((l) => entryOf(l.quantity, l.base_unit, locale)),
   );
   const [stock, setStock] = useState<boolean[]>(lines.map(() => false));
+  const [method, setMethod] = useState(o.payment_method);
   const [reason, setReason] = useState("");
   const deliveryLeft =
     o.type === "shipment" &&
@@ -123,6 +126,7 @@ function RefundForm({
                 ...(stock[i] === true && kept(l) && { back_in_stock: true }),
               })),
               ...(delivery && { delivery: true }),
+              method,
               ...(why !== "" && { reason: why }),
             },
           },
@@ -143,6 +147,7 @@ function RefundForm({
               unit: entryUnit(l.base_unit),
               ...(stock[i] === true && kept(l) && { back_in_stock: true }),
             })),
+            method,
             ...(why !== "" && { reason: why }),
           },
         },
@@ -307,6 +312,20 @@ function RefundForm({
             </span>
           </label>
         )}
+        <div className="flex flex-col gap-1">
+          <span className="text-body-strong text-text-primary">{r.method}</span>
+          <div className="*:w-full *:*:flex-1">
+            <Segmented
+              label={r.method}
+              options={(["cash", "card", "transfer"] as const).map((v) => ({
+                value: v,
+                label: t.sales.new.payments[v],
+              }))}
+              value={method}
+              onChange={setMethod}
+            />
+          </div>
+        </div>
         <Input
           label={r.reason}
           placeholder={r.optional}

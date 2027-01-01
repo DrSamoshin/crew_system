@@ -93,6 +93,11 @@ func TestAnOrderIsShippedAgainAndRefunded(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	byCash := five
+	byCash.Method = PaymentCash
+	if _, err := RefundOrder(ctx, pool, s, point, o.ID, byCash, now); !errors.Is(err, ErrRefundMethod) {
+		t.Errorf("a point's refund given back in cash: %v", err)
+	}
 	// Shipped again with what is left; listed as partly refunded.
 	again, err := ShipOrderAgain(ctx, pool, s, point, o.ID, now)
 	if err != nil || again.ShipmentStatus != ShipmentReady || again.ShipmentID == o.ShipmentID {
@@ -169,6 +174,14 @@ func TestAnOrderIsShippedAgainAndRefunded(t *testing.T) {
 	if _, err := ShipOrderAgain(ctx, pool, s, point, g.ID, now); !errors.Is(err, ErrOrderRefundedWhole) {
 		t.Errorf("shipped again once refunded whole: %v", err)
 	}
+	// The money went back the way it came, in one row: the lines and the delivery price (#1364).
+	if got := transactionsOf(t, pool, g.ID); got != "payment 8.70 cash 2026-12-27, refund -8.70 cash 2026-12-27" {
+		t.Errorf("the money of the guest's order = %s", got)
+	}
+	// An order for a point has none, its refunds neither, and its refund says no method.
+	if got := transactionsOf(t, pool, o.ID); got != "" {
+		t.Errorf("the money of a point's order = %s", got)
+	}
 	// A guest's delivered order is refunded: one of two, lost.
 	delivered := complete(ShipOrderDraft{Guest: &Guest{Name: "Ona", Phone: "+101", Address: "Main st 2",
 		DeliveryPrice: "0"}, NeededOn: day("2026-12-29"),
@@ -190,7 +203,7 @@ func TestAnOrderIsShippedAgainAndRefunded(t *testing.T) {
 	// With sales (#1123) a guest's order is refunded with sales.edit, not stock.edit, and the reason is kept.
 	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fc", "Ola", "point.sales.edit")
 	sales := WithSales(ctx)
-	one := RefundDraft{Lines: []RefundLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"}}, Reason: "Cold"}
+	one := RefundDraft{Lines: []RefundLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"}}, Method: PaymentCash, Reason: "Cold"}
 	if _, err := RefundOrder(sales, pool, s, point, delivered.ID, one, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("a guest's order refunded with stock.edit under sales: %v", err)
 	}
@@ -199,13 +212,21 @@ func TestAnOrderIsShippedAgainAndRefunded(t *testing.T) {
 	if _, err := RefundOrder(sales, pool, seller, point, delivered.ID, long, now); !errors.Is(err, ErrRefundReason) {
 		t.Errorf("a long reason: %v", err)
 	}
+	for _, method := range []string{"", "cheque"} {
+		unsaid := one
+		unsaid.Method = method
+		if _, err := RefundOrder(sales, pool, seller, point, delivered.ID, unsaid, now); !errors.Is(err, ErrRefundMethod) {
+			t.Errorf("given back by %q: %v", method, err)
+		}
+	}
 	withDelivery := one
 	withDelivery.Delivery = true
 	if got, err := RefundOrder(sales, pool, seller, point, delivered.ID, withDelivery, now); err != nil ||
 		got.Refunded != RefundedWhole || got.BringsNow != "0.00" || got.DeliveryRefundedOn == nil {
 		t.Errorf("refunded with sales.edit = %+v %v", got, err)
 	}
-	if _, err := RefundOrder(sales, pool, seller, point, delivered.ID, RefundDraft{Delivery: true}, now); !errors.Is(err, ErrRefund) {
+	if _, err := RefundOrder(sales, pool, seller, point, delivered.ID, RefundDraft{Delivery: true,
+		Method: PaymentCash}, now); !errors.Is(err, ErrRefund) {
 		t.Errorf("the delivery price given back twice with sales.edit: %v", err)
 	}
 	// An order for another point still needs stock.edit.

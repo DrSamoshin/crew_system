@@ -19,11 +19,13 @@ import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { backToList } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
+import { guestOrderPath, pointOrderPath } from "../lib/salesOrders";
 import { rateOf } from "../lib/vat";
 import {
   decimalOf,
   holdsAt,
   quantityOf,
+  seesSalesAt,
   SupplyDialog,
   useShipments,
   useStockPoints,
@@ -38,7 +40,7 @@ import { SumWithVat } from "./SumWithVat";
 // confirmed, while the product was not counted since; a cancelled supply stays, marked. Prices and
 // sums come only with point.prices.view. With the shipments feature "Reserved by" stands first: the open
 // orders that reserve it, for whom, whether each takes it or makes something of it, since when and how much,
-// an order to ship or to stock opening on the Orders tab (#865); absent when nothing is reserved.
+// an order to stock opening on the Orders tab, one to ship in Sales (#865, #1367); absent when nothing is reserved.
 // With the stock_limits feature its minimum and upper figure stand under the name, "not set" without
 // them, and with point.purchasing.edit Change opens the two fields (#1018).
 // See docs/web/stock.md#balances, docs/web/stock.md#limits-of-a-product and
@@ -214,7 +216,8 @@ export function StockProduct({
   const cancelOf = (m: Movement) =>
     unconvertible(m) ? () => setUnconverting(m) : () => setCancelling(m);
 
-  // Who reserves it (#865): an order to ship or to stock opens on the Orders tab; one of the till does not.
+  // Who reserves it (#865): an order to stock opens on the Orders tab, one to ship in Sales for whoever sees it there
+  // (#1367); one of the till does not.
   const reserving = shipments ? (data.reserving ?? []) : [];
   const orderName = (o: Reserving) =>
     o.type === "to_stock"
@@ -236,10 +239,17 @@ export function StockProduct({
       hour: "2-digit",
       minute: "2-digit",
     }).format(new Date(o.since));
-  const orderPath = (o: Reserving) =>
-    o.type === "shipment" || o.type === "to_stock"
-      ? `/orgs/${orgId}/points/${pointId}/orders/${o.order_id}`
-      : undefined;
+  const orderPath = (o: Reserving) => {
+    if (o.type === "to_stock") {
+      return `/orgs/${orgId}/points/${pointId}/orders/${o.order_id}`;
+    }
+    if (o.type !== "shipment" || !seesSalesAt(access.data, pointId)) {
+      return undefined;
+    }
+    return o.customer === "guest"
+      ? guestOrderPath(orgId, pointId, o.order_id)
+      : pointOrderPath(orgId, pointId, o.order_id);
+  };
 
   // Its limits (#1018): "minimum 5 kg, up to 15 kg", or not set.
   const limitsText = (phone: boolean) =>

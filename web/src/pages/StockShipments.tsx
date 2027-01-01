@@ -29,12 +29,14 @@ import {
 import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
+import { guestOrderPath, pointOrderPath } from "../lib/salesOrders";
 import {
   decimalOf,
   holdsAt,
   pathOf,
   PointChooser,
   quantityOf,
+  seesSalesAt,
   stockTabs,
   usePurchasingTab,
   useShipments,
@@ -48,7 +50,7 @@ import { entryOf } from "./StockCounts";
 // guest's. One on the way for more than a day stands first, with a banner. Filters Open, Received,
 // Cancelled — with those not accepted — and In and out, In, Out. None is made here: a shipment appears
 // when its order is completed. A row opens the shipment in a drawer: its lines, never changed, a link to
-// the order at the sending point, Cancel, confirmed; a guest's name, telephone, address and comment are
+// the order in Sales of the sending point for whoever sees it there (#1367), Cancel, confirmed; a guest's name, telephone, address and comment are
 // corrected there until it leaves. Receive asks what came of each line, filled with what was sent, warns
 // that less than sent is refunded and lost to the sender, and with point.prices.view says what the point
 // pays per line and in total; a received one shows what came beside what was sent, and its drawer both
@@ -543,6 +545,7 @@ function ShipmentDrawer({
     edits && out && (x.status === "ready" || x.status === "on_the_way");
   // The order is at the sending point: this one going out, the other coming in.
   const sender = out ? pointId : x.point.id;
+  const access = useAccess(orgId);
   const save = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await client.PUT(
@@ -640,9 +643,13 @@ function ShipmentDrawer({
             </tr>
           )}
         </Table>
-        {x.order_id !== undefined && (
+        {x.order_id !== undefined && seesSalesAt(access.data, sender) && (
           <Link
-            to={`/orgs/${orgId}/points/${sender}/orders/${x.order_id}`}
+            to={
+              x.customer === "guest"
+                ? guestOrderPath(orgId, sender, x.order_id)
+                : pointOrderPath(orgId, sender, x.order_id)
+            }
             className="self-start text-small text-accent-text hover:underline"
           >
             {d.openOrder}

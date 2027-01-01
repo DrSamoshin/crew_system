@@ -14,7 +14,7 @@ import { message, refused } from "../lib/errors";
 import { formatDate, formatTime } from "../lib/format";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { useMoney } from "../lib/money";
-import { inProgressKey } from "./SalesInProgress";
+import { inProgressKey } from "../lib/salesOrders";
 import { quantityOf } from "./Stock";
 
 // An order in Sales (#1134, the sales feature), from the mock-up "sales an order": opened from a card of In

@@ -1,13 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import {
-  Link,
-  Navigate,
-  useLocation,
-  useNavigate,
-  useParams,
-} from "react-router";
+import { Link, Navigate, useNavigate, useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
@@ -36,6 +30,7 @@ import {
   useT,
 } from "../lib/language";
 import { backToList, useListPlace, useListView } from "../lib/listView";
+import { pointOrderPath } from "../lib/salesOrders";
 import { useIsPhone } from "../lib/phone";
 import { useAccess } from "../lib/queries";
 import {
@@ -51,8 +46,6 @@ import {
   useStockPoints,
 } from "./Stock";
 import { entryOf, entryUnit } from "./StockCounts";
-import { NewShipOrder } from "./StockNewShipOrder";
-import { OrderBadge, ShipOrder } from "./StockShipOrder";
 
 // The Orders tab of Stock (the orders_to_stock feature), built from the mock-ups, at a point that works
 // to stock: the list with a filter All / Open / Completed / Cancelled — number, day, who opened it,
@@ -60,9 +53,8 @@ import { OrderBadge, ShipOrder } from "./StockShipOrder";
 // point.prices.view, and its status; an order with what it makes and what leaves stock for it,
 // following the Made field as it is typed, short ones first with a warning; a new order with the
 // day, products, planned and made quantities, and Open the order and Complete the order; Cancel on an
-// open order and on a completed one while it is possible. With the shipments feature the tab also opens
-// at a point that ships, lists its orders to ship with a filter by type and opens one as ShipOrder (#930).
-// See docs/web/stock.md#orders.
+// open order and on a completed one while it is possible. Orders for guests and for other points are in Sales; the
+// address of one for another point leads there (#1367). See docs/web/stock.md#orders.
 
 type Order = components["schemas"]["Order"];
 type OrderSummary = components["schemas"]["OrderSummary"];
@@ -71,9 +63,6 @@ type Status = Order["status"];
 type Filter = "all" | Status;
 type Unit = OrderLine["base_unit"];
 type Draft = { product: string; planned: string; made: string };
-type Kind = "all" | "shipment" | "to_stock";
-
-const KINDS: readonly Kind[] = ["all", "shipment", "to_stock"];
 
 const FILTERS: readonly Filter[] = ["all", "open", "completed", "cancelled"];
 
@@ -111,7 +100,13 @@ function useOrdersAccess(orgId: string, pointId: string) {
   };
 }
 
-/** `.../points/{point_id}/orders`: the orders of the chosen point, to stock and to ship. */
+/** An order's status. */
+function OrderBadge({ status }: { status: Status }) {
+  const t = useT();
+  return <Badge tone={TONES[status]}>{t.stock.orders.statuses[status]}</Badge>;
+}
+
+/** `.../points/{point_id}/orders`: what the chosen point makes for its own stock. */
 export function StockOrders() {
   const { orgId = "", pointId = "" } = useParams();
   const t = useT();
@@ -120,33 +115,17 @@ export function StockOrders() {
   const navigate = useNavigate();
   const points = useStockPoints(orgId);
   const { edits, prices } = useOrdersAccess(orgId, pointId);
-  const [{ status: filter, type: kind }, set] = useListView({
-    status: FILTERS,
-    type: KINDS,
-  });
-  // With the shipments feature both types are listed, and chosen (#930).
+  const [{ status: filter }, set] = useListView({ status: FILTERS });
   const shipments = useShipments();
   const orders = useQuery({
-    queryKey: [
-      "orgs",
-      orgId,
-      "stock",
-      "points",
-      pointId,
-      "orders",
-      filter,
-      kind,
-    ],
+    queryKey: ["orgs", orgId, "stock", "points", pointId, "orders", filter],
     queryFn: async () => {
       const { data, error, response } = await client.GET(
         "/v1/orgs/{org_id}/stock/points/{point_id}/orders",
         {
           params: {
             path: { org_id: orgId, point_id: pointId },
-            query: {
-              ...(filter !== "all" && { status: filter }),
-              ...(shipments && kind !== "all" && { type: kind }),
-            },
+            query: filter === "all" ? {} : { status: filter },
           },
         },
       );
@@ -158,9 +137,7 @@ export function StockOrders() {
   useListPlace(orders.data !== undefined, block);
   const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
-  // New order: to stock, or to ship where the point ships (#816, #972).
-  const creates =
-    edits && (point?.to_stock === true || point?.shipment === true);
+  const creates = edits && point?.to_stock === true;
   const tabs = stockTabs(
     t,
     orgId,
@@ -180,17 +157,12 @@ export function StockOrders() {
       month: "short",
       timeZone: "UTC",
     }).format(dayOf(day));
-  // Under the number: for whom an order to ship is, the day and who opened it.
-  const secondary = (o: OrderSummary) => {
-    const line = fill(t.stock.orders.line, {
+  // Under the number: the day and who opened it.
+  const secondary = (o: OrderSummary) =>
+    fill(t.stock.orders.line, {
       day: shortDay(o.date),
       who: o.created_by_name,
     });
-    const to = o.customer_point_name ?? o.guest_name;
-    return o.type === "shipment" && to !== undefined
-      ? fill(t.stock.orders.forLine, { who: to, line })
-      : line;
-  };
   const open = (o: OrderSummary) =>
     navigate(`/orgs/${orgId}/points/${pointId}/orders/${o.id}`);
   const stacked = (o: OrderSummary, cell: (l: OrderLine) => string) => (
@@ -286,7 +258,7 @@ export function StockOrders() {
                 </TableCell>
                 {prices && <TableCell align="right">{cost(o)}</TableCell>}
                 <TableCell>
-                  <OrderBadge order={o} />
+                  <OrderBadge status={o.status} />
                 </TableCell>
               </TableRow>
             ))}
@@ -309,7 +281,7 @@ export function StockOrders() {
                       number: String(o.number),
                     })}
                   </span>
-                  <OrderBadge order={o} />
+                  <OrderBadge status={o.status} />
                 </span>
                 <span className="text-caption text-text-muted">
                   {secondary(o)}
@@ -388,18 +360,6 @@ export function StockOrders() {
               onChange={(status) => set({ status })}
             />
           </div>
-          {shipments && (
-            <Select
-              aria-label={t.stock.orders.kind}
-              className="md:w-55"
-              value={kind}
-              onChange={(v) => set({ type: v as Kind })}
-              options={KINDS.map((k) => ({
-                value: k,
-                label: t.stock.orders.kinds[k],
-              }))}
-            />
-          )}
         </div>
         {body}
       </div>
@@ -532,47 +492,18 @@ function bodyLines(lines: Draft[], unitOf: (product: string) => Unit) {
   }));
 }
 
-/** What Start an order on To make hands to a new order (#813): products and quantities in kg, l or pieces. */
-export type StartedLines = { product: string; planned: string }[];
-
-/** `.../orders/new`: a new order, opened or completed at once; started from To make, filled with its lines. */
+/** `.../orders/new`: a new order to stock, opened or completed at once. */
 export function StockNewOrder() {
   const { orgId = "", pointId = "" } = useParams();
   const t = useT();
   const navigate = useNavigate();
-  const started = (useLocation().state as { lines?: StartedLines } | null)
-    ?.lines;
   const queryClient = useQueryClient();
   const cards = useMakeable(orgId);
-  const shipments = useShipments();
   const stockPoint = useStockPoints(orgId).data?.find((p) => p.id === pointId);
-  const toStock = stockPoint?.to_stock === true;
-  // Whether the point ships: the stock directory answers it with the shipments feature.
-  const directory = useQuery({
-    queryKey: ["orgs", orgId, "stock", "directory"],
-    queryFn: async () => {
-      const { data, error, response } = await client.GET(
-        "/v1/orgs/{org_id}/stock/directory",
-        { params: { path: { org_id: orgId } } },
-      );
-      return data ?? refused(response, error);
-    },
-    enabled: shipments,
-  });
-  const ships =
-    shipments &&
-    directory.data?.points.find((p) => p.id === pointId)?.shipment === true;
-  // The type first, of those the point works with (#816); lines started from To make are to stock.
-  const [kind, setKind] = useState<"shipment" | "to_stock" | undefined>();
-  const chosen =
-    kind ??
-    (ships && (!toStock || started === undefined) ? "shipment" : "to_stock");
   const [day, setDay] = useState("");
-  const [lines, setLines] = useState<Draft[]>(
-    started !== undefined && started.length > 0
-      ? started.map((l) => ({ ...l, made: "" }))
-      : [{ product: "", planned: "", made: "" }],
-  );
+  const [lines, setLines] = useState<Draft[]>([
+    { product: "", planned: "", made: "" },
+  ]);
   const unitOf = (product: string) =>
     (cards.data ?? []).find((c) => c.id === product)?.base_unit ?? "pcs";
   const create = useMutation({
@@ -604,6 +535,9 @@ export function StockNewOrder() {
     },
   });
   const ok = ready(lines);
+  if (stockPoint !== undefined && !hasOrders(stockPoint)) {
+    return <Navigate to={pathOf(orgId, stockPoint)} replace />;
+  }
   return (
     <section className="flex flex-col gap-6">
       <Link
@@ -615,88 +549,48 @@ export function StockNewOrder() {
       </Link>
       <div className="flex flex-col gap-1">
         <h1 className="text-h1 text-text-primary">
-          {ships ? t.stock.orders.newShip.title : t.stock.orders.form.title}
+          {t.stock.orders.form.title}
         </h1>
         {stockPoint !== undefined && (
           <p className="text-small text-text-secondary">{stockPoint.name}</p>
         )}
       </div>
-      {ships && (
-        <div className="flex max-w-md flex-col gap-1.5">
-          <span className="text-small font-semibold text-text-primary">
-            {t.stock.orders.handedOver}
-          </span>
-          <div className="*:w-full *:*:flex-1">
-            <Segmented
-              label={t.stock.orders.handedOver}
-              options={[
-                {
-                  value: "shipment",
-                  label: t.stock.orders.ship.types.shipment,
-                },
-                ...(toStock
-                  ? [
-                      {
-                        value: "to_stock" as const,
-                        label: t.stock.orders.ship.types.to_stock,
-                      },
-                    ]
-                  : []),
-              ]}
-              value={chosen}
-              onChange={setKind}
-            />
-          </div>
-        </div>
+      <div className="max-w-xs">
+        <Input
+          label={t.stock.orders.form.day}
+          type="date"
+          max={new Date().toLocaleDateString("sv")}
+          value={day}
+          hint={t.stock.orders.form.dayHelp}
+          onChange={(e) => setDay(e.target.value)}
+        />
+      </div>
+      <LinesEditor orgId={orgId} lines={lines} onChange={setLines} withMade />
+      <p className="text-caption text-text-muted">
+        {t.stock.orders.detail.afterOpening}
+      </p>
+      {create.error !== null && (
+        <Banner tone="error">{message(create.error)}</Banner>
       )}
-      {chosen === "shipment" ? (
-        <NewShipOrder orgId={orgId} pointId={pointId} />
-      ) : (
-        toStockForm()
-      )}
+      <div className="flex flex-col gap-3 md:flex-row md:justify-end">
+        <Button
+          large
+          disabled={!ok || create.isPending}
+          onClick={() => create.mutate(false)}
+        >
+          {t.stock.orders.form.open}
+        </Button>
+        <Button
+          variant="primary"
+          large
+          disabled={!ok || create.isPending}
+          onClick={() => create.mutate(true)}
+        >
+          {t.stock.orders.form.complete}
+        </Button>
+      </div>
     </section>
   );
-
-  function toStockForm() {
-    return (
-      <>
-        <div className="max-w-xs">
-          <Input
-            label={t.stock.orders.form.day}
-            type="date"
-            max={new Date().toLocaleDateString("sv")}
-            value={day}
-            hint={t.stock.orders.form.dayHelp}
-            onChange={(e) => setDay(e.target.value)}
-          />
-        </div>
-        <LinesEditor orgId={orgId} lines={lines} onChange={setLines} withMade />
-        <p className="text-caption text-text-muted">
-          {t.stock.orders.detail.afterOpening}
-        </p>
-        {create.error !== null && (
-          <Banner tone="error">{message(create.error)}</Banner>
-        )}
-        <div className="flex flex-col gap-3 md:flex-row md:justify-end">
-          <Button
-            large
-            disabled={!ok || create.isPending}
-            onClick={() => create.mutate(false)}
-          >
-            {t.stock.orders.form.open}
-          </Button>
-          <Button
-            variant="primary"
-            large
-            disabled={!ok || create.isPending}
-            onClick={() => create.mutate(true)}
-          >
-            {t.stock.orders.form.complete}
-          </Button>
-        </div>
-      </>
-    );
-  }
 }
 
 /** `.../orders/{order_id}`: an order with what it makes and what leaves stock for it. */
@@ -819,18 +713,9 @@ export function StockOrder() {
       </section>
     );
   }
-  // An order to ship has its own page (#930).
+  // An order for a guest or for another point is in Sales (#1367).
   if (o.type === "shipment") {
-    return (
-      <ShipOrder
-        orgId={orgId}
-        pointId={pointId}
-        order={o}
-        edits={edits}
-        prices={prices}
-        reload={reload}
-      />
-    );
+    return <Navigate to={pointOrderPath(orgId, pointId, o.id)} replace />;
   }
   const isOpen = o.status === "open";
   const quantity = (q: string, unit: Unit) =>

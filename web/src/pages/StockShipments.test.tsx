@@ -186,7 +186,7 @@ test("the shipments in and out: whom, which order, what, status, since, the next
 });
 
 test("a row opens the shipment: its lines, its order, Cancel confirmed (#815)", async () => {
-  stub();
+  stub(["point.stock.edit", "point.sales.view"]);
   const post = vi.spyOn(client, "POST").mockResolvedValue(ok());
   renderAt("/orgs/o1/points/g1/shipments", flags);
   await screen.findAllByText("To Pilies");
@@ -199,7 +199,7 @@ test("a row opens the shipment: its lines, its order, Cancel confirmed (#815)", 
     within(drawer)
       .getByRole("link", { name: "Open the order" })
       .getAttribute("href"),
-  ).toBe("/orgs/o1/points/g1/orders/o6");
+  ).toBe("/orgs/o1/points/g1/sales/orders/o6");
   expect(within(drawer).queryByRole("textbox")).toBeNull();
   fireEvent.click(
     within(drawer).getByRole("button", { name: "Cancel the shipment" }),
@@ -219,7 +219,7 @@ test("a row opens the shipment: its lines, its order, Cancel confirmed (#815)", 
   );
 });
 
-test("an incoming shipment opens its order at the sending point and has no Cancel; Receive is filled with what was sent (#815, #888)", async () => {
+test("an incoming shipment has no Cancel, and no link to its order without Sales at the sending point (#1367); Receive is filled with what was sent (#815, #888)", async () => {
   stub();
   const post = vi.spyOn(client, "POST").mockResolvedValue(ok());
   renderAt("/orgs/o1/points/g1/shipments", flags);
@@ -228,10 +228,8 @@ test("an incoming shipment opens its order at the sending point and has no Cance
   fireEvent.click(row("From Kitchen"));
   const drawer = await screen.findByRole("dialog");
   expect(
-    within(drawer)
-      .getByRole("link", { name: "Open the order" })
-      .getAttribute("href"),
-  ).toBe("/orgs/o1/points/k1/orders/o2");
+    within(drawer).queryByRole("link", { name: "Open the order" }),
+  ).toBeNull();
   expect(
     within(drawer).queryByRole("button", { name: "Cancel the shipment" }),
   ).toBeNull();

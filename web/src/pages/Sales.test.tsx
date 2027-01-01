@@ -55,6 +55,7 @@ function stub(points: unknown[], rights = ["point.sales.edit"]) {
     "/v1/orgs/{org_id}/sales/points": { points },
     "/v1/orgs/{org_id}/sales/points/{point_id}/orders": {
       orders: [],
+      point_orders: [],
       count: 3,
     },
   });

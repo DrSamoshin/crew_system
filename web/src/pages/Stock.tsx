@@ -85,6 +85,20 @@ export function holdsAt(
 }
 
 /**
+ * Whether the reader sees Sales at a point: an order for another point, or a guest's, opens there for them, and is no
+ * link for others (#1367).
+ */
+export function seesSalesAt(
+  access: MyAccess | undefined,
+  pointId: string,
+): boolean {
+  return (
+    holdsAt(access, pointId, "point.sales.view") ||
+    holdsAt(access, pointId, "point.sales.edit")
+  );
+}
+
+/**
  * A quantity in the base unit as a person reads it: pieces as they are, grams and millilitres from
  * 1000 as kilograms and litres — `200 g`, `9.6 kg`, `3 pcs`, `−200 g`.
  */
@@ -219,8 +233,7 @@ export function usePurchasingTab(orgId: string): boolean {
 }
 
 /**
- * Whether the sales feature is on for the Stock pages (#1136): Orders keeps orders to stock and for other points,
- * and a guest's request is written down and accepted with point.sales.edit, with its payment.
+ * Whether the sales feature is on for the Stock pages (#1136): a guest's request is written down and accepted with point.sales.edit, with its payment.
  */
 export function useSalesInStock(): boolean {
   return useContext(SalesOn);
@@ -262,15 +275,15 @@ export function pathOf(
 }
 
 /**
- * Whether a point of Stock has Orders: it works to stock or, with the shipments feature, ships (#972).
+ * Whether a point of Stock has Orders: it works to stock. Orders for guests and for other points are in Sales (#1367).
  */
 export function hasOrders(point: StockPoint): boolean {
-  return point.stock && (point.to_stock === true || point.shipment === true);
+  return point.stock && point.to_stock === true;
 }
 
 /**
  * The tabs of a point in Stock: Balances with stock, Requests and Shipments with stock while the shipments
- * feature is on (`requests`), Orders where the point works to stock or ships, Counts with inventory, Limits
+ * feature is on (`requests`), Orders where the point works to stock, Counts with inventory, Limits
  * with purchasing there.
  */
 export function stockTabs(
@@ -294,7 +307,7 @@ export function stockTabs(
       to: `/orgs/${orgId}/points/${pointId}/requests`,
     });
   }
-  // The orders_to_stock feature: Orders at a point that works to stock, or ships (#930).
+  // The orders_to_stock feature: Orders at a point that works to stock.
   if (point !== undefined && hasOrders(point)) {
     tabs.push({
       label: t.stock.tabs.orders,

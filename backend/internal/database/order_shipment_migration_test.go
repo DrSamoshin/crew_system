@@ -20,11 +20,10 @@ import (
 const insertWish = `INSERT INTO requests (id, point_id, customer, customer_point_id, guest_name, needed_on, status,
 	created_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, '2026-12-28', $6, $7, now(), now())`
 
-// insertOrderToShip writes an order of any type with the columns #936 added.
+// insertOrderToShip writes an order of any type with the columns #936 added and #1370 left.
 const insertOrderToShip = `INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status,
-	customer_point_id, guest_name, guest_phone, guest_address, delivery_price, needed_on, payment_method, total,
-	created_by, created_at, updated_at)
-	VALUES ($1, $2, $3, '2026-12-28', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now(), now())`
+	customer_point_id, guest_name, guest_phone, guest_address, delivery_price, needed_on, total, created_by, created_at,
+	updated_at) VALUES ($1, $2, $3, '2026-12-28', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), now())`
 
 // insertOrderShipment writes a shipment as the new code will: the road of an order, no customer.
 const insertOrderShipment = `INSERT INTO shipments (id, point_id, order_id, status, created_by, created_at,
@@ -62,29 +61,28 @@ func TestOrderShipmentChecks(t *testing.T) {
 	assertAccepted(t, p, false, "the product asked twice", rline, id("0b"), requestID, catalogueFlourID, "5")
 	assertAccepted(t, p, false, "nothing asked", rline, id("0c"), requestID, catalogueBreadID, "0")
 
-	// Orders: to whom, the guest, the day needed, the payment and the total. A completed guest's order needs no
-	// method of its own since #1367: how it was paid is in order_transactions.
+	// Orders: to whom, the guest, the day needed and the total. A completed guest's order needs no
+	// method: how it was paid is in order_transactions, and the order has no column for it since #1370.
 	type o struct {
 		kind, customer, status                 string
 		cpoint, name, phone, address, delivery any
-		needed, pay, total                     any
+		needed, total                          any
 	}
 	n := 0
 	order := func(want bool, what, oid string, v o) {
 		t.Helper()
 		n++
 		assertAccepted(t, p, want, what, insertOrderToShip, oid, peoplePointID, n, v.kind, v.customer, v.status,
-			v.cpoint, v.name, v.phone, v.address, v.delivery, v.needed, v.pay, v.total, peopleUserID)
+			v.cpoint, v.name, v.phone, v.address, v.delivery, v.needed, v.total, peopleUserID)
 	}
 	const shipToPoint, shipToGuest = "00000000-0000-0000-0000-000000000f10", "00000000-0000-0000-0000-000000000f11"
 	order(true, "a shipment to a point", shipToPoint, o{kind: "shipment", customer: "point", status: "completed",
 		cpoint: shipmentOtherPointID, needed: "2026-12-29", total: "12.50"})
-	order(true, "a shipment to a guest, paid", shipToGuest, o{kind: "shipment", customer: "guest",
-		status: "completed", name: "Ana", phone: "+37060000000", address: "Vilnius", delivery: "0", pay: "card",
-		total: "20.00"})
-	order(true, "an open shipment to a guest, unpaid", id("12"), o{kind: "shipment", customer: "guest",
+	order(true, "a shipment to a guest", shipToGuest, o{kind: "shipment", customer: "guest",
+		status: "completed", name: "Ana", phone: "+37060000000", address: "Vilnius", delivery: "0", total: "20.00"})
+	order(true, "an open shipment to a guest", id("12"), o{kind: "shipment", customer: "guest",
 		status: "open", name: "Ana", phone: "+37060000000", address: "Vilnius", delivery: "3.00"})
-	order(true, "a completed guest's shipment without a method", id("13"), o{kind: "shipment", customer: "guest",
+	order(true, "a completed guest's shipment without a total", id("13"), o{kind: "shipment", customer: "guest",
 		status: "completed", name: "Ana", phone: "+37060000000", address: "Vilnius"})
 	order(false, "a guest's shipment without an address", id("14"), o{kind: "shipment", customer: "guest",
 		status: "open", name: "Ana", phone: "+37060000000"})
@@ -94,8 +92,6 @@ func TestOrderShipmentChecks(t *testing.T) {
 		status: "open", cpoint: peoplePointID})
 	order(false, "a shipment to a point with a guest's name", id("17"), o{kind: "shipment", customer: "point",
 		status: "open", cpoint: shipmentOtherPointID, name: "Ana"})
-	order(false, "a shipment to a point paid", id("18"), o{kind: "shipment", customer: "point",
-		status: "completed", cpoint: shipmentOtherPointID, pay: "cash"})
 	order(false, "a guest's shipment naming a point", id("19"), o{kind: "shipment", customer: "guest",
 		status: "open", cpoint: shipmentOtherPointID, name: "Ana", phone: "+37060000000", address: "Vilnius"})
 	order(true, "an order to stock", id("1a"), o{kind: "to_stock", customer: "point", status: "open"})
@@ -110,10 +106,8 @@ func TestOrderShipmentChecks(t *testing.T) {
 	order(true, "takeaway for a guest", id("20"), o{kind: "takeaway", customer: "guest", status: "open"})
 	order(false, "on site for a point", id("23"), o{kind: "on_site", customer: "point", status: "open"})
 	order(true, "on site for a guest", id("24"), o{kind: "on_site", customer: "guest", status: "open"})
-	order(true, "a guest's takeaway completed without a method", id("21"), o{kind: "takeaway", customer: "guest",
+	order(true, "a guest's takeaway completed", id("21"), o{kind: "takeaway", customer: "guest",
 		status: "completed"})
-	order(false, "an unknown payment", id("22"), o{kind: "shipment", customer: "guest", status: "completed",
-		name: "Ana", phone: "+37060000000", address: "Vilnius", pay: "cheque"})
 
 	// Order lines: a refund is a row pointing back at the original.
 	const line = `INSERT INTO order_lines (id, order_id, position, product_id, quantity, unit_price, total, is_refund,
@@ -387,7 +381,7 @@ func orderShipmentUpAndDown(t *testing.T, seeded bool) {
 		}
 	}
 	exec("after Up again", insertOrderToShip, id("06"), peoplePointID, 10, "shipment", "point", "completed",
-		shipmentOtherPointID, nil, nil, nil, nil, "2026-12-29", nil, "4.95", peopleUserID)
+		shipmentOtherPointID, nil, nil, nil, nil, "2026-12-29", "4.95", peopleUserID)
 	exec("after Up again", insertOrderShipment, shipmentID, peoplePointID, id("06"), "ready", peopleUserID)
 	refused("an order to ship and its shipment")
 	exec("after the refused Down", `DELETE FROM shipments WHERE id = $1`, shipmentID)

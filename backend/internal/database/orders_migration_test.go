@@ -38,9 +38,6 @@ func TestOrderTablesAsDocumented(t *testing.T) {
 			"needed_on date NULL",
 			"number integer NOT NULL",
 			"occurred_on date NOT NULL",
-			// Added by #1115 with sales.
-			"paid_on date NULL",
-			"payment_method character varying(20) NULL",
 			"point_id uuid NOT NULL",
 			"request_id uuid NULL",
 			"status character varying(12) NOT NULL",
@@ -56,7 +53,6 @@ func TestOrderTablesAsDocumented(t *testing.T) {
 			// Added by #1110 with discounts and tags.
 			"discount_id uuid NULL",
 			"discount_name character varying(100) NULL",
-			"from_stock numeric(14,4) NULL",
 			"id uuid NOT NULL",
 			"is_refund boolean NOT NULL",
 			"made_quantity numeric(14,4) NULL",

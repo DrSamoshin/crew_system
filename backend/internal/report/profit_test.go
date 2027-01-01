@@ -106,15 +106,15 @@ func TestTheProfitOfAMonth(t *testing.T) {
 	move(pointB, croissant, "sale", "-1", "-2", "-2", "-1.2", "2026-10-31", nil, nil)
 	move(pointB, croissant, "used", "-1", "-2", "-2", "-1.2", "2026-11-12", nil, nil)
 	// Guests of B: 50.00 less 5.00 of a discount, of which 4.50 was given back; and a delivery of 8.50 with its price.
-	sale := id(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, payment_method, paid_on,
-		total, completed_on, completed_at, created_by, created_at, updated_at)
-		VALUES (gen_random_uuid(), $1, 1, '2026-11-12', 'on_site', 'guest', 'completed', 'cash', '2026-11-12', 45,
-		'2026-11-12', now(), $2, now(), now()) RETURNING id::text`, pointB, owner)
+	sale := id(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, total, completed_on,
+		completed_at, created_by, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 1, '2026-11-12', 'on_site', 'guest', 'completed', 45, '2026-11-12', now(),
+		$2, now(), now()) RETURNING id::text`, pointB, owner)
 	refund(sale, line(sale, "10", "45", "5"), "1", "4.5", "2026-11-13")
 	exec(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, guest_name, guest_phone,
-		guest_address, delivery_price, payment_method, paid_on, needed_on, total, created_by, created_at, updated_at)
+		guest_address, delivery_price, needed_on, total, created_by, created_at, updated_at)
 		VALUES (gen_random_uuid(), $1, 2, '2026-11-14', 'shipment', 'guest', 'open', 'Anna', '+100', 'Main st 1', 3.50,
-		'card', '2026-11-14', '2026-11-14', 8.50, $2, now(), now())`, pointB, owner)
+		'2026-11-14', 8.50, $2, now(), now())`, pointB, owner)
 
 	fillTransactions(t, pool)
 	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, false, false)
@@ -392,10 +392,10 @@ func TestInternalIncomeAndADeliveryGivenBack(t *testing.T) {
 		'2026-11-20', now()) RETURNING id::text`, october, croissant, sent)
 	// A guest's delivery completed in November, its price of 3.50 given back three days later.
 	one(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, guest_name, guest_phone,
-		guest_address, delivery_price, delivery_refunded_on, payment_method, paid_on, needed_on, total, completed_on,
-		completed_at, created_by, created_at, updated_at)
+		guest_address, delivery_price, delivery_refunded_on, needed_on, total, completed_on, completed_at, created_by,
+		created_at, updated_at)
 		VALUES (gen_random_uuid(), $1, 3, '2026-11-11', 'shipment', 'guest', 'completed', 'Anna', '+100', 'Main st 1',
-		3.50, '2026-11-14', 'cash', '2026-11-11', '2026-11-11', 8.70, '2026-11-11', now(), $2, now(), now())
+		3.50, '2026-11-14', '2026-11-11', 8.70, '2026-11-11', now(), $2, now(), now())
 		RETURNING id::text`, pointA, owner)
 
 	fillTransactions(t, pool)

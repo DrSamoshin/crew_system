@@ -32,7 +32,7 @@ FOR UPDATE OF o;
 -- name: OrderLines :many
 -- The lines of an order in their order, with each product's name and unit; refund rows left out. Of an
 -- order to ship for a guest the price and total (#938), and as from_stock what it takes of the product itself,
--- as GuestOrderLines says: counted, not the column order_lines.from_stock, which nothing reads or writes (#1367).
+-- as GuestOrderLines says.
 SELECT l.id, l.position, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.made_quantity::text, '')::text AS made_quantity,
        (l.quantity * (CASE WHEN o.status = 'completed'
@@ -359,8 +359,7 @@ WHERE o.id = @id AND o.point_id = @point_id AND o.customer = 'guest' AND o.type 
 -- name: GuestOrderLines :many
 -- The lines of a guest's order in their order, as they were snapshotted; refund rows left out (#1117).
 -- from_stock is what the line takes of the product itself: all of it when the product is kept in stock, else
--- nothing; of a completed order what really left, by its sale movements. It is counted, not the column
--- order_lines.from_stock, which nothing reads or writes (#1367).
+-- nothing; of a completed order what really left, by its sale movements. No column keeps it (#1370).
 SELECT l.id, l.position, l.product_id, COALESCE(l.name, '')::text AS name,
        COALESCE(l.category_name, '')::text AS category_name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total,

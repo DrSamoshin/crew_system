@@ -20,13 +20,7 @@ import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
 import { CodedError, message, refused } from "../lib/errors";
-import {
-  fill,
-  pluralText,
-  useLanguage,
-  useLocale,
-  useT,
-} from "../lib/language";
+import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
@@ -48,9 +42,8 @@ import { entryOf, entryUnit } from "./StockCounts";
 import { RestockingOfPoint } from "./StockRestock";
 
 // The Requests tab of Stock (the shipments feature, #813), built from the mock-ups: at a point that
-// works to stock or ships, To make for a chosen day — from the open orders (#928), each product with what is ordered,
-// for whom, in which orders, each opening its order, what is from stock, what is to make and what of a product
-// without a recipe is to buy; it opens the orders and starts none. Then the requests
+// works to stock or ships, Ordered for a chosen day — from the open orders for guests and for points (#1365), each
+// product with how much and for whom, each order opening. Then the requests
 // to the point and from it, open first, received, not accepted, declined and cancelled behind a switch, each
 // with its next step: Accept and Decline while new, Open the order once accepted (#924, #931), Open an order and
 // Decline once its order was cancelled, Change and Cancel on one's own new request. An accepted one says how far
@@ -62,7 +55,7 @@ import { RestockingOfPoint } from "./StockRestock";
 type AskedRestockLine = components["schemas"]["AskedRestockLine"];
 type Request = components["schemas"]["Request"];
 type RequestLine = components["schemas"]["RequestLine"];
-type ToMakeProduct = components["schemas"]["ToMakeProduct"];
+type OrderedProduct = components["schemas"]["ToMakeProduct"];
 type Status = Request["status"];
 type Unit = RequestLine["base_unit"];
 type Draft = { product: string; quantity: string };
@@ -99,6 +92,9 @@ function useRequestsAccess(orgId: string, pointId: string) {
     edits: holdsAt(access.data, pointId, "point.stock.edit"),
     // With the sales feature a guest's request needs point.sales.edit (#1136).
     sells: (id: string) => holdsAt(access.data, id, "point.sales.edit"),
+    seesSales:
+      holdsAt(access.data, pointId, "point.sales.view") ||
+      holdsAt(access.data, pointId, "point.sales.edit"),
     sellsAnywhere:
       (access.data?.rights ?? []).some((r) => r.right === "point.sales.edit") ||
       (access.data?.points ?? []).some((a) =>
@@ -121,7 +117,7 @@ function useDirectory(orgId: string) {
   });
 }
 
-/** `.../points/{point_id}/requests`: To make and the requests of the chosen point. */
+/** `.../points/{point_id}/requests`: Ordered and the requests of the chosen point. */
 export function StockRequests({
   restocking = false,
 }: {
@@ -134,7 +130,10 @@ export function StockRequests({
   const { language } = useLanguage();
   const queryClient = useQueryClient();
   const points = useStockPoints(orgId);
-  const { edits, sells, sellsAnywhere } = useRequestsAccess(orgId, pointId);
+  const { edits, sells, seesSales, sellsAnywhere } = useRequestsAccess(
+    orgId,
+    pointId,
+  );
   const sales = useSalesInStock();
   // Who writes a request here: point.stock.edit, or with the sales feature a guest's with point.sales.edit.
   const asks = edits || (sales && sellsAnywhere);
@@ -525,7 +524,7 @@ export function StockRequests({
           />
         )}
         {point !== undefined && hasOrders(point) && (
-          <ToMake orgId={orgId} pointId={pointId} />
+          <Ordered orgId={orgId} pointId={pointId} sales={sales && seesSales} />
         )}
         <div className="flex flex-col gap-4">
           <div
@@ -640,9 +639,19 @@ export function StockRequests({
   );
 }
 
-/** To make for a chosen day, at a point that works to stock or ships, from its open orders (#928, #931). */
-function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
+/** What is ordered from the point for a chosen day, from its open orders for guests and for points (#1365). */
+function Ordered({
+  orgId,
+  pointId,
+  sales,
+}: {
+  orgId: string;
+  pointId: string;
+  /** Whether a guest's order may be opened in Sales. */
+  sales: boolean;
+}) {
   const t = useT();
+  const inSales = useSalesInStock();
   const locale = useLocale();
   const { language } = useLanguage();
   const days = Array.from({ length: 7 }, (_, i) => dayFromToday(i));
@@ -664,8 +673,7 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
   });
   // Its block, which scrolls on a desktop beside the requests' own.
   const [block, setBlock] = useState<HTMLElement | null>(null);
-  useListPlace(plan.data !== undefined, block, "#to-make");
-  const [orders, setOrders] = useState(false);
+  useListPlace(plan.data !== undefined, block, "#ordered");
   const quantity = (q: string, unit: Unit) =>
     quantityOf(q, unit, t, language, locale);
   const dayLabel = (d: string) =>
@@ -675,61 +683,55 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
       month: "short",
       timeZone: "UTC",
     }).format(dayOf(d));
-  // The open orders it comes from (#928): each for whom, or to stock, opening its order (#931).
-  const byWhom = (p: ToMakeProduct) =>
-    p.orders.map((o, i) => (
-      <span key={o.order_id}>
-        {i > 0 && " · "}
-        <Link
-          to={`/orgs/${orgId}/points/${pointId}/orders/${o.order_id}`}
-          className="text-text-primary hover:text-accent-text hover:underline"
-        >
-          {fill(t.stock.requests.toMake.byWhomLine, {
-            number: String(o.number),
-            who:
-              o.type === "to_stock"
-                ? t.stock.requests.toMake.toStock
-                : (o.customer_point?.name ?? o.guest_name ?? ""),
-            n: entryOf(o.quantity, p.base_unit, locale),
-          })}
-        </Link>
-      </span>
-    ));
-  // The orders of the day, for the phone's "For 2 orders".
-  const dayOrders = (plan.data?.products ?? []).flatMap((p) => p.orders);
-  const orderCount = new Set(dayOrders.map((o) => o.order_id)).size;
-  // What is missing of a product without a recipe is bought, not made.
-  const left = (p: ToMakeProduct): ReactNode =>
-    Number(p.missing) > 0 ? (
-      <span className="text-status-absence-text">
-        {fill(t.stock.requests.toMake.missing, {
-          n: quantity(p.missing, p.base_unit),
-        })}
-      </span>
-    ) : Number(p.to_make) > 0 ? (
-      <span className="text-body-strong text-text-primary">
-        {quantity(p.to_make, p.base_unit)}
-      </span>
-    ) : (
-      <span className="text-status-positive-text">
-        {t.stock.requests.toMake.enough}
-      </span>
-    );
+  // The orders it comes from, each for whom and opening its order: a guest's in Sales with the sales feature,
+  // for whoever sees Sales. A guest without a name is named by the type of the order.
+  const forWhom = (p: OrderedProduct) =>
+    p.orders.map((o, i) => {
+      const text = fill(t.stock.requests.ordered.order, {
+        number: String(o.number),
+        who:
+          o.customer_point?.name ??
+          o.guest_name ??
+          t.stock.requests.ordered.types[o.type],
+        n: entryOf(o.quantity, p.base_unit, locale),
+      });
+      const to =
+        o.customer === "point" || !inSales
+          ? `/orgs/${orgId}/points/${pointId}/orders/${o.order_id}`
+          : sales
+            ? `/orgs/${orgId}/points/${pointId}/sales?order=${o.order_id}`
+            : undefined;
+      return (
+        <span key={o.order_id}>
+          {i > 0 && " \u00b7 "}
+          {to === undefined ? (
+            text
+          ) : (
+            <Link
+              to={to}
+              className="text-text-primary hover:text-accent-text hover:underline"
+            >
+              {text}
+            </Link>
+          )}
+        </span>
+      );
+    });
   const products = plan.data?.products ?? [];
   const chooser = (
     <Select
-      aria-label={t.stock.requests.toMake.day}
+      aria-label={t.stock.requests.ordered.day}
       className="w-52 max-md:w-full"
       value={day}
       onChange={(v) => set({ day: v })}
       options={days.map((d) => ({
         value: d,
-        label: fill(t.stock.requests.toMake.forDay, { day: dayLabel(d) }),
+        label: fill(t.stock.requests.ordered.forDay, { day: dayLabel(d) }),
       }))}
     />
   );
 
-  // A point with neither Shipment nor To stock makes nothing: no To make there.
+  // A point with neither Shipment nor To stock has no list of what is ordered.
   if (plan.error instanceof CodedError && plan.error.code === "to_make_point") {
     return null;
   }
@@ -737,7 +739,7 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
   if (plan.isError) {
     body = (
       <ErrorPanel
-        title={t.stock.requests.toMake.loadFailed}
+        title={t.stock.requests.ordered.loadFailed}
         onRetry={() => void plan.refetch()}
       />
     );
@@ -746,7 +748,7 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
   } else if (products.length === 0) {
     body = (
       <p className="text-small text-text-muted">
-        {t.stock.requests.toMake.nothing}
+        {t.stock.requests.ordered.nothing}
       </p>
     );
   } else {
@@ -757,11 +759,9 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
             scrolls
             onBlock={setBlock}
             columns={[
-              { label: t.stock.requests.toMake.product },
-              { label: t.stock.requests.toMake.asked, align: "right" },
-              { label: t.stock.requests.toMake.byWhom },
-              { label: t.stock.requests.toMake.available, align: "right" },
-              { label: t.stock.requests.toMake.toMake, align: "right" },
+              { label: t.stock.requests.ordered.product },
+              { label: t.stock.requests.ordered.howMany, align: "right" },
+              { label: t.stock.requests.ordered.forWhom },
             ]}
           >
             {products.map((p) => (
@@ -770,11 +770,7 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
                 <TableCell align="right">
                   {quantity(p.quantity, p.base_unit)}
                 </TableCell>
-                <TableCell>{byWhom(p)}</TableCell>
-                <TableCell align="right">
-                  {quantity(p.from_stock, p.base_unit)}
-                </TableCell>
-                <TableCell align="right">{left(p)}</TableCell>
+                <TableCell>{forWhom(p)}</TableCell>
               </TableRow>
             ))}
           </Table>
@@ -785,44 +781,15 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
               <span className="flex flex-col">
                 <span className="text-body text-text-primary">{p.name}</span>
                 <span className="text-caption text-text-muted">
-                  {fill(t.stock.requests.toMake.phoneLine, {
-                    asked: quantity(p.quantity, p.base_unit),
-                    available: quantity(p.from_stock, p.base_unit),
-                  })}
+                  {forWhom(p)}
                 </span>
               </span>
-              {left(p)}
+              <span className="text-body-strong text-text-primary">
+                {quantity(p.quantity, p.base_unit)}
+              </span>
             </li>
           ))}
         </ul>
-        {orderCount > 0 && (
-          <div className="flex flex-col gap-2 md:hidden">
-            <button
-              type="button"
-              aria-expanded={orders}
-              className="self-start text-small text-accent-text"
-              onClick={() => setOrders(!orders)}
-            >
-              {pluralText(
-                language,
-                orderCount,
-                t.stock.requests.toMake.forOrders,
-              )}
-            </button>
-            {orders && (
-              <ul className="flex flex-col gap-1 text-small">
-                {products.map((p) => (
-                  <li key={p.product_id}>
-                    {p.name}: {byWhom(p)}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-        <p className="text-caption text-text-muted max-md:hidden">
-          {t.stock.requests.toMake.footnote}
-        </p>
       </>
     );
   }
@@ -832,7 +799,7 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
       <div className="flex flex-col gap-3 max-md:sticky max-md:top-0 max-md:z-10 max-md:-mx-3 max-md:-my-2 max-md:bg-accent-subtle max-md:px-3 max-md:py-2 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
           <h2 className="text-h3 text-text-primary">
-            {t.stock.requests.toMake.title}
+            {t.stock.requests.ordered.title}
           </h2>
           {chooser}
         </div>

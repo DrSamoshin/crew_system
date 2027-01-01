@@ -143,7 +143,7 @@ function scrollBlock(block: HTMLElement, top: number) {
  * to the same view — by the browser's Back, a reload or the link over a card. `ready` once the rows are
  * drawn. The window is what scrolls, and `block` too where the list scrolls inside one: null until it
  * has its height, as it cannot be scrolled before. `part` names a further list of the same page, such as
- * `#to-make`: its block alone is put in its place, the window being the page's.
+ * `#ordered`: its block alone is put in its place, the window being the page's.
  */
 export function useListPlace(
   ready: boolean,

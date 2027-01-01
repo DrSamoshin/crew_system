@@ -866,6 +866,10 @@ func TestRefundingAGuestsOrder(t *testing.T) {
 		t.Fatalf("napkins after the sale = %s", got)
 	}
 
+	// What the order took is what left, whatever the card says since: the cappuccino never left as itself.
+	if _, err := pool.Exec(ctx, `UPDATE products SET is_stored = true WHERE id = $1`, cappuccino); err != nil {
+		t.Fatal(err)
+	}
 	// What it refuses.
 	for name, c := range map[string]struct {
 		d    SaleRefundDraft
@@ -1150,7 +1154,7 @@ func TestADeliveryIsWrittenPaidInSales(t *testing.T) {
 	// With sales Stock ships to another point only, and its orders leave guests' orders out.
 	if _, err := OpenShipmentOrder(ctx, pool, keeper, point, ShipOrderDraft{Guest: &Guest{Name: "Anna", Phone: "+1",
 		Address: "Main 1", DeliveryPrice: "0"}, NeededOn: day("2026-12-28"),
-		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs", FromStock: "0"}}}, now); !errors.Is(err, ErrOrderGuestInSales) {
+		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"}}}, now); !errors.Is(err, ErrOrderGuestInSales) {
 		t.Errorf("a guest's order in Stock under sales: %v", err)
 	}
 	orders, err := Orders(ctx, pool, keeper, point, "", "", true, now)

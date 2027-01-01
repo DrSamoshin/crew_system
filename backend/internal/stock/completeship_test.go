@@ -55,7 +55,7 @@ func TestAnOrderToShipIsCompletedAndGetsItsShipment(t *testing.T) {
 			`' AND type = '`+kind+`'`)
 	}
 
-	// For a point: 10 croissants from stock and 20 to make, 300 g of flour from stock.
+	// For a point: of 30 croissants 10 are on the shelf and 20 are made; 300 g of flour are on the shelf.
 	o, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
 		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "30", Unit: "pcs"},
 			{ProductID: flour, Quantity: "300", Unit: "g"}}}, now)
@@ -147,42 +147,56 @@ func TestAnOrderToShipIsCompletedAndGetsItsShipment(t *testing.T) {
 		movements(g.ID, MoveTransferOut) != 0 {
 		t.Errorf("the guest's order = %+v %v", paid, err)
 	}
-	// Its two croissants took 200 g of flour that was not there: a warning, not a refusal.
-	if len(paid.Short) != 1 || paid.Short[0].Name != "flour" {
-		t.Errorf("short = %+v", paid.Short)
+	// It takes the croissants themselves, whatever the stock says: nothing is made, the balance goes below zero.
+	if len(paid.Short) != 0 || movements(g.ID, MoveMade) != 0 || movements(g.ID, MoveUsed) != 0 {
+		t.Errorf("the guest's order made something: %+v", paid)
 	}
 
-	// What a line takes from stock has to be there.
-	supply(croissant, "5")
-	c, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
-		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs"}}}, now)
-	if err != nil || c.Lines[0].FromStock != "5.0000" {
-		t.Fatalf("an order from stock = %+v %v", c, err)
-	}
-	exec(`UPDATE stock_balances SET quantity = 0 WHERE product_id = $1`, croissant)
-	_, err = CompleteOrder(ctx, pool, s, point, c.ID, nil, "", true, now)
-	var missing *NotOnHandError
-	if !errors.As(err, &missing) || len(missing.Products) != 1 || missing.Products[0].Name != "Croissant" ||
-		missing.Products[0].FromStock != "5.0000" || missing.Products[0].OnHand != "0.0000" {
-		t.Errorf("not on hand: %v", err)
-	}
-	// What an earlier line's recipe takes is not there for a later one: 600 g of flour arrive, 400 g on hand,
-	// 5 croissants to make take 500 g, so the 300 g the next line takes from stock are not there.
-	supply(flour, "600")
-	f, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
-		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs", FromStock: "0"},
-			{ProductID: flour, Quantity: "300", Unit: "g"}}}, now)
+	// Ten croissants on the shelf, four of them reserved by an order opened earlier: an order of 30 takes the other
+	// six and makes 24. Their flour is not there, which warns and refuses nothing.
+	supply(croissant, "12")
+	early, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
+		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "4", Unit: "pcs"}}}, now.Add(time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = CompleteOrder(ctx, pool, s, point, f.ID, nil, "", true, now); !errors.As(err, &missing) ||
-		len(missing.Products) != 1 || missing.Products[0].Name != "flour" || missing.Products[0].OnHand != "-100.0000" {
-		t.Errorf("flour eaten by an earlier line: %v", err)
+	late, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
+		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "30", Unit: "pcs"}}}, now.Add(2*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	made := func(orderID pgtype.UUID) string {
+		t.Helper()
+		var v string
+		if err := pool.QueryRow(plain, `SELECT COALESCE(sum(quantity), 0)::numeric(14,4)::text FROM stock_movements
+			WHERE order_id = $1 AND type = 'made'`, orderID).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if got, err := CompleteOrder(ctx, pool, s, point, late.ID, nil, "", true, now); err != nil ||
+		made(late.ID) != "24.0000" || len(got.Short) != 1 || got.Short[0].Name != "flour" {
+		t.Errorf("the later order made %s: %+v %v", made(late.ID), got.Short, err)
+	}
+	if _, err := CompleteOrder(ctx, pool, s, point, early.ID, nil, "", true, now); err != nil ||
+		made(early.ID) != "0.0000" {
+		t.Errorf("the earlier order made %s: %v", made(early.ID), err)
+	}
+
+	// Flour an order hands over is not there for its croissants: 500 g of 600 g for the croissants and 300 g beside
+	// are short, and the open order says so.
+	exec(`UPDATE stock_balances SET quantity = 0 WHERE product_id IN ($1, $2)`, flour, croissant)
+	supply(flour, "600")
+	both, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
+		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs"},
+			{ProductID: flour, Quantity: "300", Unit: "g"}}}, now.Add(3*time.Minute))
+	if err != nil || both.Lines[1].Missing != "0.0000" || len(both.Ingredients) != 1 || !both.Ingredients[0].Short {
+		t.Errorf("an order short of the flour it hands over = %+v %v", both, err)
 	}
 
 	// Every write of a completion is in its record: the order's payment and day, its sale and the shipment.
-	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'completeOrder'`); n != 2 {
-		t.Errorf("audit records of completions = %d, want 2", n)
+	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'completeOrder'`); n != 4 {
+		t.Errorf("audit records of completions = %d, want 4", n)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'completeOrder'
 		AND payload::text LIKE '%"payment_method": "card"%' AND payload::text LIKE '%"completed_on": "2026-12-27"%' AND payload::text LIKE '%"shipments/%'

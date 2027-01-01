@@ -74,25 +74,28 @@ func TestAnOpenOrderIsChangedAndCancelled(t *testing.T) {
 		t.Fatalf("croissants reserved after opening: %s", r)
 	}
 
-	// For a guest instead, more croissants, all 10 ready ones still from stock: the order's own reserve does
-	// not stand in its way; the reserve follows at once.
+	// For a guest instead, more croissants: it reserves the product itself, all of it, at once.
 	ship := func(d ShipOrderDraft) (Order, error) {
 		return ChangeOrder(ctx, pool, s, point, o.ID, OrderChangeDraft{Type: OrderTypeShipment, Ship: d}, now)
 	}
 	got, err := ship(ShipOrderDraft{Guest: &Guest{Name: "Ana", Phone: "+370600", Address: "Mira 1",
 		DeliveryPrice: "2"}, NeededOn: day("2026-12-30"), Comment: "Ring twice", Lines: []ShipLineDraft{
-		{ProductID: croissant, Quantity: "12", Unit: "pcs", FromStock: "10"}}})
+		{ProductID: croissant, Quantity: "12", Unit: "pcs"}}})
 	if err != nil {
 		t.Fatalf("for a guest: %v", err)
 	}
 	if got.Customer != CustomerGuest || got.GuestName != "Ana" || got.Comment != "Ring twice" ||
 		got.NeededOn.Format(time.DateOnly) != "2026-12-30" || got.CustomerPointName != "" ||
-		got.Lines[0].FromStock != "10.0000" || got.Lines[0].ToMake != "2.0000" || got.Lines[0].UnitPrice != "2.60" ||
+		got.Lines[0].Planned != "12.0000" || got.Lines[0].UnitPrice != "2.60" ||
 		got.Brings != "33.20" {
 		t.Errorf("changed for a guest = %+v", got)
 	}
-	if r := reserved(flour); r != "200.0000" {
-		t.Errorf("flour reserved for 2 to make: %s", r)
+	if r, f := reserved(croissant), reserved(flour); r != "12.0000" || f != "0.0000" {
+		t.Errorf("reserved for a guest: croissants %s flour %s", r, f)
+	}
+	// Ten are on the shelf: available is below zero.
+	if page, err := ProductAtPoint(ctx, pool, s, point, croissant, now); err != nil || page.Available != "-2.0000" {
+		t.Errorf("croissants available = %s %v", page.Available, err)
 	}
 	// A new price: the croissant keeps the price it was added at, flour takes today's.
 	price("Croissant", "2026-12-27", "3.00")
@@ -103,46 +106,20 @@ func TestAnOpenOrderIsChangedAndCancelled(t *testing.T) {
 	if err != nil || got.Lines[0].UnitPrice != "2.60" || got.Lines[1].UnitPrice != "2.00" || got.Brings != "34.20" {
 		t.Errorf("the prices kept = %+v %v", got, err)
 	}
-	// Checked as a new one: more from stock than there is.
-	if _, err := ship(ShipOrderDraft{CustomerPointID: soho, NeededOn: needed, Lines: []ShipLineDraft{
-		{ProductID: croissant, Quantity: "12", Unit: "pcs", FromStock: "11"}}}); !errors.Is(err, ErrOrderFromStock) {
-		t.Errorf("more from stock than there is: %v", err)
-	}
-
-	// To stock: from stock is dropped, the order is the point's own and makes all of it.
-	got, err = ChangeOrder(ctx, pool, s, point, o.ID, OrderChangeDraft{Type: OrderTypeToStock, Ship: ShipOrderDraft{
-		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs"}}}}, now)
-	if err != nil {
-		t.Fatalf("to stock: %v", err)
-	}
-	if got.Type != OrderTypeToStock || got.Customer != CustomerPoint || got.Lines[0].Planned != "5.0000" {
-		t.Errorf("changed to stock = %+v", got)
-	}
-	var customer string
-	var guest, needs, total pgtype.Text
-	if err := pool.QueryRow(plain, `SELECT customer, guest_name, needed_on::text, total::text FROM orders WHERE id = $1`,
-		o.ID).Scan(&customer, &guest, &needs, &total); err != nil || customer != CustomerPoint || guest.Valid ||
-		needs.Valid || total.Valid {
-		t.Errorf("the order to stock keeps %s %v %v %v %v", customer, guest, needs, total, err)
-	}
-	if r, f := reserved(croissant), reserved(flour); r != "0.0000" || f != "500.0000" {
-		t.Errorf("reserved to stock: croissants %s flour %s", r, f)
-	}
-	// And back to ship, for a point.
-	if got, err = ship(ShipOrderDraft{CustomerPointID: soho, NeededOn: needed, Lines: []ShipLineDraft{
-		{ProductID: croissant, Quantity: "3", Unit: "pcs"}}}); err != nil || got.CustomerPointName != "Soho" ||
-		got.Lines[0].FromStock != "3.0000" {
-		t.Errorf("back to ship = %+v %v", got, err)
-	}
-
-	// To a type the point does not work with, or to ship for nobody: refused.
-	exec(`UPDATE points SET orders_to_stock = false WHERE id = $1`, mira)
+	// Not to stock: the type is not changed.
 	if _, err := ChangeOrder(ctx, pool, s, point, o.ID, OrderChangeDraft{Type: OrderTypeToStock, Ship: ShipOrderDraft{
 		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs"}}}}, now); !errors.Is(err,
-		ErrOrderNotToStock) {
-		t.Errorf("to stock at a point that does not work to stock: %v", err)
+		ErrOrderTypeFixed) {
+		t.Errorf("an order to ship made one to stock: %v", err)
 	}
-	exec(`UPDATE points SET orders_to_stock = true WHERE id = $1`, mira)
+	// Back for a point.
+	if got, err = ship(ShipOrderDraft{CustomerPointID: soho, NeededOn: needed, Lines: []ShipLineDraft{
+		{ProductID: croissant, Quantity: "3", Unit: "pcs"}}}); err != nil || got.CustomerPointName != "Soho" ||
+		got.Lines[0].Planned != "3.0000" || reserved(croissant) != "3.0000" {
+		t.Errorf("back for a point = %+v %v", got, err)
+	}
+
+	// To ship for nobody: refused.
 	if _, err := ship(ShipOrderDraft{NeededOn: needed, Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "1",
 		Unit: "pcs"}}}); !errors.Is(err, ErrOrderCustomer) {
 		t.Errorf("to ship for nobody: %v", err)
@@ -181,11 +158,11 @@ func TestAnOpenOrderIsChangedAndCancelled(t *testing.T) {
 		status != "accepted" {
 		t.Errorf("the request = %s %v", status, err)
 	}
-	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'changeOrder'`); n != 4 {
-		t.Errorf("audit records of changes = %d, want 4", n)
+	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'changeOrder'`); n != 3 {
+		t.Errorf("audit records of changes = %d, want 3", n)
 	}
-	// The change of the prices records the old price of the line it replaced, and the change to stock the
-	// prices of the guest's lines it dropped; the cancellation is recorded.
+	// The change of the prices records the old price of the line it replaced, and the change back for a
+	// point the prices of the guest's lines it dropped; the cancellation is recorded.
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'changeOrder'
 		AND payload::text LIKE '%"unit_price": "2.60"%' AND payload::text LIKE '%"unit_price": "2.00"%'`); n != 2 {
 		t.Errorf("audit records with the old and the new price = %d, want 2", n)
@@ -205,5 +182,22 @@ func TestAnOpenOrderIsChangedAndCancelled(t *testing.T) {
 		done.ID)
 	if _, err := CancelOrder(ctx, pool, s, point, done.ID, true, now); !errors.Is(err, ErrOrderNotOpen) {
 		t.Errorf("a completed order to ship cancelled: %v", err)
+	}
+
+	// Nor is an order to stock made one to ship; its lines are changed.
+	stocked, err := OpenOrder(ctx, pool, s, point, []OrderLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs"}},
+		nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ChangeOrder(ctx, pool, s, point, stocked.ID, OrderChangeDraft{Type: OrderTypeShipment,
+		Ship: ShipOrderDraft{CustomerPointID: soho, NeededOn: needed, Lines: []ShipLineDraft{{ProductID: croissant,
+			Quantity: "5", Unit: "pcs"}}}}, now); !errors.Is(err, ErrOrderTypeFixed) {
+		t.Errorf("an order to stock made one to ship: %v", err)
+	}
+	if got, err := ChangeOrder(ctx, pool, s, point, stocked.ID, OrderChangeDraft{Type: OrderTypeToStock,
+		Ship: ShipOrderDraft{Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "6", Unit: "pcs"}}}},
+		now); err != nil || got.Type != OrderTypeToStock || got.Lines[0].Planned != "6.0000" {
+		t.Errorf("an order to stock changed = %+v %v", got, err)
 	}
 }

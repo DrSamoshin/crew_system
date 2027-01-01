@@ -42,7 +42,14 @@ var (
 // AvailableError refuses a conversion above what is available of what is taken, naming the figure.
 // errors.Is sees ErrConversionAvailable.
 type AvailableError struct {
-	Products []FromStockProduct
+	Products []AvailableProduct
+}
+
+// AvailableProduct is a product an AvailableError or a GoneError names: what is available of it.
+type AvailableProduct struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Available string `json:"available"`
 }
 
 func (e *AvailableError) Error() string {
@@ -200,7 +207,7 @@ func Convert(ctx context.Context, conn audit.Beginner, s *access.Subject, pointI
 			return err
 		}
 		if a := avail[d.FromProductID]; taken.GreaterThan(a) {
-			return &AvailableError{Products: []FromStockProduct{{ID: namedProduct(d.FromProductID, "").ID, Name: from.Name,
+			return &AvailableError{Products: []AvailableProduct{{ID: namedProduct(d.FromProductID, "").ID, Name: from.Name,
 				Available: a.StringFixed(4)}}}
 		}
 		beforeFrom, err := snapshot(ctx, q, pointID, d.FromProductID)

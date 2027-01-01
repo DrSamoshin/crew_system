@@ -114,7 +114,7 @@ func TestAPointAsksAnotherForGoods(t *testing.T) {
 	order, err := ReadOrder(ctx, pool, s, asked, accepted.OrderID, nil, true, now)
 	if err != nil || order.Type != OrderTypeShipment || order.CustomerPointName != "Mira" || order.RequestID != r.ID ||
 		order.NeededOn.Format(time.DateOnly) != "2026-12-29" || order.Comment != "By eight" || len(order.Lines) != 1 || order.Lines[0].Planned != "25.0000" ||
-		order.Lines[0].Asked != "25.0000" || order.Lines[0].ToMake != "25.0000" {
+		order.Lines[0].Asked != "25.0000" || order.Lines[0].Missing != "0.0000" {
 		t.Errorf("the request's order = %+v %v", order, err)
 	}
 	if _, err := ChangeRequest(ctx, pool, s, asking, r.ID, RequestDraft{NeededOn: tomorrow, Lines: one}, now); !errors.Is(err, ErrRequestNotNew) {

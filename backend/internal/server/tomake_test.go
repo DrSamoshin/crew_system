@@ -11,7 +11,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 )
 
-// What a point has to make over HTTP (#811): answered with the shipments feature, 404 without it.
+// What is ordered from a point over HTTP (#811, #1365): answered with the shipments feature, 404 without it.
 
 func TestToMakeOverHTTP(t *testing.T) {
 	pool, signer, bearer := costsFixture(t)
@@ -31,8 +31,7 @@ func TestToMakeOverHTTP(t *testing.T) {
 		costsOrgID).Scan(&croissant); err != nil {
 		t.Fatal(err)
 	}
-	// Croissants have no recipe yet, so they come from stock: 30 on the shelf, all reserved by the request's
-	// order once accepted (#924).
+	// 30 croissants on the shelf, all reserved by the request's order once accepted (#924).
 	if _, err := pool.Exec(ctx, `INSERT INTO stock_balances (id, point_id, product_id, quantity, unit_price, last_in_at,
 		created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 30, 1.2, now(), now(), now())`, asked, croissant); err != nil {
 		t.Fatal(err)
@@ -64,7 +63,7 @@ func TestToMakeOverHTTP(t *testing.T) {
 		!strings.Contains(rec.Body.String(), "to_make_point") {
 		t.Errorf("the plan of a point that neither ships nor works to stock: %d %s", rec.Code, rec.Body)
 	}
-	// From the request's order (#928): 30 croissants, all from stock.
+	// From the request's order (#928): 30 croissants for Mira.
 	rec = do(on, http.MethodGet, asked, "/to-make?date=2030-01-02", "")
 	var plan api.ToMake
 	if err := json.Unmarshal(rec.Body.Bytes(), &plan); err != nil || rec.Code != http.StatusOK ||
@@ -72,8 +71,7 @@ func TestToMakeOverHTTP(t *testing.T) {
 		t.Fatalf("the plan: %d %s", rec.Code, rec.Body)
 	}
 	p := plan.Products[0]
-	if p.Name != "Croissant" || p.Quantity != "30.0000" || p.FromStock != "30.0000" || p.ToMake != "0.0000" ||
-		p.Missing != "0.0000" || len(p.Orders) != 1 || p.Orders[0].Type != api.ToMakeOrderTypeShipment ||
+	if p.Name != "Croissant" || p.Quantity != "30.0000" || len(p.Orders) != 1 || p.Orders[0].Type != api.ToMakeOrderTypeShipment ||
 		p.Orders[0].CustomerPoint == nil || p.Orders[0].CustomerPoint.Name != "Mira" || p.Orders[0].Number != 1 {
 		t.Errorf("croissants: %+v", p)
 	}

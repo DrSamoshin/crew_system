@@ -35,7 +35,7 @@ var (
 // GoneError refuses cancelling a conversion whose product that came in is not all available any more,
 // naming what is available of it. errors.Is sees ErrConversionGone.
 type GoneError struct {
-	Products []FromStockProduct
+	Products []AvailableProduct
 }
 
 func (e *GoneError) Error() string {
@@ -179,7 +179,7 @@ func CancelConversion(ctx context.Context, conn audit.Beginner, s *access.Subjec
 			return err
 		}
 		if a := avail[r.ToProductID]; came.GreaterThan(a) {
-			return &GoneError{Products: []FromStockProduct{{ID: namedProduct(r.ToProductID, "").ID, Name: to.Name,
+			return &GoneError{Products: []AvailableProduct{{ID: namedProduct(r.ToProductID, "").ID, Name: to.Name,
 				Available: a.StringFixed(4)}}}
 		}
 		beforeFrom, err := snapshot(ctx, q, pointID, r.FromProductID)

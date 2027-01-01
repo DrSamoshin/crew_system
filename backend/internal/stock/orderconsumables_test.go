@@ -140,14 +140,13 @@ func TestACompletedDeliveryTakesItsConsumables(t *testing.T) {
 		t.Errorf("records of a completion with consumables = %d, want 1", n)
 	}
 
-	// An order for another point takes the To stock consumables of what it makes (#1144): of five croissants
-	// two come from the shelf and take none, three are made and take a box each; the cup goes with deliveries.
+	// An order for another point takes the To stock consumables of what it makes (#1144): of seven croissants
+	// four come from the shelf and take none, three are made and take a box each; the cup goes with deliveries.
 	box := card("Box", "pcs", false, false, true)
 	goesWith(croissant, catalogue.OrderToStock, box, "1")
 	ctx := WithConsumables(WithOrderReserve(plain))
 	p, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: uuid(t, soho),
-		NeededOn: day("2026-12-29"), Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs",
-			FromStock: "2"}}}, now)
+		NeededOn: day("2026-12-29"), Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "7", Unit: "pcs"}}}, now)
 	if err != nil {
 		t.Fatal(err)
 	}

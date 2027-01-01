@@ -10,6 +10,7 @@ import { Banner } from "../components/ui/Banner";
 import { BlocksPage } from "../components/ui/BlocksPage";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
+import { Input } from "../components/ui/Input";
 import { PinnedAction } from "../components/ui/PinnedAction";
 import { Segmented } from "../components/ui/Segmented";
 import { named, Select } from "../components/ui/Select";
@@ -36,9 +37,9 @@ import {
 import { entryOf, entryUnit } from "./StockCounts";
 
 // An order to ship on the Orders tab (#930, the shipments feature), built from the mock-ups "stock order for
-// a request": its type and for whom at the top, changed while it is open; each line what was asked when it
-// came from a request, the quantity, how much is from stock and what is left to make — or, of a product
-// without a recipe, missing, to buy; what leaves stock to make the rest, the short first in red; what it
+// a request": for whom and for which day at the top, both changed while it is open; each line what was asked when it came from a
+// request and the quantity. Nothing says what is taken from stock and what is made (#1365); only a product
+// without a recipe that is not all there says so, in red. What is short of ingredients is a warning; what it
 // brings; Complete, disabled with the reason while something is missing; a completed one names its shipment.
 // Completing a guest's order asks how it was paid, with the sum (#816). A completed one has Ship again
 // when its shipment was cancelled or not accepted, and Refund once its shipment has ended — not when another
@@ -48,7 +49,7 @@ import { entryOf, entryUnit } from "./StockCounts";
 type Order = components["schemas"]["Order"];
 type OrderLine = components["schemas"]["OrderLine"];
 type Unit = OrderLine["base_unit"];
-type Draft = { product: string; quantity: string; fromStock: string };
+type Draft = { product: string; quantity: string };
 
 const TONES: Record<Order["status"], BadgeTone> = {
   open: "info",
@@ -107,13 +108,11 @@ export function ShipOrder({
   const isOpen = o.status === "open";
   const quantity = (q: string, unit: Unit) =>
     quantityOf(q, unit, t, language, locale);
-  const lines: Draft[] =
-    drafts ??
-    o.lines.map((l) => ({
-      product: l.product_id,
-      quantity: entryOf(l.planned, l.base_unit, locale),
-      fromStock: entryOf(l.from_stock ?? "0", l.base_unit, locale),
-    }));
+  const saved: Draft[] = o.lines.map((l) => ({
+    product: l.product_id,
+    quantity: entryOf(l.planned, l.base_unit, locale),
+  }));
+  const lines = drafts ?? saved;
   const lineOf = (product: string) =>
     o.lines.find((l) => l.product_id === product);
   const cardOf = (product: string) =>
@@ -125,8 +124,6 @@ export function ShipOrder({
   const who = o.customer_point_name ?? o.guest_name ?? "";
   const point = (points.data ?? []).find((p) => p.id === pointId);
   const pointName = point?.name ?? "";
-  // The types of those the point works with: To stock only where the point works to stock.
-  const types = point?.to_stock === true;
   // The other open points that take goods, for whom it may be; not those opened for Limits alone (#1233).
   const others = (points.data ?? []).filter(
     (p) => p.id !== pointId && (p.stock || p.inventory),
@@ -134,38 +131,30 @@ export function ShipOrder({
 
   const change = useMutation({
     mutationFn: async (to: {
-      type?: "shipment" | "to_stock";
       customerPointId?: string;
+      neededOn?: string;
       lines?: Draft[];
     }) => {
-      const kind = to.type ?? "shipment";
       const body = {
-        type: kind,
-        lines: (to.lines ?? lines).map((d) => {
-          const unit = entryUnit(unitOf(d.product));
-          return kind === "to_stock"
-            ? { product_id: d.product, quantity: typed(d.quantity), unit }
-            : {
-                product_id: d.product,
-                quantity: typed(d.quantity),
-                unit,
-                from_stock: typed(d.fromStock),
-              };
-        }),
-        ...(kind === "shipment" && {
-          needed_on: o.needed_on,
-          comment: o.comment,
-          ...(o.customer === "guest"
-            ? {
-                guest: {
-                  name: o.guest_name ?? "",
-                  phone: o.guest_phone ?? "",
-                  address: o.guest_address ?? "",
-                  delivery_price: o.delivery_price ?? "0",
-                },
-              }
-            : { customer_point_id: to.customerPointId ?? o.customer_point_id }),
-        }),
+        type: "shipment" as const,
+        // A change of the day or the point sends the lines as they are saved, not those being typed.
+        lines: (to.lines ?? saved).map((d) => ({
+          product_id: d.product,
+          quantity: typed(d.quantity),
+          unit: entryUnit(unitOf(d.product)),
+        })),
+        needed_on: to.neededOn ?? o.needed_on,
+        comment: o.comment,
+        ...(o.customer === "guest"
+          ? {
+              guest: {
+                name: o.guest_name ?? "",
+                phone: o.guest_phone ?? "",
+                address: o.guest_address ?? "",
+                delivery_price: o.delivery_price ?? "0",
+              },
+            }
+          : { customer_point_id: to.customerPointId ?? o.customer_point_id }),
       };
       const { data, error, response } = await client.PUT(
         "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}",
@@ -178,8 +167,10 @@ export function ShipOrder({
       );
       return data ?? refused(response, error);
     },
-    onSuccess: async () => {
-      setDrafts(undefined);
+    onSuccess: async (_, to) => {
+      if (to.lines !== undefined) {
+        setDrafts(undefined);
+      }
       await reload();
     },
   });
@@ -220,14 +211,12 @@ export function ShipOrder({
 
   const missing = o.lines.filter((l) => Number(l.missing ?? "0") > 0);
   const short = o.ingredients.filter((i) => i.short);
-  const toMake = o.lines.filter((l) => Number(l.to_make ?? "0") > 0);
   const dirty = drafts !== undefined;
   const valid = lines.every(
     (d) =>
       d.product !== "" &&
       decimalOf(d.quantity, 4) !== undefined &&
-      Number(typed(d.quantity)) > 0 &&
-      decimalOf(d.fromStock, 4) !== undefined,
+      Number(typed(d.quantity)) > 0,
   );
   // Completing a guest's order asks how it was paid: #816.
   const completes = edits && isOpen;
@@ -271,38 +260,23 @@ export function ShipOrder({
       : dirty
         ? s.saveFirst
         : undefined;
-  const set = (i: number, field: "quantity" | "fromStock", v: string) =>
-    setDrafts(lines.map((d, j) => (j === i ? { ...d, [field]: v } : d)));
+  const set = (i: number, v: string) =>
+    setDrafts(lines.map((d, j) => (j === i ? { ...d, quantity: v } : d)));
   const remove = (i: number) => setDrafts(lines.filter((_, j) => j !== i));
   const offered = (cards.data?.cards ?? []).filter(
     (c) => !lines.some((d) => d.product === c.id),
   );
   const add = (product: string) => {
-    setDrafts([...lines, { product, quantity: "", fromStock: "0" }]);
+    setDrafts([...lines, { product, quantity: "" }]);
     setAdding(false);
   };
-  const left = (l: OrderLine | undefined) => {
-    if (l === undefined) {
-      return "";
-    }
-    if (Number(l.missing ?? "0") > 0) {
-      return (
-        <span className="text-status-missed-text">
-          {fill(s.toBuy, {
-            quantity: quantity(l.missing ?? "0", l.base_unit),
-          })}
-        </span>
-      );
-    }
-    if (Number(l.to_make ?? "0") > 0) {
-      return (
-        <span className="text-body-strong">
-          {quantity(l.to_make ?? "0", l.base_unit)}
-        </span>
-      );
-    }
-    return <span className="text-status-positive-text">{s.allInStock}</span>;
-  };
+  // What there is not enough of a product without a recipe.
+  const toBuy = (l: OrderLine | undefined) =>
+    l !== undefined && Number(l.missing ?? "0") > 0 ? (
+      <span className="text-status-missed-text">
+        {fill(s.toBuy, { quantity: quantity(l.missing ?? "0", l.base_unit) })}
+      </span>
+    ) : undefined;
   // The cost of one kilogram, litre or piece of each line.
   const perUnit = o.lines.flatMap((l) =>
     l.unit_cost === undefined
@@ -395,17 +369,21 @@ export function ShipOrder({
               {s.cancel}
             </Button>
           )}
-          {edits && isOpen && types && (
-            <Select
-              aria-label={s.type}
+          {edits && isOpen && (
+            <Input
+              key={o.needed_on}
+              aria-label={s.neededOn}
+              type="date"
               className="w-40"
-              value="shipment"
+              defaultValue={o.needed_on ?? ""}
               disabled={change.isPending}
-              onChange={(v) => change.mutate({ type: v as "to_stock" })}
-              options={(["shipment", "to_stock"] as const).map((k) => ({
-                value: k,
-                label: s.types[k],
-              }))}
+              // Saved on leaving the field: a day typed by hand passes through other valid days.
+              onBlur={(e) => {
+                const day = e.target.value;
+                if (day !== "" && day !== o.needed_on) {
+                  change.mutate({ neededOn: day });
+                }
+              }}
             />
           )}
           {edits && isOpen && o.customer === "point" && (
@@ -423,7 +401,9 @@ export function ShipOrder({
             <Button
               variant="primary"
               className="max-md:hidden"
-              disabled={reason !== undefined || complete.isPending}
+              disabled={
+                reason !== undefined || complete.isPending || change.isPending
+              }
               onClick={finish}
             >
               {s.complete}
@@ -464,27 +444,13 @@ export function ShipOrder({
               { label: t.stock.orders.detail.product },
               { label: s.asked, align: "right" },
               { label: s.inTheOrder, align: "right" },
-              { label: s.fromStock, align: "right" },
-              { label: s.toMake, align: "right" },
+              ...(missing.length > 0 ? [{ label: "" }] : []),
               ...(edits && isOpen ? [{ label: "" }] : []),
             ]}
           >
             {lines.map((d, i) => {
               const l = lineOf(d.product);
               const unit = unitOf(d.product);
-              const field = (
-                which: "quantity" | "fromStock",
-                label: string,
-              ) => (
-                <input
-                  aria-label={fill(label, { name: nameOf(d.product) })}
-                  inputMode="decimal"
-                  maxLength={20}
-                  className="h-9 w-28 rounded-control border border-border-default bg-bg-canvas px-3 text-right text-body tabular-nums"
-                  value={d[which]}
-                  onChange={(e) => set(i, which, e.target.value)}
-                />
-              );
               return (
                 <TableRow key={d.product}>
                   <TableCell>{nameOf(d.product)}</TableCell>
@@ -492,18 +458,24 @@ export function ShipOrder({
                     {l?.asked === undefined ? "" : quantity(l.asked, unit)}
                   </TableCell>
                   <TableCell align="right">
-                    {edits && isOpen
-                      ? field("quantity", s.quantityLabel)
-                      : l === undefined
-                        ? ""
-                        : quantity(l.planned, unit)}
+                    {edits && isOpen ? (
+                      <input
+                        aria-label={fill(s.quantityLabel, {
+                          name: nameOf(d.product),
+                        })}
+                        inputMode="decimal"
+                        maxLength={20}
+                        className="h-9 w-28 rounded-control border border-border-default bg-bg-canvas px-3 text-right text-body tabular-nums"
+                        value={d.quantity}
+                        onChange={(e) => set(i, e.target.value)}
+                      />
+                    ) : l === undefined ? (
+                      ""
+                    ) : (
+                      quantity(l.planned, unit)
+                    )}
                   </TableCell>
-                  <TableCell align="right">
-                    {edits && isOpen
-                      ? field("fromStock", s.fromStockLabel)
-                      : quantity(l?.from_stock ?? "0", unit)}
-                  </TableCell>
-                  <TableCell align="right">{left(l)}</TableCell>
+                  {missing.length > 0 && <TableCell>{toBuy(l)}</TableCell>}
                   {edits && isOpen && (
                     <TableCell align="right">
                       {lines.length > 1 && (
@@ -544,35 +516,26 @@ export function ShipOrder({
                     </span>
                   )}
                 </span>
-                <span className="grid grid-cols-3 items-end gap-3">
-                  {(["quantity", "fromStock"] as const).map((which) => (
-                    <label key={which} className="flex flex-col gap-1">
-                      <span className="text-caption text-text-muted">
-                        {which === "quantity" ? s.inTheOrder : s.fromStock}
-                      </span>
-                      {edits && isOpen ? (
-                        <input
-                          inputMode="decimal"
-                          maxLength={20}
-                          className="h-11 rounded-control border border-border-default bg-bg-canvas px-3 text-right text-body tabular-nums"
-                          value={d[which]}
-                          onChange={(e) => set(i, which, e.target.value)}
-                        />
-                      ) : (
-                        <span className="text-body tabular-nums">
-                          {which === "quantity"
-                            ? quantity(l?.planned ?? "0", unit)
-                            : quantity(l?.from_stock ?? "0", unit)}
-                        </span>
-                      )}
-                    </label>
-                  ))}
-                  <span className="flex flex-col items-end gap-1">
+                <span className="flex items-end justify-between gap-3">
+                  <label className="flex flex-col gap-1">
                     <span className="text-caption text-text-muted">
-                      {s.toMake}
+                      {s.inTheOrder}
                     </span>
-                    <span className="flex h-11 items-center">{left(l)}</span>
-                  </span>
+                    {edits && isOpen ? (
+                      <input
+                        inputMode="decimal"
+                        maxLength={20}
+                        className="h-11 w-28 rounded-control border border-border-default bg-bg-canvas px-3 text-right text-body tabular-nums"
+                        value={d.quantity}
+                        onChange={(e) => set(i, e.target.value)}
+                      />
+                    ) : (
+                      <span className="text-body tabular-nums">
+                        {quantity(l?.planned ?? "0", unit)}
+                      </span>
+                    )}
+                  </label>
+                  <span className="flex min-h-11 items-center">{toBuy(l)}</span>
                 </span>
               </li>
             );
@@ -627,145 +590,97 @@ export function ShipOrder({
         </div>
       </div>
 
-      {(isOpen ? toMake.length > 0 : o.status === "completed") &&
-        o.ingredients.length > 0 && (
-          <div className="flex flex-col gap-3">
-            <h2 className="text-h3 text-text-primary">
-              {isOpen ? s.leavesToMake : s.left}
-            </h2>
-            <div className="max-md:hidden">
-              <Table
-                scrolls
-                total={
-                  prices && o.cost !== undefined ? (
-                    <>
-                      <td className="px-4 text-body-strong">
-                        {t.stock.orders.detail.total}
-                      </td>
-                      <td colSpan={isOpen ? 3 : 1} />
-                      <td className="px-4 text-right text-body-strong tabular-nums">
-                        {money(o.cost)}
-                      </td>
-                    </>
-                  ) : undefined
-                }
-                columns={[
-                  { label: t.stock.orders.detail.ingredient },
-                  { label: t.stock.orders.detail.leaves, align: "right" },
-                  ...(isOpen
-                    ? [
-                        {
-                          label: t.stock.orders.detail.onHand,
-                          align: "right" as const,
-                        },
-                        {
-                          label: t.stock.orders.detail.stays,
-                          align: "right" as const,
-                        },
-                      ]
-                    : []),
-                  ...(prices
-                    ? [
-                        {
-                          label: t.stock.orders.detail.cost,
-                          align: "right" as const,
-                        },
-                      ]
-                    : []),
-                ]}
-              >
-                {[...short, ...o.ingredients.filter((i) => !i.short)].map(
-                  (i) => {
-                    const red = (text: string) =>
-                      i.short ? (
-                        <span className="text-status-missed-text">{text}</span>
-                      ) : (
-                        text
-                      );
-                    return (
-                      <TableRow key={i.product_id}>
-                        <TableCell>{i.name}</TableCell>
-                        <TableCell align="right">
-                          {quantity(i.leaves, i.base_unit)}
-                        </TableCell>
-                        {isOpen && (
-                          <>
-                            <TableCell align="right">
-                              {red(quantity(i.on_hand ?? "0", i.base_unit))}
-                            </TableCell>
-                            <TableCell align="right">
-                              {red(quantity(i.stays ?? "0", i.base_unit))}
-                            </TableCell>
-                          </>
-                        )}
-                        {prices && (
-                          <TableCell align="right">
-                            {i.cost === undefined ? "" : money(i.cost)}
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    );
-                  },
-                )}
-              </Table>
-            </div>
-            <ul className="flex flex-col divide-y divide-border-default rounded-card border border-border-default bg-bg-canvas px-4 md:hidden">
-              {[...short, ...o.ingredients.filter((i) => !i.short)].map((i) => (
-                <li
-                  key={i.product_id}
-                  className="grid grid-cols-3 items-center gap-3 py-3 text-body"
-                >
-                  <span className="text-text-primary">{i.name}</span>
-                  <span className="text-right tabular-nums">
+      {isOpen && short.length > 0 && (
+        <Banner tone="warning">
+          {fill(
+            pluralText(language, short.length, t.stock.orders.detail.short),
+            { names: short.map((i) => i.name).join(", ") },
+          )}
+        </Banner>
+      )}
+
+      {o.status === "completed" && o.ingredients.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <h2 className="text-h3 text-text-primary">{s.left}</h2>
+          <div className="max-md:hidden">
+            <Table
+              scrolls
+              total={
+                prices && o.cost !== undefined ? (
+                  <>
+                    <td className="px-4 text-body-strong">
+                      {t.stock.orders.detail.total}
+                    </td>
+                    <td />
+                    <td className="px-4 text-right text-body-strong tabular-nums">
+                      {money(o.cost)}
+                    </td>
+                  </>
+                ) : undefined
+              }
+              columns={[
+                { label: t.stock.orders.detail.ingredient },
+                { label: t.stock.orders.detail.leaves, align: "right" },
+                ...(prices
+                  ? [
+                      {
+                        label: t.stock.orders.detail.cost,
+                        align: "right" as const,
+                      },
+                    ]
+                  : []),
+              ]}
+            >
+              {o.ingredients.map((i) => (
+                <TableRow key={i.product_id}>
+                  <TableCell>{i.name}</TableCell>
+                  <TableCell align="right">
                     {quantity(i.leaves, i.base_unit)}
-                  </span>
-                  <span
-                    className={`text-right text-caption ${i.short ? "text-status-missed-text" : "text-text-muted"}`}
-                  >
-                    {!isOpen
-                      ? prices && i.cost !== undefined
-                        ? money(i.cost)
-                        : ""
-                      : i.short
-                        ? s.short
-                        : fill(s.stays, {
-                            quantity: quantity(i.stays ?? "0", i.base_unit),
-                          })}
-                  </span>
-                </li>
+                  </TableCell>
+                  {prices && (
+                    <TableCell align="right">
+                      {i.cost === undefined ? "" : money(i.cost)}
+                    </TableCell>
+                  )}
+                </TableRow>
               ))}
-            </ul>
-            {prices && perUnit.length > 0 && (
-              <p className="text-small text-text-secondary">
-                {[
-                  ...(o.cost === undefined
-                    ? []
-                    : [fill(t.stock.orders.ship.cost, { sum: money(o.cost) })]),
-                  ...perUnit,
-                ].join(" \u00b7 ")}
-              </p>
-            )}
-            {isOpen && short.length > 0 && (
-              <Banner tone="warning">
-                {fill(
-                  pluralText(
-                    language,
-                    short.length,
-                    t.stock.orders.detail.short,
-                  ),
-                  { names: short.map((i) => i.name).join(", ") },
-                )}
-              </Banner>
-            )}
-            {prices && o.unpriced.length > 0 && (
-              <Banner tone="info">
-                {fill(t.stock.orders.detail.unpriced, {
-                  names: o.unpriced.map((n) => n.name).join(", "),
-                })}
-              </Banner>
-            )}
+            </Table>
           </div>
-        )}
+          <ul className="flex flex-col divide-y divide-border-default rounded-card border border-border-default bg-bg-canvas px-4 md:hidden">
+            {o.ingredients.map((i) => (
+              <li
+                key={i.product_id}
+                className="grid grid-cols-3 items-center gap-3 py-3 text-body"
+              >
+                <span className="text-text-primary">{i.name}</span>
+                <span className="text-right tabular-nums">
+                  {quantity(i.leaves, i.base_unit)}
+                </span>
+                <span className="text-right text-caption text-text-muted">
+                  {prices && i.cost !== undefined ? money(i.cost) : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {prices && perUnit.length > 0 && (
+            <p className="text-small text-text-secondary">
+              {[
+                ...(o.cost === undefined
+                  ? []
+                  : [fill(t.stock.orders.ship.cost, { sum: money(o.cost) })]),
+                ...perUnit,
+              ].join(" \u00b7 ")}
+            </p>
+          )}
+          {prices && o.unpriced.length > 0 && (
+            <Banner tone="info">
+              {fill(t.stock.orders.detail.unpriced, {
+                names: o.unpriced.map((n) => n.name).join(", "),
+              })}
+            </Banner>
+          )}
+        </div>
+      )}
 
       {brings() !== undefined && <Banner tone="info">{brings()}</Banner>}
 
@@ -821,7 +736,9 @@ export function ShipOrder({
                 variant="primary"
                 large
                 className="w-full"
-                disabled={reason !== undefined || complete.isPending}
+                disabled={
+                  reason !== undefined || complete.isPending || change.isPending
+                }
                 onClick={finish}
               >
                 {s.complete}

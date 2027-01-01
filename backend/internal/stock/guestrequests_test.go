@@ -148,7 +148,7 @@ func TestAGuestsRequestIsWrittenDownPricedAndAccepted(t *testing.T) {
 	if err != nil || order.Customer != CustomerGuest || order.GuestName != "Anna" || order.GuestPhone != "+100" ||
 		order.GuestAddress != "Main st 1" || order.DeliveryPrice != "4.50" || order.Brings != "15.08" ||
 		len(order.Lines) != 2 || order.Lines[0].UnitPrice != "2.60" || order.Lines[1].UnitPrice != "1.40" ||
-		order.Lines[1].FromStock != "125.0000" || order.PaymentMethod != "" {
+		order.Lines[1].Planned != "125.0000" || order.PaymentMethod != "" {
 		t.Errorf("the guest's order = %+v %v", order, err)
 	}
 	if _, err := ChangeGuestRequest(ctx, pool, s, point, r.ID, d, now); !errors.Is(err, ErrRequestNotNew) {

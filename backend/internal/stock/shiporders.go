@@ -22,8 +22,9 @@ import (
 
 // Orders to ship (#938, the shipments feature): a point with the order type Shipment opens an order for
 // another open point of the organisation or for a guest by delivery, with the day it is needed, a comment
-// and products kept in stock. Each line takes from stock what is available, or what whoever opens it
-// says, never more; the rest is made, or missing for a product without a recipe (#954). A guest's line
+// and products kept in stock. It says what is to be handed over and nothing more (#1365): what of it is ready
+// and what is made the system counts (see shareOut), and of a product without a recipe the rest is missing
+// (#954). A guest's line
 // keeps the external price at the point on the day it is added. Nothing leaves stock until it is completed.
 // See docs/operations/selling/order.md#an-open-order and #from-a-request-or-without-one.
 
@@ -44,43 +45,14 @@ var (
 	// ErrOrderGuestInSales is returned for an order to ship to a guest written or changed in Stock while sales are
 	// on: a delivery is written in Sales, paid (#1124).
 	ErrOrderGuestInSales = errors.New("stock: with sales a delivery to a guest is written in Sales")
-	// ErrOrderFromStock is the reason of a FromStockError.
-	ErrOrderFromStock = errors.New("stock: a line takes from stock no more than is available and than its quantity")
 )
 
-// FromStockError refuses lines whose part from stock is above what is available or the quantity, each
-// named with what is available.
-type FromStockError struct {
-	Products []FromStockProduct
-}
-
-// FromStockProduct is a product a FromStockError names: what is available of it.
-type FromStockProduct struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Available string `json:"available"`
-}
-
-func (e *FromStockError) Error() string {
-	names := make([]string, 0, len(e.Products))
-	for _, p := range e.Products {
-		names = append(names, p.Name)
-	}
-	return fmt.Sprintf("%s: %s", ErrOrderFromStock, strings.Join(names, "; "))
-}
-
-func (e *FromStockError) Unwrap() error { return ErrOrderFromStock }
-
-// Params are the error's parameters for the answer with a code: the products in the way.
-func (e *FromStockError) Params() map[string]any { return map[string]any{"products": e.Products} }
-
-// ShipLineDraft is a line of an order to ship as it is entered: a product, a quantity in its unit or in
-// kg / l, and how much of it is from stock in the same unit; all that is available when empty.
+// ShipLineDraft is a line of an order to ship as it is entered: a product and a quantity in its unit or in
+// kg / l.
 type ShipLineDraft struct {
 	ProductID pgtype.UUID
 	Quantity  string
 	Unit      string
-	FromStock string
 }
 
 // Guest is a guest an order ships to by delivery.
@@ -100,13 +72,15 @@ type ShipOrderDraft struct {
 	Lines           []ShipLineDraft
 }
 
-// shipLine is a checked line: quantities in the base unit, and for a guest the price and total.
+// shipLine is a checked line: the quantity in the base unit, and for a guest the price and total. ready is the
+// goods that were free when it was written: kept in order_lines.from_stock for the version before #1365, which
+// may run beside this one, and read nowhere.
 type shipLine struct {
-	card      db.MakeableCardRow
-	quantity  decimal.Decimal
-	fromStock decimal.Decimal
-	price     decimal.Decimal
-	total     decimal.Decimal
+	card     db.MakeableCardRow
+	quantity decimal.Decimal
+	ready    decimal.Decimal
+	price    decimal.Decimal
+	total    decimal.Decimal
 }
 
 // checkShipGuest refuses an empty or too long name, telephone or address, and a delivery price that is
@@ -188,10 +162,8 @@ type shipChange struct {
 }
 
 // shipLines checks the lines of an order to ship: each a shown product of the organisation kept in
-// stock, on one line, its quantity above zero in its unit or in kg / l, and its part from stock — all
-// that is available when not given — never above what is available or the quantity. Of a product without
-// a recipe the rest is missing, not refused (#954). For a guest each takes the external price in force at
-// the point on day.
+// stock, on one line, its quantity above zero in its unit or in kg / l. More than is available is not refused.
+// For a guest each takes the external price in force at the point on day.
 func shipLines(ctx context.Context, q *db.Queries, s *access.Subject, pointID pgtype.UUID, lines []ShipLineDraft,
 	guest bool, day time.Time, change *shipChange) ([]shipLine, error) {
 	if len(lines) == 0 {
@@ -227,19 +199,11 @@ func shipLines(ctx context.Context, q *db.Queries, s *access.Subject, pointID pg
 		if base.GreaterThanOrEqual(decimal.New(1, 10)) || !base.Round(4).IsPositive() {
 			return nil, ErrOrderQuantity
 		}
-		line := shipLine{card: card, quantity: base.Round(4), fromStock: decimal.NewFromInt(-1)}
-		if strings.TrimSpace(l.FromStock) != "" {
-			fs, ok := number(l.FromStock, 4, 10, false)
-			if !ok {
-				return nil, ErrOrderQuantity
-			}
-			line.fromStock = fs.Mul(f).Round(4)
-		}
-		out = append(out, line)
+		out = append(out, shipLine{card: card, quantity: base.Round(4)})
 		products = append(products, card.ID)
 	}
-	// Ready goods are taken only while available: their batches stay locked until the order is written,
-	// locked in the order of the products' ids, as every other walk locks them.
+	// The batches stay locked until the order is written, so no ready goods are written down twice; locked in
+	// the order of the products' ids, as every other walk locks them.
 	locking := append([]pgtype.UUID{}, products...)
 	sort.Slice(locking, func(a, b int) bool { return bytes.Compare(locking[a].Bytes[:], locking[b].Bytes[:]) < 0 })
 	for _, p := range locking {
@@ -255,21 +219,8 @@ func shipLines(ctx context.Context, q *db.Queries, s *access.Subject, pointID pg
 	if err != nil {
 		return nil, err
 	}
-	refused := &FromStockError{}
 	for i := range out {
-		l := &out[i]
-		a := avail[l.card.ID]
-		if l.fromStock.IsNegative() {
-			// Proposed: all that is available, up to the quantity.
-			l.fromStock = decimal.Min(a, l.quantity)
-		}
-		if l.fromStock.GreaterThan(a) || l.fromStock.GreaterThan(l.quantity) {
-			refused.Products = append(refused.Products, FromStockProduct{ID: namedProduct(l.card.ID, "").ID,
-				Name: l.card.Name, Available: a.StringFixed(4)})
-		}
-	}
-	if len(refused.Products) > 0 {
-		return nil, refused
+		out[i].ready = decimal.Min(avail[out[i].card.ID], out[i].quantity)
 	}
 	if guest {
 		drafts := make([]RequestLineDraft, 0, len(out))
@@ -429,11 +380,7 @@ func openShipOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 func shipDraftOf(pointID pgtype.UUID, d ShipOrderDraft) map[string]any {
 	lines := make([]map[string]any, 0, len(d.Lines))
 	for _, l := range d.Lines {
-		line := map[string]any{"product_id": l.ProductID, "quantity": l.Quantity, "unit": l.Unit}
-		if l.FromStock != "" {
-			line["from_stock"] = l.FromStock
-		}
-		lines = append(lines, line)
+		lines = append(lines, map[string]any{"product_id": l.ProductID, "quantity": l.Quantity, "unit": l.Unit})
 	}
 	out := map[string]any{"point_id": pointID, "type": OrderTypeShipment,
 		"needed_on": dateOf(d.NeededOn).Format(time.DateOnly), "lines": lines}
@@ -459,9 +406,9 @@ func orderTypes(shipments bool) []string {
 }
 
 // readShipmentOrder answers an order to ship: for whom, the day needed, the comment and per line what was
-// asked when it came from a request, the quantity, from stock and to make; what leaves stock to make the
-// rest, short ones first, for an open one; and what it brings: a guest's sum to pay, and a point's sum at
-// internal prices only with point.prices.view. Costs as for an order to stock.
+// asked when it came from a request, the quantity and, while it is open, what is missing; what leaves stock to
+// make what is not ready, short ones first, for an open one; and what it brings: a guest's sum to pay, and a
+// point's sum at internal prices only with point.prices.view. What it cost is known once it is completed.
 func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, pointID, orderID pgtype.UUID,
 	day time.Time) (Order, error) {
 	o, err := q.GetOrder(ctx, db.GetOrderParams{ID: orderID, PointID: pointID, Types: []string{OrderTypeShipment}})
@@ -485,66 +432,58 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 	if err != nil {
 		return Order{}, err
 	}
-	toMake := map[pgtype.UUID]decimal.Decimal{}
 	missing := map[pgtype.UUID]decimal.Decimal{}
-	fromStockOf := map[pgtype.UUID]decimal.Decimal{}
-	hasRecipe := map[pgtype.UUID]bool{}
-	ids := make([]pgtype.UUID, 0, len(lines))
-	for _, l := range lines {
-		ids = append(ids, l.ProductID)
-	}
-	making, err := catalogue.MakingAt(ctx, q, ids, pointID, pgtype.Date{Time: day, Valid: true})
-	if err != nil {
-		return Order{}, err
-	}
-	for _, id := range ids {
-		_, hasRecipe[id] = making.Recipe(id)
-	}
-	planned := make([]db.OrderLinesRow, 0, len(lines))
-	for _, l := range lines {
-		quantity, err := parseDec(l.Quantity)
+	var ready map[pgtype.UUID]decimal.Decimal
+	if o.Status == OrderOpen {
+		ids := make([]pgtype.UUID, 0, len(lines))
+		for _, l := range lines {
+			ids = append(ids, l.ProductID)
+		}
+		on := pgtype.Date{Time: day, Valid: true}
+		making, err := catalogue.MakingAt(ctx, q, ids, pointID, on)
 		if err != nil {
 			return Order{}, err
 		}
-		fromStock := decimal.Zero
-		if l.FromStock != "" {
-			if fromStock, err = parseDec(l.FromStock); err != nil {
+		if o.Customer != CustomerGuest {
+			if ready, err = readyOf(ctx, q, pointID, orderID); err != nil {
 				return Order{}, err
 			}
 		}
-		fromStockOf[l.ProductID] = fromStock
-		// A product without a recipe is never made: what is not from stock is missing (#954).
-		if hasRecipe[l.ProductID] {
-			toMake[l.ProductID] = quantity.Sub(fromStock)
-		} else {
-			missing[l.ProductID] = quantity.Sub(fromStock)
+		toMake := map[pgtype.UUID]decimal.Decimal{}
+		for _, l := range lines {
+			toMake[l.ProductID] = decimal.Zero
+			if o.Customer == CustomerGuest {
+				// A guest's order takes the product itself.
+				continue
+			}
+			quantity, err := parseDec(l.Quantity)
+			if err != nil {
+				return Order{}, err
+			}
+			// A product without a recipe is never made: what is not ready is missing (#954).
+			if _, ok := making.Recipe(l.ProductID); ok {
+				toMake[l.ProductID] = quantity.Sub(ready[l.ProductID])
+			} else {
+				missing[l.ProductID] = quantity.Sub(ready[l.ProductID])
+			}
 		}
-		planned = append(planned, l)
-	}
-	if o.Status == OrderOpen {
 		// What leaves stock to make the rest, worked through line by line.
-		est, err := estimateOrder(ctx, q, out, planned, pointID, pgtype.Date{Time: day, Valid: true}, toMake, prices)
-		if err != nil {
+		if out, err = estimateOrder(ctx, q, out, lines, pointID, on, toMake, ready, false); err != nil {
 			return Order{}, err
 		}
-		out = est
 	} else {
 		for _, l := range lines {
 			out.Lines = append(out.Lines, OrderLine{ProductID: l.ProductID, Name: l.Name, BaseUnit: l.BaseUnit})
 		}
 	}
-	// The lines of an order to ship: asked, quantity, from stock, to make, missing, and a guest's price.
+	// The lines of an order to ship: asked, quantity, missing, and a guest's price.
 	for i, l := range lines {
 		quantity, _ := parseDec(l.Quantity)
 		line := &out.Lines[i]
 		line.Planned, line.Made = quantity.StringFixed(4), ""
-		if !hasRecipe[l.ProductID] {
-			// Nothing of it is made: no cost of making.
-			line.UnitCost, line.Cost = "", ""
+		if o.Status == OrderOpen {
+			line.Missing = missing[l.ProductID].StringFixed(4)
 		}
-		line.FromStock = fromStockOf[l.ProductID].StringFixed(4)
-		line.ToMake = toMake[l.ProductID].StringFixed(4)
-		line.Missing = missing[l.ProductID].StringFixed(4)
 		if a, ok := asked[l.ProductID]; ok {
 			line.Asked = a.StringFixed(4)
 		}
@@ -616,7 +555,7 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 		}
 		return out, nil
 	}
-	if err := brings(ctx, q, &out, lines, pointID, day, prices); err != nil {
+	if err := brings(ctx, q, &out, lines, ready, pointID, day, prices); err != nil {
 		return Order{}, err
 	}
 	return out, nil
@@ -663,9 +602,9 @@ func askedOf(ctx context.Context, q *db.Queries, requestID pgtype.UUID) (map[pgt
 
 // brings fills what an order to ship brings: for a guest the sum to pay, its stored total; for a point,
 // with point.prices.view, each line at the internal price in force at the point on day, or at its
-// material cost when it has none, empty while one has neither.
-func brings(ctx context.Context, q *db.Queries, out *Order, lines []db.OrderLinesRow, pointID pgtype.UUID,
-	day time.Time, prices bool) error {
+// material cost when it has none, empty while one has neither. ready is how much of each product is ready goods.
+func brings(ctx context.Context, q *db.Queries, out *Order, lines []db.OrderLinesRow,
+	ready map[pgtype.UUID]decimal.Decimal, pointID pgtype.UUID, day time.Time, prices bool) error {
 	if out.Customer == CustomerGuest {
 		total := decimal.Zero
 		if out.DeliveryPrice != "" {
@@ -719,20 +658,14 @@ func brings(ctx context.Context, q *db.Queries, out *Order, lines []db.OrderLine
 		if err != nil {
 			return err
 		}
-		fromStock := decimal.Zero
-		if l.FromStock != "" {
-			if fromStock, err = parseDec(l.FromStock); err != nil {
-				return err
-			}
-		}
-		// What is taken from stock goes at the internal price its batches carry, or at their cost.
-		taken, err := batchWorth(ctx, q, pointID, l.ProductID, fromStock)
+		// Ready goods go at the internal price their batches carry, or at their cost.
+		taken, err := batchWorth(ctx, q, pointID, l.ProductID, ready[l.ProductID])
 		if err != nil {
 			return err
 		}
 		total = total.Add(taken)
 		// What is made comes in at the internal price of the moment, or at its material cost.
-		toMake := quantity.Sub(fromStock)
+		toMake := quantity.Sub(ready[l.ProductID])
 		if !toMake.IsPositive() {
 			continue
 		}
@@ -798,9 +731,9 @@ func fixed2(v string) string {
 }
 
 // shipmentSummary fills an order to ship as the list shows it: for whom, the day needed, per line what was
-// asked, the quantity, from stock and to make, and what it brings, as readShipmentOrder answers them.
+// asked, the quantity, and what it brings, as readShipmentOrder answers them. ready is as brings takes it.
 func shipmentSummary(ctx context.Context, q *db.Queries, o OrderSummary, r db.PointOrdersRow,
-	lines []db.OrderLinesRow, pointID pgtype.UUID, day time.Time, prices bool) (OrderSummary, error) {
+	lines []db.OrderLinesRow, ready map[pgtype.UUID]decimal.Decimal, pointID pgtype.UUID, day time.Time, prices bool) (OrderSummary, error) {
 	o.Type, o.Customer, o.CustomerPointID, o.CustomerPointName = r.Type, r.Customer, r.CustomerPointID,
 		r.CustomerPointName
 	o.GuestName, o.RequestID = r.GuestName, r.RequestID
@@ -817,14 +750,7 @@ func shipmentSummary(ctx context.Context, q *db.Queries, o OrderSummary, r db.Po
 		if err != nil {
 			return OrderSummary{}, err
 		}
-		fromStock := decimal.Zero
-		if l.FromStock != "" {
-			if fromStock, err = parseDec(l.FromStock); err != nil {
-				return OrderSummary{}, err
-			}
-		}
-		line := OrderLine{ProductID: l.ProductID, Name: l.Name, BaseUnit: l.BaseUnit, Planned: quantity.StringFixed(4),
-			FromStock: fromStock.StringFixed(4), ToMake: quantity.Sub(fromStock).StringFixed(4)}
+		line := OrderLine{ProductID: l.ProductID, Name: l.Name, BaseUnit: l.BaseUnit, Planned: quantity.StringFixed(4)}
 		if a, ok := asked[l.ProductID]; ok {
 			line.Asked = a.StringFixed(4)
 		}
@@ -869,7 +795,7 @@ func shipmentSummary(ctx context.Context, q *db.Queries, o OrderSummary, r db.Po
 		}
 		return o, nil
 	}
-	if err := brings(ctx, q, &head, lines, pointID, day, prices); err != nil {
+	if err := brings(ctx, q, &head, lines, ready, pointID, day, prices); err != nil {
 		return OrderSummary{}, err
 	}
 	o.Brings = head.Brings

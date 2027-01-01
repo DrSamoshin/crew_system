@@ -54,7 +54,7 @@ func TestAnOrderToShipOpensAndIsReadAndListed(t *testing.T) {
 	}
 	needed := day("2026-12-29")
 
-	// For a point: what is available is proposed from stock, the rest is made; a short ingredient warns.
+	// For a point: it says what is to be handed over and nothing more; a short ingredient warns.
 	o, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: uuid(t, soho), NeededOn: needed,
 		Comment: "Back door", Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "30", Unit: "pcs"},
 			{ProductID: flour, Quantity: "0.5", Unit: "kg"}}}, now)
@@ -66,23 +66,21 @@ func TestAnOrderToShipOpensAndIsReadAndListed(t *testing.T) {
 		o.Comment != "Back door" || o.Day.Format(time.DateOnly) != "2026-12-27" {
 		t.Errorf("the order = %+v", o)
 	}
-	if len(o.Lines) != 2 || o.Lines[0].Planned != "30.0000" || o.Lines[0].FromStock != "10.0000" ||
-		o.Lines[0].ToMake != "20.0000" || o.Lines[1].Planned != "500.0000" || o.Lines[1].FromStock != "500.0000" ||
-		o.Lines[1].ToMake != "0.0000" || o.Lines[0].Made != "" || o.Lines[0].Asked != "" ||
+	if len(o.Lines) != 2 || o.Lines[0].Planned != "30.0000" || o.Lines[1].Planned != "500.0000" || o.Lines[0].Made != "" || o.Lines[0].Asked != "" ||
 		o.Lines[0].Missing != "0.0000" || o.Lines[1].Missing != "0.0000" {
 		t.Errorf("the lines = %+v", o.Lines)
 	}
 	if len(o.Ingredients) != 1 || o.Ingredients[0].Leaves != "2000.0000" || !o.Ingredients[0].Short {
 		t.Errorf("the ingredients = %+v", o.Ingredients)
 	}
-	// What it brings: from stock at the cost of its batches, which carry no internal price — 10 croissants and
+	// What it brings: what is ready at the cost of its batches, which carry no internal price — 10 croissants and
 	// 500 g of flour at 0.002 — and what is made at the internal price, 20 × 0.50; flour's internal price
-	// counts for nothing, it is all from stock.
+	// counts for nothing, it is all ready.
 	if o.Brings != "11.02" {
 		t.Errorf("a point's order brings %q, want 11.02", o.Brings)
 	}
-	if o.Lines[0].UnitCost == "" || o.Lines[1].Cost != "" || o.Lines[1].UnitCost != "" {
-		t.Errorf("the costs of the lines = %+v", o.Lines)
+	if o.Cost != "" || o.Lines[0].UnitCost != "" || o.Lines[0].Cost != "" {
+		t.Errorf("an open order says what it cost: %+v", o)
 	}
 	// Nothing left stock.
 	if got := stockOf(t, pool, point, croissant); got != "0.002000×10.0000" {
@@ -92,7 +90,7 @@ func TestAnOrderToShipOpensAndIsReadAndListed(t *testing.T) {
 	// For a guest: the external prices kept on the lines, the sum to pay with the delivery price.
 	g, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{Guest: &Guest{Name: "Ana", Phone: "+370600",
 		Address: "Mira 1", DeliveryPrice: "3.5"}, NeededOn: needed, Lines: []ShipLineDraft{
-		{ProductID: croissant, Quantity: "5", Unit: "pcs", FromStock: "0"},
+		{ProductID: croissant, Quantity: "5", Unit: "pcs"},
 		{ProductID: flour, Quantity: "500", Unit: "g"}}}, now)
 	if err != nil {
 		t.Fatalf("for a guest: %v", err)
@@ -101,8 +99,7 @@ func TestAnOrderToShipOpensAndIsReadAndListed(t *testing.T) {
 		g.GuestAddress != "Mira 1" || g.DeliveryPrice != "3.50" || g.Brings != "17.10" {
 		t.Errorf("the guest's order = %+v", g)
 	}
-	if g.Lines[0].UnitPrice != "2.60" || g.Lines[0].Total != "13.00" || g.Lines[0].FromStock != "0.0000" ||
-		g.Lines[0].ToMake != "5.0000" || g.Lines[1].UnitPrice != "1.20" || g.Lines[1].Total != "0.60" {
+	if g.Lines[0].UnitPrice != "2.60" || g.Lines[0].Total != "13.00" || g.Lines[1].UnitPrice != "1.20" || g.Lines[1].Total != "0.60" {
 		t.Errorf("the guest's lines = %+v", g.Lines)
 	}
 
@@ -131,25 +128,12 @@ func TestAnOrderToShipOpensAndIsReadAndListed(t *testing.T) {
 		"no line": {point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed}, ErrOrderNoLines},
 		"not kept in stock": {point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed, Lines: []ShipLineDraft{
 			{ProductID: productID(t, pool, "Cappuccino"), Quantity: "1", Unit: "pcs"}}}, ErrRequestProduct},
-		"more from stock than available": {point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
-			Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "30", Unit: "pcs", FromStock: "11"}}},
-			ErrOrderFromStock},
-		"more from stock than the quantity": {point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
-			Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "3", Unit: "pcs", FromStock: "4"}}},
-			ErrOrderFromStock},
 		"a product twice": {point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
 			Lines: []ShipLineDraft{line[0], line[0]}}, ErrOrderProductTwice},
 	} {
 		if _, err := OpenShipmentOrder(ctx, pool, s, c.point, c.d, now); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
-	}
-	_, err = OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
-		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "30", Unit: "pcs", FromStock: "11"}}}, now)
-	var named *FromStockError
-	if !errors.As(err, &named) || len(named.Products) != 1 || named.Products[0].Name != "Croissant" ||
-		named.Products[0].Available != "10.0000" {
-		t.Errorf("the refusal names = %+v %v", named, err)
 	}
 	if _, err := OpenShipmentOrder(ctx, pool, reader, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
 		Lines: line}, now); err == nil {
@@ -158,7 +142,7 @@ func TestAnOrderToShipOpensAndIsReadAndListed(t *testing.T) {
 
 	// Read: without prices.view a point's order brings nothing seen, a guest's is seen by everybody.
 	if got, err := ReadOrder(ctx, pool, reader, point, o.ID, nil, true, now); err != nil || got.Brings != "" ||
-		got.Lines[0].FromStock != "10.0000" || got.Type != OrderTypeShipment {
+		got.Lines[0].Planned != "30.0000" || got.Type != OrderTypeShipment {
 		t.Errorf("read without prices.view = %+v %v", got, err)
 	}
 	if got, err := ReadOrder(ctx, pool, reader, point, g.ID, nil, true, now); err != nil || got.Brings != "17.10" {
@@ -195,7 +179,7 @@ func TestAnOrderToShipOpensAndIsReadAndListed(t *testing.T) {
 	list, err := Orders(ctx, pool, s, point, "", "", true, now)
 	if err != nil || len(list) != 3 || list[0].Type != OrderTypeToStock || list[1].Type != OrderTypeShipment ||
 		list[1].Brings != "17.10" || list[1].GuestName != "Ana" || list[2].CustomerPointName != "Soho" ||
-		list[2].Brings != "11.02" || list[2].Lines[0].Asked != "25.0000" || list[2].Lines[0].ToMake != "20.0000" ||
+		list[2].Brings != "11.02" || list[2].Lines[0].Asked != "25.0000" || list[2].Lines[0].Planned != "30.0000" ||
 		list[2].NeededOn == nil {
 		t.Errorf("the list = %+v %v", list, err)
 	}

@@ -5069,7 +5069,7 @@ paths:
           description: >-
             Of one type; all types when absent. With the shipments feature
             orders to ship are listed too, with for whom, the day needed, per
-            line what was asked, from stock and to make, and what it brings;
+            line what was asked, and what it brings;
             without it shipment lists none
           schema:
             type: string
@@ -5109,9 +5109,9 @@ paths:
         to ship at a point with the order type Shipment, on its today: for
         another open point of the organisation (customer_point_id) or for a
         guest (guest), exactly one, the day it is needed, a comment and lines
-        of shown products kept in stock, each with what is from stock — all
-        that is available when absent, never above what is available or the
-        quantity; of a product without a recipe the rest is missing. A guest's line
+        of shown products kept in stock: what is to be handed over and nothing
+        more (#1365). What of it is ready and what is made is counted; of a
+        product without a recipe the rest is missing. A guest's line
         keeps the external price at the point today. date and made are not
         taken. An ingredient short is a warning in the answer, not a refusal.
         See docs/operations/selling/order.md#from-a-request-or-without-one.
@@ -5152,7 +5152,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. For an order to ship: the point does not have the order type Shipment, a product is not a shown one kept in stock, has no external price at the point for a guest, or takes from stock more than is available or than its quantity, each named with what is available (`products`); of a product without a recipe the rest is missing and does not refuse it (#954). Codes: `order_not_shipment`, `request_product`, `request_no_price`, `order_from_stock`. With the sales feature an order to ship is for another point only: a delivery is written in Sales (#1124). Code: `order_guest_in_sales`
+            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. For an order to ship: the point does not have the order type Shipment, a product is not a shown one kept in stock, or has no external price at the point for a guest; of a product without a recipe the rest is missing and does not refuse it (#954). Codes: `order_not_shipment`, `request_product`, `request_no_price`. With the sales feature an order to ship is for another point only: a delivery is written in Sales (#1124). Code: `order_guest_in_sales`
           content:
             application/json:
               schema:
@@ -5226,15 +5226,14 @@ paths:
           $ref: "#/components/responses/Failure"
     put:
       operationId: changeOrder
-      summary: Changes an open order, its type included
+      summary: Changes an open order
       description: >-
         Needs point.stock.edit at the point; the shipments feature (#925).
-        Until it is completed an open order changes its type among those the
-        point works with, for whom, the day needed, the comment and its lines,
-        each checked as openOrder checks a new one; the order itself is left
-        out of the reserve its lines are checked against, and the reserve
-        follows at once. To stock takes only lines, drops from_stock and is
-        the point's own; to ship asks for whom. A guest's line of a product
+        Until it is completed an open order to ship changes for whom, the day
+        needed, the comment and its lines, one to stock its lines, each checked
+        as openOrder checks a new one; the reserve follows at once. The type is
+        sent as it is: an order to ship is not made one to stock, nor the other
+        way (#1365). A guest's line of a product
         the order already priced keeps its price. The request it came from is
         never changed. It answers the order as getOrder does and is recorded
         in the audit log. See
@@ -5284,11 +5283,11 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The order is not open, or as openOrder answers for the type given.
-            Codes: `order_not_open`, `order_not_to_stock`, `order_not_shipment`,
+            The order is not open or is of another type, or as openOrder answers
+            for the type given. Codes: `order_not_open`, `order_not_to_stock`, `order_not_shipment`,
             `order_product`, `order_product_twice`, `request_product`,
-            `request_no_price`, `order_from_stock`, `stock_before_count`,
-            `order_guest_in_sales`
+            `request_no_price`, `stock_before_count`, `order_guest_in_sales`,
+            `order_type_fixed`
           content:
             application/json:
               schema:
@@ -5369,15 +5368,17 @@ paths:
         short (`short`). It sets completed_at and is recorded in the audit log.
         See docs/operations/selling/order.md#an-order-to-stock.
         With the shipments feature (#926) an open order to ship is completed
-        too, in one act on the point's day (completed_on): line by line what is
-        to make is made by recipe, then all its goods leave stock by batches at
+        too, in one act on the point's day (completed_on): ready goods leave
+        first, as many as an order for a point holds and the point has beside
+        what orders opened earlier reserved, the rest is made by recipe
+        (#1365), and all its goods leave stock by batches at
         cost — transfer_out for a point, sale for a guest. A guest's order needs
         payment_method and gets its total, the sum of rounded lines with the
         delivery price; for a point no method is taken, each line's total is
         the internal price of the batches it took (their cost where there is
         none) and the order's total their sum. It creates the order's
         shipment, ready, with exactly its lines. Refused, each line named,
-        while what a line takes from stock is not on hand; an ingredient short
+        while a product without a recipe is missing; an ingredient short
         only warns. See docs/operations/selling/order.md#completing-an-order.
       security:
         - bearer: []
@@ -5422,7 +5423,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The order is not open, the point no longer works to stock, a product is not on the order or is given twice, or a product or ingredient of it was counted after its day, named with that day (`date`). Codes: `order_not_open`, `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. An order to ship whose lines take from stock more than is on hand, each named with what it takes and what is there (`products`): `order_not_on_hand`. An order to ship with a product without a recipe not all from stock, each named with what is missing (`products`): `order_missing`
+            The order is not open, the point no longer works to stock, a product is not on the order or is given twice, or a product or ingredient of it was counted after its day, named with that day (`date`). Codes: `order_not_open`, `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. An order to ship with a product without a recipe that is not all there, each named with what is missing (`products`): `order_missing`
           content:
             application/json:
               schema:
@@ -5917,7 +5918,7 @@ paths:
           description: >-
             The request is not accepted or has a live order, or as
             acceptRequest answers. Codes: `request_ordered`,
-            `order_not_shipment`, `order_customer`, `order_from_stock`
+            `order_not_shipment`, `order_customer`
           content:
             application/json:
               schema:
@@ -5985,18 +5986,18 @@ paths:
   /v1/orgs/{org_id}/stock/points/{point_id}/to-make:
     get:
       operationId: getToMake
-      summary: What a point has to make for a day
+      summary: What is ordered from a point for a day
       description: >-
         Needs point.stock.view at the point; the shipments feature. At a point
         with the order type Shipment or To stock. Calculated, never entered,
-        from the point's open orders (#928): for the day — the point's today
-        when not given — each product of the orders to ship needed that day
-        and the orders to stock of that day, by name, with what they hold in
-        all, the part from stock, what is to make, and what is missing of a
-        product without a recipe — to buy, not to make — in the base unit;
-        and the orders it comes from: number, type, for whom and how much. It
-        opens no order and starts none. See
-        docs/operations/transfers/requests.md#what-a-point-has-to-make.
+        from the point's open orders (#1365): for the day — the point's today
+        when not given — each product the orders for guests and for other
+        points hold, by name, with how much in all, in the base unit, and the
+        orders it comes from: number, type, for whom and how much. An order
+        stands on the day it is needed, or on the day it was written when none
+        is said. It does not say how many to make, and orders to stock are not
+        in it. See
+        docs/operations/transfers/requests.md#what-is-ordered-from-a-point.
       security:
         - bearer: []
       parameters:
@@ -6011,7 +6012,7 @@ paths:
             format: date
       responses:
         "200":
-          description: What the point has to make
+          description: What is ordered from the point
           content:
             application/json:
               schema:
@@ -13718,8 +13719,10 @@ components:
         reserved:
           type: string
           description: >-
-            What the open orders of the point reserve — what they take from
-            stock and, by recipe, the ingredients of what they have to make —
+            What the open orders of the point reserve, the one opened earlier
+            first — of an order for another point the ready goods that are
+            free and by recipe the ingredients of the rest, of a guest's the
+            product itself when it is kept in stock, all of it (#1365) —
             with the shipments feature; without it what open shipments from
             the point hold, zero until shipments exist. See
             docs/operations/stock/balances.md#on-hand-reserved-available
@@ -14691,17 +14694,7 @@ components:
             $ref: "#/components/schemas/ToMakeProduct"
     ToMakeProduct:
       type: object
-      required:
-        [
-          product_id,
-          name,
-          base_unit,
-          quantity,
-          from_stock,
-          to_make,
-          missing,
-          orders,
-        ]
+      required: [product_id, name, base_unit, quantity, orders]
       properties:
         product_id:
           type: string
@@ -14714,24 +14707,13 @@ components:
         quantity:
           type: string
           description: What the open orders hold in all, in the base unit, four decimals
-        from_stock:
-          type: string
-          description: The part of it from stock, four decimals; none for an order to stock
-        to_make:
-          type: string
-          description: What is to make, four decimals; none for a product without a recipe
-        missing:
-          type: string
-          description: >-
-            Of a product without a recipe, what is not from stock: it is bought,
-            not made; four decimals
         orders:
           type: array
           items:
             $ref: "#/components/schemas/ToMakeOrder"
     ToMakeOrder:
       type: object
-      required: [order_id, number, type, quantity, from_stock, to_make, missing]
+      required: [order_id, number, type, customer, quantity]
       properties:
         order_id:
           type: string
@@ -14740,27 +14722,18 @@ components:
           type: integer
         type:
           type: string
-          enum: [shipment, to_stock]
+          enum: [on_site, takeaway, shipment]
         customer:
           type: string
           enum: [point, guest]
-          description: For whom an order to ship is; absent for an order to stock
         customer_point:
           $ref: "#/components/schemas/NamedCard"
         guest_name:
           type: string
+          description: Of a delivery
         quantity:
           type: string
           description: In the base unit, four decimals
-        from_stock:
-          type: string
-          description: Four decimals
-        to_make:
-          type: string
-          description: Four decimals
-        missing:
-          type: string
-          description: Four decimals
     RequestList:
       type: object
       required: [requests]
@@ -15257,8 +15230,8 @@ components:
         from_stock:
           type: string
           description: >-
-            What the line takes from stock, in the base unit, four decimals;
-            absent when it takes nothing. It does not
+            What the line takes of the product itself, in the base unit, four
+            decimals: all of a product kept in stock; absent for any other. It does not
             shrink with refunds: goods come back into stock only up to it, less
             what refunds already brought back
     SaleDelivery:
@@ -15591,12 +15564,6 @@ components:
         unit:
           type: string
           enum: [g, kg, ml, l, pcs]
-        from_stock:
-          type: string
-          description: >-
-            Of an order to ship: how much of the quantity is from stock, zero or
-            more, in the unit given; all that is available, up to the quantity,
-            when absent
     OrderGuest:
       type: object
       required: [name, phone, address, delivery_price]
@@ -15724,27 +15691,24 @@ components:
           type: string
           description: >-
             The material cost of one kilogram, litre or piece, two decimals; with
-            point.prices.view, absent while an ingredient has no price
+            point.prices.view, absent while an ingredient has no price and of
+            an open order to ship
         cost:
           type: string
-          description: The material cost of the line, two decimals; with point.prices.view
+          description: >-
+            The material cost of the line, two decimals; with point.prices.view,
+            absent of an open order to ship
         asked:
           type: string
           description: >-
             Of an order to ship from a request, what the request asked of the
             product, in the base unit, four decimals
-        from_stock:
-          type: string
-          description: Of an order to ship, how much of planned is from stock, four decimals
-        to_make:
-          type: string
-          description: Of an order to ship, what is left to make, four decimals
         missing:
           type: string
           description: >-
-            Of an order to ship, what is not from stock of a product without a
-            recipe: it has to be bought, and the order is not completed while
-            it is above zero; four decimals (#954)
+            Of an open order to ship, how much there is not enough of a product
+            without a recipe: it has to be bought, and the order is not
+            completed while it is above zero; four decimals (#954)
         unit_price:
           type: string
           description: >-
@@ -15828,7 +15792,7 @@ components:
           type: string
           description: >-
             The total, two decimals; with point.prices.view, absent while an
-            ingredient has no price
+            ingredient has no price and of an open order to ship
         unpriced:
           type: array
           description: The ingredients with no price at the point; with point.prices.view
@@ -17873,8 +17837,7 @@ components:
         equipment_after_closing, `products` (each with id and name) for
         stock_after_closing, count_price_missing, order_counted, order_made_gone, conversion_counted and
         product_consumable_goes_with, `recipes` (each with id and name) for product_consumable_in_recipes, `products` (each
-        with id, name and available) for order_from_stock, conversion_available and conversion_gone, `products` (each
-        with id, name, from_stock and on_hand) for order_not_on_hand, `products` (each
+        with id, name and available) for conversion_available and conversion_gone, `products` (each
         with id, name and missing) for order_missing, `last_day` (YYYY-MM-DD, the day before the
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
         date the request meets) for equipment_move_date,
@@ -18047,8 +18010,7 @@ components:
         - order_not_to_stock
         - order_not_shipment
         - order_customer
-        - order_from_stock
-        - order_not_on_hand
+        - order_type_fixed
         - order_missing
         - to_make_point
         - order_not_shipped_again

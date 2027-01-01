@@ -34,27 +34,19 @@ func TestAProductWithoutARecipeIsMissing(t *testing.T) {
 	supply("1000")
 	needed := day("2026-12-29")
 
-	// Asked above what is available, it is not refused: all that is available is from stock, the rest missing,
-	// and only what is from stock is reserved.
+	// Asked above what is available, it is not refused: the rest is missing, and only what is there is reserved.
 	o, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
 		Lines: []ShipLineDraft{{ProductID: flour, Quantity: "2", Unit: "kg"}}}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l := o.Lines[0]; l.FromStock != "1000.0000" || l.Missing != "1000.0000" || l.ToMake != "0.0000" {
+	if l := o.Lines[0]; l.Planned != "2000.0000" || l.Missing != "1000.0000" {
 		t.Errorf("the line = %+v", l)
 	}
 	if page, err := ProductAtPoint(ctx, pool, s, point, flour, now); err != nil || page.Reserved != "1000.0000" ||
 		page.Available != "0.0000" {
 		t.Errorf("flour at Mira = %+v %v", page, err)
 	}
-	// From stock is still never above what is available.
-	if _, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
-		Lines: []ShipLineDraft{{ProductID: flour, Quantity: "2", Unit: "kg", FromStock: "0.5"}}}, now); !errors.Is(err,
-		ErrOrderFromStock) {
-		t.Errorf("more from stock than available: %v", err)
-	}
-
 	// Completing is refused while anything is missing, the line named.
 	_, err = CompleteOrder(ctx, pool, s, point, o.ID, nil, "", true, now)
 	var named *MissingError
@@ -63,16 +55,16 @@ func TestAProductWithoutARecipeIsMissing(t *testing.T) {
 		t.Errorf("completed while missing: %+v %v", named, err)
 	}
 	// Changing it is not refused either: asked for more, the rest is missing.
-	ship := func(quantity, fromStock string) OrderChangeDraft {
+	ship := func(quantity string) OrderChangeDraft {
 		return OrderChangeDraft{Type: OrderTypeShipment, Ship: ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
-			Lines: []ShipLineDraft{{ProductID: flour, Quantity: quantity, Unit: "kg", FromStock: fromStock}}}}
+			Lines: []ShipLineDraft{{ProductID: flour, Quantity: quantity, Unit: "kg"}}}}
 	}
-	changed, err := ChangeOrder(ctx, pool, s, point, o.ID, ship("3", ""), now)
-	if err != nil || changed.Lines[0].FromStock != "1000.0000" || changed.Lines[0].Missing != "2000.0000" {
+	changed, err := ChangeOrder(ctx, pool, s, point, o.ID, ship("3"), now)
+	if err != nil || changed.Lines[0].Missing != "2000.0000" {
 		t.Fatalf("changed to more = %+v %v", changed, err)
 	}
-	// Lowered to what is from stock, it goes through.
-	changed, err = ChangeOrder(ctx, pool, s, point, o.ID, ship("1", ""), now)
+	// Lowered to what there is, it goes through.
+	changed, err = ChangeOrder(ctx, pool, s, point, o.ID, ship("1"), now)
 	if err != nil || changed.Lines[0].Missing != "0.0000" {
 		t.Fatalf("changed to what there is = %+v %v", changed, err)
 	}
@@ -80,7 +72,7 @@ func TestAProductWithoutARecipeIsMissing(t *testing.T) {
 		done.Status != OrderCompleted {
 		t.Errorf("completed when lowered = %+v %v", done, err)
 	}
-	// Or bought and taken from stock.
+	// Or bought: nothing is missing any more, with no change of the order.
 	supply("500")
 	o, err = OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
 		Lines: []ShipLineDraft{{ProductID: flour, Quantity: "1", Unit: "kg"}}}, now)
@@ -88,9 +80,9 @@ func TestAProductWithoutARecipeIsMissing(t *testing.T) {
 		t.Fatalf("a second order = %+v %v", o, err)
 	}
 	supply("500")
-	changed, err = ChangeOrder(ctx, pool, s, point, o.ID, ship("1", "1"), now)
-	if err != nil || changed.Lines[0].Missing != "0.0000" || changed.Lines[0].FromStock != "1000.0000" {
-		t.Fatalf("taken from stock = %+v %v", changed, err)
+	bought, err := ReadOrder(ctx, pool, s, point, o.ID, nil, true, now)
+	if err != nil || bought.Lines[0].Missing != "0.0000" {
+		t.Fatalf("once bought = %+v %v", bought, err)
 	}
 	if done, err := CompleteOrder(ctx, pool, s, point, o.ID, nil, "", true, now); err != nil ||
 		done.Status != OrderCompleted {
@@ -108,7 +100,7 @@ func TestAProductWithoutARecipeIsMissing(t *testing.T) {
 		t.Fatalf("accepted = %+v %v", accepted, err)
 	}
 	order, err := ReadOrder(ctx, pool, s, point, accepted.OrderID, nil, true, now)
-	if err != nil || order.Lines[0].FromStock != "0.0000" || order.Lines[0].Missing != "5000.0000" {
+	if err != nil || order.Lines[0].Missing != "5000.0000" {
 		t.Errorf("the request's order = %+v %v", order, err)
 	}
 

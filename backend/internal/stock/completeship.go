@@ -20,20 +20,22 @@ import (
 )
 
 // Completing an order to ship (#926, the shipments feature): one act on the point's day, its completed_on.
-// The lines are worked through in their order: what is to make is made by recipe (used, made), then all its
-// goods leave stock by batches at cost — transfer_out for a point, sale for a guest, with the order. A guest's
-// order records how it was paid and its total, the sum of rounded lines with the delivery price; for another
+// Ready goods leave first, as many as an order for a point holds and the point has beside what orders opened
+// earlier reserved (#1365); the lines are worked through in their order: the rest is made by recipe (used,
+// made), then all its goods leave stock by batches at cost — transfer_out for a point, sale for a guest, with
+// the order. A guest's order takes its products themselves,
+// records how it was paid and its total, the sum of rounded lines with the delivery price; for another
 // point nobody pays, and each line's total is the internal price of the batches it took, their cost where
 // there is none, the order's total their sum. It creates the order's shipment, ready, with exactly its lines.
-// It is refused while a product without a recipe is missing (#954) or what a line takes from stock is not
-// on hand; an ingredient short only warns. See
+// An order for a point is refused while a product without a recipe is missing (#954); an ingredient short only
+// warns. See
 // docs/operations/selling/order.md#completing-an-order and #between-points-nobody-pays.
 
 // ErrOrderMissing is the reason of a MissingError.
 var ErrOrderMissing = errors.New("stock: a product without a recipe is missing; the order is not completed")
 
-// MissingError refuses completing an order to ship while a line of a product without a recipe is not all
-// from stock (#954): the rest is missing and has to be bought; each line named with what is missing.
+// MissingError refuses completing an order to ship while there is not enough of a product without a recipe
+// (#954): the rest is missing and has to be bought; each line named with what is missing.
 type MissingError struct {
 	Products []MissingProduct
 }
@@ -57,36 +59,6 @@ func (e *MissingError) Unwrap() error { return ErrOrderMissing }
 
 // Params are the error's parameters for the answer with a code: the lines in the way.
 func (e *MissingError) Params() map[string]any { return map[string]any{"products": e.Products} }
-
-// ErrOrderNotOnHand is the reason of a NotOnHandError.
-var ErrOrderNotOnHand = errors.New("stock: what a line takes from stock is not all on hand; the order is not completed")
-
-// NotOnHandError refuses completing an order to ship while lines take from stock more than is on hand, each
-// line's product named with what it takes and what is there.
-type NotOnHandError struct {
-	Products []NotOnHandProduct
-}
-
-// NotOnHandProduct is a line a NotOnHandError names.
-type NotOnHandProduct struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	FromStock string `json:"from_stock"`
-	OnHand    string `json:"on_hand"`
-}
-
-func (e *NotOnHandError) Error() string {
-	names := make([]string, 0, len(e.Products))
-	for _, p := range e.Products {
-		names = append(names, p.Name)
-	}
-	return fmt.Sprintf("%s: %s", ErrOrderNotOnHand, strings.Join(names, "; "))
-}
-
-func (e *NotOnHandError) Unwrap() error { return ErrOrderNotOnHand }
-
-// Params are the error's parameters for the answer with a code: the lines in the way.
-func (e *NotOnHandError) Params() map[string]any { return map[string]any{"products": e.Products} }
 
 // completeShipmentOrder completes an open order to ship of the point with a guest's payment method; it
 // answers the ingredients that went short.
@@ -115,63 +87,30 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the lines: %w", err)
 	}
-	fromStock := make([]decimal.Decimal, len(lines))
 	products := make([]pgtype.UUID, 0, len(lines))
-	for i, l := range lines {
-		products = append(products, l.ProductID)
-		if l.FromStock != "" {
-			if fromStock[i], err = parseDec(l.FromStock); err != nil {
-				return nil, err
-			}
+	ordered := make([]orderLine, 0, len(lines))
+	for _, l := range lines {
+		quantity, err := parseDec(l.Quantity)
+		if err != nil {
+			return nil, err
 		}
+		products = append(products, l.ProductID)
+		ordered = append(ordered, orderLine{product: l.ProductID, baseUnit: l.BaseUnit, quantity: quantity})
 	}
 	on := pgtype.Date{Time: day, Valid: true}
 	making, err := catalogue.MakingAt(ctx, q, products, pointID, on)
 	if err != nil {
 		return nil, err
 	}
-	// A product without a recipe is never made: while a line of one is not all from stock, the rest is
-	// missing and the order is not completed (#954).
-	absent := &MissingError{}
-	for i, l := range lines {
-		if _, ok := making.Recipe(l.ProductID); ok {
-			continue
-		}
-		quantity, err := parseDec(l.Quantity)
-		if err != nil {
-			return nil, err
-		}
-		if rest := quantity.Sub(fromStock[i]); rest.IsPositive() {
-			absent.Products = append(absent.Products, MissingProduct{ID: namedProduct(l.ProductID, "").ID,
-				Name: l.Name, Missing: rest.StringFixed(4)})
-		}
-	}
-	if len(absent.Products) > 0 {
-		return nil, absent
-	}
 	// With the consumables feature a delivery takes what goes with its products under Delivery (#1107); an
 	// order for another point takes the To stock consumables of what it makes, and none for what it takes
 	// from the shelf (#1144).
-	var consumables []orderConsumable
-	ordered := make([]orderLine, 0, len(lines))
-	for i, l := range lines {
-		quantity, err := parseDec(l.Quantity)
-		if err != nil {
-			return nil, err
-		}
-		if !toGuest {
-			quantity = quantity.Sub(fromStock[i])
-			if !quantity.IsPositive() {
-				continue
-			}
-		}
-		ordered = append(ordered, orderLine{product: l.ProductID, baseUnit: l.BaseUnit, quantity: quantity})
-	}
 	orderType := catalogue.OrderToStock
 	if toGuest {
 		orderType = catalogue.OrderDelivery
 	}
-	if consumables, err = consumablesOf(ctx, q, orderType, ordered); err != nil {
+	consumables, err := consumablesOf(ctx, q, orderType, ordered)
+	if err != nil {
 		return nil, err
 	}
 	// Every batch the order moves — its products, their ingredients and its consumables — locked up front,
@@ -196,42 +135,37 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 		}
 	}
 	sort.Slice(locking, func(a, b int) bool { return bytes.Compare(locking[a].Bytes[:], locking[b].Bytes[:]) < 0 })
-	have := map[pgtype.UUID]decimal.Decimal{}
 	for _, p := range locking {
-		batches, err := q.LockProductBatches(ctx, db.LockProductBatchesParams{PointID: pointID, ProductID: p})
-		if err != nil {
+		if _, err := q.LockProductBatches(ctx, db.LockProductBatchesParams{PointID: pointID, ProductID: p}); err != nil {
 			return nil, fmt.Errorf("stock: lock the batches: %w", err)
 		}
-		sum := decimal.Zero
-		for _, b := range batches {
-			d, err := parseDec(b.Quantity)
-			if err != nil {
-				return nil, err
-			}
-			sum = sum.Add(d)
-		}
-		have[p] = sum
 	}
-	// What each line takes from stock has to be there when its turn comes: worked through in their order, as
-	// the completion moves them, so what an earlier line's recipe takes is no longer there for a later one.
-	missing := &NotOnHandError{}
-	for i, l := range lines {
-		if fromStock[i].GreaterThan(have[l.ProductID]) {
-			missing.Products = append(missing.Products, NotOnHandProduct{ID: namedProduct(l.ProductID, "").ID,
-				Name: l.Name, FromStock: fromStock[i].StringFixed(4), OnHand: have[l.ProductID].StringFixed(4)})
-		}
-		have[l.ProductID] = have[l.ProductID].Sub(fromStock[i])
-		quantity, err := parseDec(l.Quantity)
+	// With the batches locked, what of each line an order for a point has to make: what is not ready goods. Of a
+	// product without a recipe nothing is made: that is missing, and the order is not completed (#954).
+	rest := make([]decimal.Decimal, len(lines))
+	if !toGuest {
+		ready, err := readyOf(ctx, q, pointID, orderID)
 		if err != nil {
 			return nil, err
 		}
-		recipe, _ := making.Recipe(l.ProductID)
-		for _, r := range recipe {
-			have[r.Input] = have[r.Input].Sub(r.PerUnit.Mul(quantity.Sub(fromStock[i])).Round(4))
+		absent := &MissingError{}
+		var made []orderLine
+		for i, l := range ordered {
+			if rest[i] = l.quantity.Sub(ready[l.product]); !rest[i].IsPositive() {
+				continue
+			}
+			if _, ok := making.Recipe(l.product); !ok {
+				absent.Products = append(absent.Products, MissingProduct{ID: namedProduct(l.product, "").ID,
+					Name: lines[i].Name, Missing: rest[i].StringFixed(4)})
+			}
+			made = append(made, orderLine{product: l.product, baseUnit: l.baseUnit, quantity: rest[i]})
 		}
-	}
-	if len(missing.Products) > 0 {
-		return nil, missing
+		if len(absent.Products) > 0 {
+			return nil, absent
+		}
+		if consumables, err = consumablesOf(ctx, q, orderType, made); err != nil {
+			return nil, err
+		}
 	}
 
 	internal, err := q.InternalPricesInForce(ctx, db.InternalPricesInForceParams{PointID: pointID, Ids: products,
@@ -256,13 +190,10 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 		}
 	}
 	for i, l := range lines {
-		quantity, err := parseDec(l.Quantity)
-		if err != nil {
-			return nil, err
-		}
-		// What is to make is made first, so it is there to leave.
-		if toMake := quantity.Sub(fromStock[i]); toMake.IsPositive() {
-			if err := makeLine(ctx, q, s, change, pointID, orderID, l.ProductID, l.BaseUnit, toMake, making,
+		quantity := ordered[i].quantity
+		// The rest is made first, so it is there to leave.
+		if rest[i].IsPositive() {
+			if err := makeLine(ctx, q, s, change, pointID, orderID, l.ProductID, l.BaseUnit, rest[i], making,
 				internalOf, day, now, usedNames); err != nil {
 				return nil, err
 			}

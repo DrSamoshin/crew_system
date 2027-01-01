@@ -225,6 +225,46 @@ test("a tap adds one, the next one more; Take payment waits for the payment, wri
   expect(within(tile("Cappuccino")).queryByText("× 2")).toBeNull();
 });
 
+/** The buttons at the bottom of the order, from the top down. */
+const buttonsOf = (panel: HTMLElement, main: string) =>
+  Array.from(
+    within(panel).getByRole("button", { name: main }).parentElement?.children ??
+      [],
+  ).map((b) => b.textContent);
+
+test("the main button stands above the other, on a desktop and on a phone; a delivery has it alone (#1382)", async () => {
+  stub({ ...gedimino, shipment: true });
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  await screen.findByText("Cappuccino");
+  const both = ["Take payment", "Paid and completed"];
+  expect(buttonsOf(order(), "Take payment")).toEqual(both);
+  // One column, and as tall as on a phone.
+  const take = within(order()).getByRole("button", { name: "Take payment" });
+  expect(take.parentElement?.className).toContain("grid");
+  expect(take.parentElement?.className).not.toContain("grid-cols");
+  for (const button of Array.from(take.parentElement?.children ?? [])) {
+    expect(button.className).toContain("h-11");
+  }
+  fireEvent.click(tile("Cappuccino"));
+  fireEvent.click(
+    screen.getByRole("button", { name: "1 · 3.20 — to the order" }),
+  );
+  const page = await screen.findByRole("dialog", { name: "Order" });
+  expect(buttonsOf(page, "Take payment")).toEqual(both);
+  fireEvent.click(within(page).getByRole("radio", { name: "Delivery" }));
+  expect(buttonsOf(page, "Take payment")).toEqual(["Take payment"]);
+  expect(buttonsOf(order(), "Take payment")).toEqual(["Take payment"]);
+});
+
+test("For a point: Open the order stands above Open and complete (#1382)", async () => {
+  await forAPoint();
+  fireEvent.click(within(order()).getByRole("radio", { name: "For a point" }));
+  expect(buttonsOf(order(), "Open the order")).toEqual([
+    "Open the order",
+    "Open and complete",
+  ]);
+});
+
 test("minus at one takes the line away; plus adds one", async () => {
   stub();
   renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
@@ -311,7 +351,7 @@ test("in Russian the till follows the glossary", async () => {
   within(panel).getByRole("radio", { name: "Карта" });
   within(panel).getByRole("radio", { name: "Перевод" });
   within(panel).getByRole("button", { name: "Оплатить" });
-  within(panel).getByRole("button", { name: "Оплатить и завершить" });
+  within(panel).getByRole("button", { name: "Оплатить и выдать" });
 });
 
 test("discounts are counted as the server counts them", () => {

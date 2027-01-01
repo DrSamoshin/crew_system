@@ -906,20 +906,28 @@ export function SalesNewOrder({
       ? offered !== undefined && forWhom !== "" && neededOn !== ""
       : payment !== "" && (!delivering || guestReady(guest))) &&
     !write.isPending;
-  const take = (phone: boolean) => (
+  const take = (
     <Button
       variant="primary"
-      large={phone}
+      large
       disabled={!ready}
       onClick={() => submit(false)}
     >
       {toPoint ? f.openOrder : f.takePayment}
     </Button>
   );
-  const both = (phone: boolean) => (
-    <Button large={phone} disabled={!ready} onClick={() => submit(true)}>
+  const both = (
+    <Button large disabled={!ready} onClick={() => submit(true)}>
       {toPoint ? f.openAndComplete : f.paidAndCompleted}
     </Button>
+  );
+  // One under the other, the main one above (#1382). A delivery has no Paid and completed: its shipment is made when it
+  // is completed.
+  const buttons = (
+    <>
+      {take}
+      {!delivering && both}
+    </>
   );
   const panel = (phone: boolean) => (
     <OrderPanel
@@ -978,15 +986,7 @@ export function SalesNewOrder({
         guest: <GuestFields guest={guest} onGuest={setGuest} />,
       })}
       {...(!phone && {
-        // A delivery has no Paid and completed: its shipment is made when it is completed.
-        actions: delivering ? (
-          <div className="grid">{take(false)}</div>
-        ) : (
-          <div className="grid grid-cols-2 gap-3 *:px-2">
-            {both(false)}
-            {take(false)}
-          </div>
-        ),
+        actions: <div className="grid gap-2">{buttons}</div>,
       })}
     />
   );
@@ -1034,16 +1034,7 @@ export function SalesNewOrder({
         </aside>
       </LargeWindow>
       {open && (
-        <Modal
-          title={f.order}
-          onClose={() => setOpen(false)}
-          footer={
-            <>
-              {take(true)}
-              {!delivering && both(true)}
-            </>
-          }
-        >
+        <Modal title={f.order} onClose={() => setOpen(false)} footer={buttons}>
           {panel(true)}
         </Modal>
       )}

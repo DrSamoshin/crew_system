@@ -2,12 +2,9 @@ import type { ButtonHTMLAttributes } from "react";
 
 // Button (docs/web/design.md, Components): Primary, Secondary, Danger, Danger outline, Disabled.
 // One primary button per view; destructive actions are red. Controls are 36–44 high: `large` is
-// the phone's main action pinned to the bottom.
+// the phone's main action pinned to the bottom, and the buttons of a new order on a desktop too.
 export type ButtonVariant =
-  | "primary"
-  | "secondary"
-  | "danger"
-  | "danger-outline";
+  "primary" | "secondary" | "danger" | "danger-outline";
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:

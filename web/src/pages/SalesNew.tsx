@@ -6,7 +6,7 @@ import type { components } from "../api/schema";
 import { Icon } from "../components/Icon";
 import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
-import { Modal } from "../components/ui/Dialog";
+import { LargeWindow, Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
 import { PeriodPopover } from "../components/ui/PeriodPicker";
 import { pinnedFilters } from "../components/ui/pinned";
@@ -16,18 +16,19 @@ import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { useMoney } from "../lib/money";
-import { useListBlock } from "../lib/window-height";
 import { decimalOf, quantityOf } from "./Stock";
 
 // New order in Sales (#1129, the sales feature), from the mock-ups "sales new order" and "sales the order before
-// payment": the till. The products with an external price at the point as tiles with the name and the price, a
-// search by name and the categories in a row above; a tap adds one, the next one more, and a product sold by
+// payment": the till, in a window over the tab it was opened from, 24 px from every edge, a full page on a
+// phone, with the name of the point in its title. The products with an external price at the point as tiles with
+// the name and the price, a search by name and the categories in a row above; a tap adds one, the next one more, and a product sold by
 // weight or volume asks its quantity. The order stands at the right — on a phone a bar at the bottom with how
 // many and the sum opens it as a page: the type at its top, the first the point works with chosen; each line with
 // its name, the quantity with minus and plus, and its sum; what is to pay; the payment, none chosen, which Take
-// payment and Paid and completed wait for. After writing the form empties and a message names the number. No
-// explanations stand here. A line's discount opens the list, and Discount on the order gives one to every line,
-// in place of theirs; a line with one shows its name, the old sum struck through and the new one, counted as the
+// payment and Paid and completed wait for. After writing the window closes and the page names the number; refused,
+// it stays with everything in it and says why. Closed by the cross or Escape with products in it, it asks whether to
+// drop the order. No explanations stand here. A line's discount opens the list, and Discount on the order gives
+// one to every line, in place of theirs; a line with one shows its name, the old sum struck through and the new one, counted as the
 // server counts it. Any number of tags from the list, and a comment (#1130). Delivery, at a point with
 // Shipment on, adds a name, a telephone, an address, the day — tomorrow until changed — and the delivery price,
 // which is in what is to pay; it has Take payment and no Paid and completed (#1131). See
@@ -426,9 +427,8 @@ function GuestFields({
 }
 
 /**
- * The order: the type, the lines, what is to pay, the payment and the two buttons. On a desktop, in a window
- * lower than the order, what is above To pay scrolls and the payment stays in view; on a phone's page all of it
- * scrolls together.
+ * The order: the type, the lines, what is to pay, the payment and the two buttons. On a desktop what is above
+ * To pay scrolls and the payment stays at the bottom; on a phone's page all of it scrolls together.
  */
 function OrderPanel({
   kinds,
@@ -493,9 +493,9 @@ function OrderPanel({
     id === undefined ? undefined : discounts.find((d) => d.id === id);
   const whole = discountOf(orderDiscount);
   return (
-    <div className="flex min-h-0 flex-col gap-4">
+    <div className="flex min-h-0 flex-col gap-4 md:flex-1">
       {/* The margin and the padding keep the outline of a focused field from being cut. */}
-      <div className="flex flex-col gap-4 md:-m-1 md:overflow-y-auto md:p-1">
+      <div className="flex flex-col gap-4 md:-m-1 md:flex-1 md:overflow-y-auto md:p-1">
         {kinds.length > 0 && kind !== undefined && (
           <div className="*:w-full *:*:flex-1">
             <Segmented
@@ -651,7 +651,7 @@ function OrderPanel({
           onChange={(e) => onComment(e.target.value)}
         />
       </div>
-      <div className="flex shrink-0 flex-col gap-4 border-t border-border-default pt-4">
+      <div className="flex shrink-0 flex-col gap-4 border-t border-border-default pt-4 md:-mx-5 md:px-5">
         <div className="flex items-baseline justify-between gap-4">
           <span className="text-h3 text-text-primary">{f.toPay}</span>
           <span className="text-h1 tabular-nums text-text-primary">
@@ -681,9 +681,15 @@ function OrderPanel({
 export function SalesNewOrder({
   orgId,
   point,
+  onClose,
+  onWritten,
 }: {
   orgId: string;
   point: SalePoint;
+  /** The window goes with nothing written. */
+  onClose: () => void;
+  /** The order is written: the window goes, and the page names its number. */
+  onWritten: (number: number) => void;
 }) {
   const t = useT();
   const f = t.sales.new;
@@ -697,15 +703,13 @@ export function SalesNewOrder({
   const [chosenKind, setKind] = useState<Kind | undefined>();
   const [payment, setPayment] = useState<Payment>("");
   const [asking, setAsking] = useState<string | undefined>();
-  const [paid, setPaid] = useState<number | undefined>();
+  // On a phone, the order opened as a page over the products.
   const [open, setOpen] = useState(false);
+  const [dropping, setDropping] = useState(false);
   const [orderDiscount, setOrderDiscount] = useState<string | undefined>();
   const [chosenTags, setTags] = useState<string[]>([]);
   const [comment, setComment] = useState("");
   const [guest, setGuest] = useState<Guest>(() => noGuest(point.timezone));
-  // On a desktop the products scroll under the search and the categories, and the order stays in view.
-  const productsBlock = useListBlock(true);
-  const orderBlock = useListBlock(true);
   const discounts = useQuery({
     queryKey: ["orgs", orgId, "sales", "points", point.id, "discounts"],
     queryFn: async () => {
@@ -783,7 +787,6 @@ export function SalesNewOrder({
     put(product, String(Number(line.quantity) - 1));
   };
   const tap = (p: SaleProduct) => {
-    setPaid(undefined);
     if (p.base_unit === "pcs") {
       more(p.id);
     } else {
@@ -792,6 +795,8 @@ export function SalesNewOrder({
   };
 
   const write = useMutation({
+    // With no connection it fails at once and says so: a paused order would hold the window, and be written later.
+    networkMode: "always",
     mutationFn: async (complete: boolean) => {
       const { data, error, response } = await client.POST(
         "/v1/orgs/{org_id}/sales/points/{point_id}/orders",
@@ -829,33 +834,50 @@ export function SalesNewOrder({
       );
       return data ?? refused(response, error);
     },
-    onSuccess: (order) => {
-      // The form empties for the next guest, and a message names the number.
-      setLines([]);
-      setPayment("");
-      setKind(undefined);
-      setOrderDiscount(undefined);
-      setTags([]);
-      setComment("");
-      setGuest(noGuest(point.timezone));
-      setOpen(false);
-      setPaid(order.number);
-      void queryClient.invalidateQueries({
-        queryKey: ["orgs", orgId, "sales", "points", point.id, "orders"],
-      });
+    onSuccess: () => {
+      // The tab under the window: the orders in progress, or the day, which the money stands on at once.
+      for (const list of ["orders", "completed"]) {
+        void queryClient.invalidateQueries({
+          queryKey: ["orgs", orgId, "sales", "points", point.id, list],
+        });
+      }
     },
   });
+  const submit = (complete: boolean) =>
+    write.mutate(complete, { onSuccess: (order) => onWritten(order.number) });
+  const close = () => {
+    // An order being written is not dropped: the answer closes the window or says why not.
+    if (write.isPending) {
+      return;
+    }
+    if (lines.length > 0) {
+      setDropping(true);
+    } else {
+      onClose();
+    }
+  };
+  const title = (
+    <span className="flex flex-col md:flex-row md:items-baseline md:gap-3">
+      <span>{f.title}</span>{" "}
+      <span className="text-small text-text-muted">{point.name}</span>
+    </span>
+  );
 
-  if (products.isError) {
-    return (
-      <ErrorPanel
-        title={f.productsFailed}
-        onRetry={() => void products.refetch()}
-      />
-    );
-  }
   if (products.data === undefined) {
-    return <SkeletonRows rows={6} />;
+    return (
+      <LargeWindow title={title} onClose={close}>
+        <div className="flex-1 px-5 py-4 md:px-6">
+          {products.isError ? (
+            <ErrorPanel
+              title={f.productsFailed}
+              onRetry={() => void products.refetch()}
+            />
+          ) : (
+            <SkeletonRows rows={6} />
+          )}
+        </div>
+      </LargeWindow>
+    );
   }
   const categories = list.reduce<{ id: string; name: string }[]>(
     (out, p) =>
@@ -882,13 +904,13 @@ export function SalesNewOrder({
       variant="primary"
       large={phone}
       disabled={!ready}
-      onClick={() => write.mutate(false)}
+      onClick={() => submit(false)}
     >
       {f.takePayment}
     </Button>
   );
   const both = (phone: boolean) => (
-    <Button large={phone} disabled={!ready} onClick={() => write.mutate(true)}>
+    <Button large={phone} disabled={!ready} onClick={() => submit(true)}>
       {f.paidAndCompleted}
     </Button>
   );
@@ -947,112 +969,111 @@ export function SalesNewOrder({
   );
 
   return (
-    <div className="flex flex-col gap-4 max-md:pb-20 md:grid md:grid-cols-[minmax(0,1fr)_380px] md:items-start md:gap-6">
-      <div className="flex min-w-0 flex-col gap-4">
-        {paid !== undefined && (
-          <Banner tone="success">{fill(f.paid, { n: String(paid) })}</Banner>
-        )}
-        <div className={`flex flex-col gap-4 ${pinnedFilters}`}>
-          <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">
-              <Icon icon={Search} />
-            </span>
-            <input
-              type="search"
-              aria-label={f.search}
-              placeholder={f.search}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-9 w-full rounded-control border border-border-control bg-bg-canvas pl-9 pr-3 text-body text-text-primary placeholder:text-text-muted focus:border-accent-default focus:outline-none"
-            />
-          </div>
-          {categories.length > 0 && (
-            <div
-              role="group"
-              aria-label={f.categories}
-              className="flex gap-2 overflow-x-auto md:flex-wrap"
-            >
-              <Chip on={category === ""} onClick={() => setCategory("")}>
-                {f.all}
-              </Chip>
-              {categories.map((c) => (
-                <Chip
-                  key={c.id}
-                  on={category === c.id}
-                  onClick={() => setCategory(c.id)}
-                >
-                  {c.name}
-                </Chip>
-              ))}
+    <>
+      <LargeWindow
+        title={title}
+        onClose={close}
+        footer={
+          // On a phone a bar at the bottom shows how many and the sum, and opens the order as a page.
+          <Button
+            variant="primary"
+            large
+            disabled={lines.length === 0}
+            onClick={() => setOpen(true)}
+          >
+            {fill(f.toOrder, {
+              n: String(count),
+              sum: money(amountOf(total)),
+            })}
+          </Button>
+        }
+      >
+        {/* On a desktop the products scroll under the search and the categories, and the order stays in view. */}
+        <div className="flex min-w-0 flex-col gap-4 px-5 py-4 md:flex-1 md:px-6">
+          <div className={`flex flex-col gap-4 ${pinnedFilters}`}>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">
+                <Icon icon={Search} />
+              </span>
+              <input
+                type="search"
+                aria-label={f.search}
+                placeholder={f.search}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-9 w-full rounded-control border border-border-control bg-bg-canvas pl-9 pr-3 text-body text-text-primary placeholder:text-text-muted focus:border-accent-default focus:outline-none"
+              />
             </div>
+            {categories.length > 0 && (
+              <div
+                role="group"
+                aria-label={f.categories}
+                className="flex gap-2 overflow-x-auto md:flex-wrap"
+              >
+                <Chip on={category === ""} onClick={() => setCategory("")}>
+                  {f.all}
+                </Chip>
+                {categories.map((c) => (
+                  <Chip
+                    key={c.id}
+                    on={category === c.id}
+                    onClick={() => setCategory(c.id)}
+                  >
+                    {c.name}
+                  </Chip>
+                ))}
+              </div>
+            )}
+          </div>
+          {list.length === 0 || shown.length === 0 ? (
+            <p className="text-small text-text-muted">
+              {list.length === 0 ? f.noProducts : f.noMatch}
+            </p>
+          ) : (
+            <ul
+              aria-label={f.products}
+              className="grid grid-cols-2 gap-2 md:-m-0.5 md:min-h-0 md:content-start md:overflow-y-auto md:p-0.5 md:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]"
+            >
+              {shown.map((p) => {
+                const line = lines.find((l) => l.product === p.id);
+                return (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => tap(p)}
+                      className={`flex h-full w-full flex-col items-start gap-3 rounded-card border px-3.5 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent-default ${
+                        line === undefined
+                          ? "border-border-default bg-bg-canvas"
+                          : "border-accent-border bg-accent-subtle"
+                      }`}
+                    >
+                      <span className="text-body-strong text-text-primary">
+                        {p.name}
+                      </span>
+                      <span className="flex w-full items-baseline justify-between gap-2">
+                        <span className="text-small tabular-nums text-text-secondary">
+                          {money(p.price)}
+                        </span>
+                        {line !== undefined && p.base_unit === "pcs" && (
+                          <span className="text-caption text-accent-text">
+                            {fill(f.inOrder, { n: line.quantity })}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
-        {list.length === 0 || shown.length === 0 ? (
-          <p className="text-small text-text-muted">
-            {list.length === 0 ? f.noProducts : f.noMatch}
-          </p>
-        ) : (
-          <ul
-            aria-label={f.products}
-            {...productsBlock}
-            className="grid grid-cols-2 gap-2 md:-m-0.5 md:overflow-y-auto md:p-0.5 md:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]"
-          >
-            {shown.map((p) => {
-              const line = lines.find((l) => l.product === p.id);
-              return (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    onClick={() => tap(p)}
-                    className={`flex h-full w-full flex-col items-start gap-3 rounded-card border px-3.5 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent-default ${
-                      line === undefined
-                        ? "border-border-default bg-bg-canvas"
-                        : "border-accent-border bg-accent-subtle"
-                    }`}
-                  >
-                    <span className="text-body-strong text-text-primary">
-                      {p.name}
-                    </span>
-                    <span className="flex w-full items-baseline justify-between gap-2">
-                      <span className="text-small tabular-nums text-text-secondary">
-                        {money(p.price)}
-                      </span>
-                      {line !== undefined && p.base_unit === "pcs" && (
-                        <span className="text-caption text-accent-text">
-                          {fill(f.inOrder, { n: line.quantity })}
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-      <aside
-        {...orderBlock}
-        aria-label={f.order}
-        className="hidden rounded-large-card border border-border-default bg-bg-canvas p-5 md:flex md:flex-col md:gap-4"
-      >
-        <h2 className="text-h3 text-text-primary">{f.order}</h2>
-        {panel(false)}
-      </aside>
-      {/* On a phone a bar at the bottom shows how many and the sum, and opens the order as a page. */}
-      <div className="fixed inset-x-0 bottom-0 border-t border-border-default bg-bg-canvas px-5 py-3 md:hidden">
-        <Button
-          variant="primary"
-          large
-          className="w-full"
-          disabled={lines.length === 0}
-          onClick={() => setOpen(true)}
+        <aside
+          aria-label={f.order}
+          className="hidden w-95 shrink-0 border-l border-border-default px-5 py-4 md:flex md:flex-col"
         >
-          {fill(f.toOrder, {
-            n: String(count),
-            sum: money(amountOf(total)),
-          })}
-        </Button>
-      </div>
+          {panel(false)}
+        </aside>
+      </LargeWindow>
       {open && (
         <Modal
           title={f.order}
@@ -1078,6 +1099,23 @@ export function SalesNewOrder({
           }}
         />
       )}
-    </div>
+      {dropping && (
+        <Modal
+          kind="confirm"
+          title={f.dropTitle}
+          onClose={() => setDropping(false)}
+          footer={
+            <>
+              <Button onClick={() => setDropping(false)}>{f.keep}</Button>
+              <Button variant="danger" onClick={onClose}>
+                {f.drop}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-body text-text-secondary">{f.dropText}</p>
+        </Modal>
+      )}
+    </>
   );
 }

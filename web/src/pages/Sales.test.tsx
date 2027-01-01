@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// The Sales section (#1128): Sales in the menu, a chosen point and three tabs.
+// The Sales section (#1128): Sales in the menu, a chosen point, its tabs and the button New order.
 
 const coffee = {
   id: "o1",
@@ -68,7 +68,9 @@ test("Sales is in the menu with sales; one point opens In progress at once, with
   );
   const nav = await screen.findByRole("navigation", { name: "Sales" });
   await within(nav).findByRole("link", { name: "In progress 3" });
-  within(nav).getByRole("link", { name: "New order" });
+  // New order is a button and not a tab (#1366).
+  expect(within(nav).queryByRole("link", { name: "New order" })).toBeNull();
+  screen.getByRole("button", { name: "New order" });
   within(nav).getByRole("link", { name: "Completed" });
   expect(
     within(nav).getByRole("link", { name: "Completed" }).getAttribute("href"),
@@ -97,7 +99,8 @@ test("without sales.edit at the point there is no New order, and its address ope
   );
   const nav = await screen.findByRole("navigation", { name: "Sales" });
   await within(nav).findByRole("link", { name: "In progress 3" });
-  expect(within(nav).queryByRole("link", { name: "New order" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "New order" })).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test("in Russian the tabs follow the glossary", async () => {
@@ -106,6 +109,6 @@ test("in Russian the tabs follow the glossary", async () => {
   renderAt("/orgs/o1/points/m1/sales", { sales: true });
   const nav = await screen.findByRole("navigation", { name: "Продажи" });
   await within(nav).findByRole("link", { name: "В процессе 3" });
-  within(nav).getByRole("link", { name: "Новый заказ" });
+  screen.getByRole("button", { name: "Новый заказ" });
   within(nav).getByRole("link", { name: "Завершённые" });
 });

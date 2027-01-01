@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import {
   cleanup,
   fireEvent,
@@ -9,7 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
-import { onPhone, pinnedOnPhone, scrollsAlone } from "../test/block";
+import { onPhone, pinnedOnPhone, pinnedToBottom } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import { lineCents, priceOrder } from "./SalesNew";
 
@@ -119,6 +120,9 @@ function posted(number = 15) {
   } as never);
 }
 
+/** The window New order, named with the point; null while it is closed. */
+const till = () =>
+  screen.queryByRole("dialog", { name: "New order Gedimino 12" });
 const order = () => screen.getByRole("complementary", { name: "Order" });
 const tile = (name: string) =>
   screen
@@ -153,10 +157,10 @@ test("tiles with the name and the price; a search and the categories narrow them
   screen.getByText("Filter coffee", { selector: "button span" });
 });
 
-test("a tap adds one, the next one more; Take payment waits for the payment, writes the order and empties the form", async () => {
+test("a tap adds one, the next one more; Take payment waits for the payment, writes the order and closes the window", async () => {
   stub();
   const post = posted(15);
-  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  const router = renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
   await screen.findByText("Cappuccino");
   // The type at the top of the order, the first chosen.
   const type = within(order()).getByRole("radiogroup", { name: "Type" });
@@ -203,7 +207,13 @@ test("a tap adds one, the next one more; Take payment waits for the payment, wri
       },
     },
   );
-  // The form is empty for the next guest, the first type chosen again.
+  // The window is closed over In progress; the next order begins with the button, empty, and the message goes.
+  await waitFor(() => expect(till()).toBeNull());
+  expect(router.state.location.pathname).toBe("/orgs/o1/points/m1/sales");
+  expect(router.state.location.search).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "New order" }));
+  await screen.findByText("Cappuccino");
+  expect(screen.queryByText("Order 15 is paid")).toBeNull();
   within(order()).getByText("Tap a product to add it");
   expect(
     within(order())
@@ -238,12 +248,14 @@ test("a product sold by weight asks its quantity; Paid and completed writes and 
   renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
   await screen.findByText("Cappuccino");
   fireEvent.click(tile("Beans"));
-  const dialog = await screen.findByRole("dialog");
+  const dialog = await screen.findByRole("dialog", { name: "How much" });
   fireEvent.change(within(dialog).getByLabelText("Quantity, kg"), {
     target: { value: "0,25" },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "How much" })).toBeNull(),
+  );
   within(order()).getByText("250 g");
   expect(within(order()).getAllByText("7.50").length).toBeGreaterThan(0);
   fireEvent.click(within(order()).getByRole("radio", { name: "Cash" }));
@@ -281,7 +293,7 @@ test("a point that sells only to go has Takeaway chosen; on a phone the bar says
   fireEvent.click(
     screen.getByRole("button", { name: "3 · 9.40 — to the order" }),
   );
-  const page = await screen.findByRole("dialog");
+  const page = await screen.findByRole("dialog", { name: "Order" });
   within(page).getByRole("button", { name: "Take payment" });
 });
 
@@ -381,19 +393,6 @@ test("a line's discount opens the list and shows its name, the old sum struck th
       },
     },
   );
-  // The form empties: no tag chosen, no comment.
-  expect(
-    within(order())
-      .getByRole("button", { name: "No sugar" })
-      .getAttribute("aria-pressed"),
-  ).toBe("false");
-  expect(
-    (
-      within(order()).getByRole("textbox", {
-        name: "Comment",
-      }) as HTMLInputElement
-    ).value,
-  ).toBe("");
 });
 
 test("Discount on the order gives one to every line, in place of theirs", async () => {
@@ -504,8 +503,6 @@ test("Delivery at a point with Shipment on adds the guest, the day and the price
       },
     },
   );
-  // The form empties, the first type chosen again.
-  expect(within(order()).queryByLabelText("Name")).toBeNull();
 });
 
 test("in Russian Delivery follows the glossary", async () => {
@@ -531,7 +528,7 @@ test("on a phone a delivery's order page has Take payment and no Paid and comple
   fireEvent.click(
     screen.getByRole("button", { name: "1 · 3.20 — to the order" }),
   );
-  const page = await screen.findByRole("dialog");
+  const page = await screen.findByRole("dialog", { name: "Order" });
   within(page).getByRole("button", { name: "Take payment" });
   expect(
     within(page).queryByRole("button", { name: "Paid and completed" }),
@@ -563,12 +560,11 @@ test("the products scroll under the search and the categories, and the order sta
   stub();
   renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
   const list = await screen.findByRole("list", { name: "Products" });
-  await scrollsAlone(list);
+  expect(list.className.split(" ")).toContain("md:overflow-y-auto");
   expect(
     list.contains(screen.getByRole("searchbox", { name: "Search by name" })),
   ).toBe(false);
-  // The order is no higher than the window: what is above To pay scrolls, the payment does not.
-  await waitFor(() => expect(order().style.maxHeight).not.toBe(""));
+  // What is above To pay scrolls, the payment does not.
   const above = within(order())
     .getByRole("textbox", { name: "Comment" })
     .closest('[class*="md:overflow-y-auto"]') as HTMLElement;
@@ -577,7 +573,7 @@ test("the products scroll under the search and the categories, and the order sta
       within(order()).getByRole("button", { name: "Take payment" }),
     ),
   ).toBe(false);
-  // The list of discounts stands over the page, so that this block does not cut it.
+  // The list of discounts stands over the window, so that this block does not cut it.
   fireEvent.click(tile("Cappuccino"));
   fireEvent.click(
     within(order()).getByRole("button", { name: "Discount: Cappuccino" }),
@@ -598,4 +594,187 @@ test("on a phone the products scroll with the page under the search and the cate
   expect(pinnedOnPhone(search)).toBe(
     pinnedOnPhone(screen.getByRole("group", { name: "Categories" })),
   );
+});
+
+// The window over the tab (#1366).
+
+const day = {
+  date: "2026-12-31",
+  sum: "0.00",
+  count: 0,
+  cash: "0.00",
+  card: "0.00",
+  transfer: "0.00",
+  orders: [],
+};
+
+/** The close button of the window; the other one is the phone's. */
+const cross = () =>
+  within(till() as HTMLElement).getAllByRole("button", {
+    name: "Close",
+  })[0] as HTMLElement;
+
+test("it opens over Completed, keeps its filters, and after the order is written the day is read again", async () => {
+  const get = stub();
+  const answer = get.getMockImplementation() as unknown as (
+    path: string,
+  ) => Promise<unknown>;
+  get.mockImplementation((async (path: string) =>
+    path.endsWith("/completed")
+      ? { data: day, error: undefined, response: new Response() }
+      : answer(path)) as never);
+  const post = posted(20);
+  const router = renderAt("/orgs/o1/points/m1/sales/completed?type=takeaway", {
+    sales: true,
+  });
+  await screen.findByText("Nothing was completed this day");
+  const asked = () =>
+    (get.mock.calls as unknown as [string][]).filter(([path]) =>
+      path.endsWith("/completed"),
+    ).length;
+  const before = asked();
+  fireEvent.click(await screen.findByRole("button", { name: "New order" }));
+  await screen.findByText("Cappuccino");
+  expect(router.state.location.pathname).toBe(
+    "/orgs/o1/points/m1/sales/completed",
+  );
+  fireEvent.click(tile("Cappuccino"));
+  fireEvent.click(within(order()).getByRole("radio", { name: "Card" }));
+  fireEvent.click(
+    within(order()).getByRole("button", { name: "Paid and completed" }),
+  );
+  await screen.findByText("Order 20 is paid");
+  expect(post).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(till()).toBeNull());
+  expect(router.state.location.pathname).toBe(
+    "/orgs/o1/points/m1/sales/completed",
+  );
+  expect(router.state.location.search).toBe("?type=takeaway");
+  await waitFor(() => expect(asked()).toBeGreaterThan(before));
+});
+
+test("a refused order stays in the window with everything in it, and it says why", async () => {
+  stub();
+  vi.spyOn(client, "POST").mockResolvedValue({
+    data: undefined,
+    error: { code: "something_went_wrong" },
+    response: new Response(null, { status: 500 }),
+  } as never);
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  await screen.findByText("Cappuccino");
+  fireEvent.click(tile("Cappuccino"));
+  fireEvent.click(within(order()).getByRole("radio", { name: "Card" }));
+  fireEvent.click(
+    within(order()).getByRole("button", { name: "Take payment" }),
+  );
+  await within(order()).findByRole("alert");
+  within(tile("Cappuccino")).getByText("× 1");
+  expect(
+    within(order())
+      .getByRole("radio", { name: "Card" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+});
+
+test("empty it closes at once, by the cross and by Escape; a press beside it does nothing", async () => {
+  stub();
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  await screen.findByText("Cappuccino");
+  const scrim = screen.getByTestId("scrim");
+  fireEvent.mouseDown(scrim);
+  fireEvent.click(scrim);
+  expect(till()).not.toBeNull();
+  fireEvent.click(cross());
+  await waitFor(() => expect(till()).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "New order" }));
+  await screen.findByText("Cappuccino");
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(till()).toBeNull());
+});
+
+test("with products in it the cross and Escape ask whether to drop the order", async () => {
+  stub();
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  await screen.findByText("Cappuccino");
+  fireEvent.click(tile("Cappuccino"));
+  const question = () =>
+    screen.queryByRole("dialog", { name: "Drop the order?" });
+  fireEvent.click(cross());
+  fireEvent.click(
+    within(question() as HTMLElement).getByRole("button", {
+      name: "Back to the order",
+    }),
+  );
+  expect(question()).toBeNull();
+  within(tile("Cappuccino")).getByText("× 1");
+  // Escape asks, and once more takes the question away, not the window.
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(question()).not.toBeNull();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(question()).toBeNull();
+  expect(till()).not.toBeNull();
+  fireEvent.click(cross());
+  fireEvent.click(
+    within(question() as HTMLElement).getByRole("button", {
+      name: "Drop the order",
+    }),
+  );
+  await waitFor(() => expect(till()).toBeNull());
+});
+
+test("Escape in the list of discounts closes the list alone", async () => {
+  stub();
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  await screen.findByText("Cappuccino");
+  fireEvent.click(tile("Cappuccino"));
+  fireEvent.click(
+    within(order()).getByRole("button", { name: "Discount: Cappuccino" }),
+  );
+  await screen.findByRole("dialog", { name: "Discount on Cappuccino" });
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(
+    screen.queryByRole("dialog", { name: "Discount on Cappuccino" }),
+  ).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Drop the order?" })).toBeNull();
+  expect(till()).not.toBeNull();
+});
+
+test.each(["sales", "sales/completed"])(
+  "on a phone New order is pinned to the bottom of %s",
+  async (tab) => {
+    onPhone();
+    stub();
+    renderAt(`/orgs/o1/points/m1/${tab}`, { sales: true });
+    pinnedToBottom(await screen.findByRole("button", { name: "New order" }));
+  },
+);
+
+test("with no connection the order is refused at once and the window stays", async () => {
+  stub();
+  vi.spyOn(client, "POST").mockRejectedValue(new TypeError("Failed to fetch"));
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  await screen.findByText("Cappuccino");
+  onlineManager.setOnline(false);
+  try {
+    fireEvent.click(tile("Cappuccino"));
+    fireEvent.click(within(order()).getByRole("radio", { name: "Card" }));
+    fireEvent.click(
+      within(order()).getByRole("button", { name: "Take payment" }),
+    );
+    await within(order()).findByRole("alert");
+    expect(till()).not.toBeNull();
+  } finally {
+    onlineManager.setOnline(true);
+  }
+});
+
+test("in Russian the window and its question follow the glossary", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub();
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  await screen.findByText("Cappuccino");
+  screen.getByRole("dialog", { name: "Новый заказ Gedimino 12" });
+  fireEvent.click(tile("Cappuccino"));
+  fireEvent.keyDown(document, { key: "Escape" });
+  screen.getByRole("dialog", { name: "Сбросить заказ?" });
 });

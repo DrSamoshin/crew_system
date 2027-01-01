@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { Icon } from "../Icon";
+import { useEscape } from "../../lib/escape";
 import { fill, useLocale, useT } from "../../lib/language";
 import { useIsPhone } from "../../lib/phone";
 import { showOnTop } from "./SelectSheet";
@@ -123,13 +124,11 @@ export function PeriodPopover({
   useEffect(() => {
     latest.current = onClose;
   });
+  useEscape((event) => {
+    event.preventDefault();
+    onClose();
+  });
   useEffect(() => {
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        latest.current();
-      }
-    };
     const onPress = (event: MouseEvent | TouchEvent) => {
       const target = event.target as Node | null;
       if (
@@ -140,11 +139,9 @@ export function PeriodPopover({
         latest.current();
       }
     };
-    document.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", onPress);
     document.addEventListener("touchstart", onPress);
     return () => {
-      document.removeEventListener("keydown", onKey);
       document.removeEventListener("mousedown", onPress);
       document.removeEventListener("touchstart", onPress);
     };

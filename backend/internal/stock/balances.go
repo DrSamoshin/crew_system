@@ -58,7 +58,10 @@ type Balances struct {
 	Sum      string
 	Month    string
 	Bought   string
-	Low      int
+	// PaysVAT says whether the organisation pays VAT in Month, so the sums are with it (#1357); nil without
+	// point.prices.view and while the vat feature is off.
+	PaysVAT *bool
+	Low     int
 }
 
 // BatchRow is a batch as the page of a product shows it: its prices per kilogram, litre or piece
@@ -237,6 +240,8 @@ func movementConversion(ctx context.Context, q *db.Queries, s *access.Subject, p
 // ProductStock is the page of a product at a point.
 type ProductStock struct {
 	Balance
+	// PaysVAT is as in Balances.
+	PaysVAT *bool
 	// ContentQuantity is what is inside one piece of the card, four decimals, in ContentUnit (g or ml);
 	// both empty when not said (#989).
 	ContentQuantity string
@@ -419,6 +424,9 @@ func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pg
 		if out.Month, out.Bought, err = boughtThisMonth(ctx, q, s, pointID, now); err != nil {
 			return Balances{}, err
 		}
+		if out.PaysVAT, err = paysVATNow(ctx, q, s, pointID, now); err != nil {
+			return Balances{}, err
+		}
 	}
 	return out, nil
 }
@@ -519,6 +527,11 @@ func ProductAtPoint(ctx context.Context, conn db.DBTX, s *access.Subject, pointI
 		return ProductStock{}, err
 	}
 	out.Balance = balanceOf(card, onHand, reserved[productID], cost, last, hasLast, prices)
+	if prices {
+		if out.PaysVAT, err = paysVATNow(ctx, q, s, pointID, now); err != nil {
+			return ProductStock{}, err
+		}
+	}
 	if limitsShown(ctx) {
 		limits, err := pointLimits(ctx, q, pointID)
 		if err != nil {

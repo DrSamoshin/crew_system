@@ -322,7 +322,13 @@ export function StockProduct({
           {figure(t.stock.available, quantity(b.available))}
           {prices && (
             <div className="max-md:hidden">
-              {figure(t.stock.card.atCost, money(b.sum))}
+              {figure(
+                // Of the sums here this one alone says that it is with VAT, while the organisation pays it (#1357).
+                data.with_vat
+                  ? fill(t.vat.labelWith, { label: t.stock.card.atCost })
+                  : t.stock.card.atCost,
+                money(b.sum),
+              )}
             </div>
           )}
           <div className="max-md:hidden">

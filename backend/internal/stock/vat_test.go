@@ -391,6 +391,51 @@ func TestTheVATOfferedIsReadByWhoEntersSupplies(t *testing.T) {
 	}
 }
 
+// Whoever sees the sums learns whether they are with VAT, by the month of the point (#1357).
+func TestTheSumsOfStockSayWhetherVATIsPaid(t *testing.T) {
+	pool := fixture(t)
+	paysVAT(t, pool)
+	// Stopped from February 2027.
+	if _, err := pool.Exec(context.Background(), `INSERT INTO org_vat (id, org_id, starts_on, pays, rate, created_at,
+		updated_at) SELECT gen_random_uuid(), id, '2027-02-01', false, 0, now(), now() FROM organisations`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE points SET timezone = 'Europe/Vilnius' WHERE id = $1`,
+		mira); err != nil {
+		t.Fatal(err)
+	}
+	point, flour := uuid(t, mira), productID(t, pool, "flour")
+	check := func(ctx context.Context, s *access.Subject, when time.Time, want string) {
+		t.Helper()
+		say := func(pays *bool) string {
+			if pays == nil {
+				return "absent"
+			}
+			return map[bool]string{true: "paid", false: "not paid"}[*pays]
+		}
+		all, err := PointStock(ctx, pool, s, point, when)
+		if err != nil || say(all.PaysVAT) != want {
+			t.Errorf("the balances at %s: %s %v, want %s", when, say(all.PaysVAT), err, want)
+		}
+		one, err := ProductAtPoint(ctx, pool, s, point, flour, when)
+		if err != nil || say(one.PaysVAT) != want {
+			t.Errorf("the product at %s: %s %v, want %s", when, say(one.PaysVAT), err, want)
+		}
+	}
+	on, p := WithVAT(context.Background()), pricer(t, pool)
+	// The right to the sums is enough here and gives no right to the changes.
+	if _, err := economics.VATForEntry(on, pool, p); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("the changes with prices.view alone: %v", err)
+	}
+	// Vilnius is two hours ahead: its month begins at 22:00 UTC.
+	check(on, p, time.Date(2026, 11, 30, 21, 0, 0, 0, time.UTC), "not paid")
+	check(on, p, time.Date(2026, 11, 30, 23, 0, 0, 0, time.UTC), "paid")
+	check(on, p, time.Date(2027, 1, 31, 21, 0, 0, 0, time.UTC), "paid")
+	check(on, p, time.Date(2027, 1, 31, 23, 0, 0, 0, time.UTC), "not paid")
+	check(on, subject(t, pool, buyer), now, "absent")
+	check(context.Background(), p, now, "absent")
+}
+
 func TestTheRateOfABatch(t *testing.T) {
 	for _, c := range []struct{ price, vat, want string }{
 		{"0.0085", "0.001475", "21"},

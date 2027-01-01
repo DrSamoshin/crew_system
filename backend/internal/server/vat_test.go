@@ -151,6 +151,17 @@ func TestTheVATOfASupplyOverHTTP(t *testing.T) {
 		len(got.Batches) != 1 || got.Batches[0].VatRate == nil || *got.Batches[0].VatRate != "21.00" {
 		t.Fatalf("the product = %+v %v", got, err)
 	}
+	if got.WithVat == nil || !*got.WithVat {
+		t.Errorf("the product does not say that VAT is paid: %+v", got)
+	}
+	if rec := do(on, http.MethodGet, "/balances", ""); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"with_vat":true`) {
+		t.Errorf("the balances: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(off, http.MethodGet, "/balances", ""); rec.Code != http.StatusOK ||
+		strings.Contains(rec.Body.String(), "vat") {
+		t.Errorf("the balances while off: %d %s", rec.Code, rec.Body)
+	}
 	price := "/batches/" + got.Batches[0].Id.String() + "/price"
 	if rec := do(on, http.MethodPut, price, `{"price":"10"}`); rec.Code != http.StatusBadRequest ||
 		!strings.Contains(rec.Body.String(), "vat_rate_missing") {

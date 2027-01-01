@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
@@ -22,7 +23,8 @@ import (
 type vatKey struct{}
 
 // WithVAT marks a request made while the vat feature is on: the batches of a product answer the rate a correction of
-// their price starts from, and a guest's line keeps the rate it was sold with (#1321).
+// their price starts from, a guest's line keeps the rate it was sold with (#1321), and the sums of Stock say whether VAT
+// is paid (#1357).
 func WithVAT(ctx context.Context) context.Context {
 	return context.WithValue(ctx, vatKey{}, true)
 }
@@ -235,6 +237,25 @@ func offers(ctx context.Context, conn db.DBTX, orgID pgtype.UUID) (func(day time
 		return nil, err
 	}
 	return func(day time.Time) *decimal.Decimal { return economics.OfferedOn(changes, day) }, nil
+}
+
+// paysVATNow says whether the organisation pays VAT in the point's current month, for whoever sees its sums (#1357); nil
+// while the feature is off. The caller checks point.prices.view. See docs/web/stock.md#balances.
+func paysVATNow(ctx context.Context, q *db.Queries, s *access.Subject, pointID pgtype.UUID,
+	now time.Time) (*bool, error) {
+	if !vatOn(ctx) {
+		return nil, nil
+	}
+	day, err := pointToday(ctx, q, s, pointID, now)
+	if err != nil {
+		return nil, err
+	}
+	rate, err := economics.RateOn(ctx, q, s.OrgID, day)
+	if err != nil {
+		return nil, err
+	}
+	pays := rate != nil
+	return &pays, nil
 }
 
 // lineRate is the rate a guest's line is sold with: the product's own, or the organisation's while the product follows it;

@@ -527,13 +527,16 @@ export function StockBalances({
 
   const data = balances.data;
   const prices = data?.sum !== undefined;
+  // The two sums say that they are with VAT while the organisation pays it (#1357).
+  const total = (v: string | undefined) =>
+    data?.with_vat ? fill(t.vat.sumWith, { sum: money(v) }) : money(v);
   // What was bought in the point's current month, whatever narrows the list (#1308).
   const bought = data?.bought && {
     month: new Intl.DateTimeFormat(locale, {
       month: "long",
       timeZone: "UTC",
     }).format(new Date(`${data.bought.month}-01T00:00:00Z`)),
-    sum: money(data.bought.sum),
+    sum: total(data.bought.sum),
   };
   // The server puts what is low after what is below zero (#1019).
   const low = limits && lowOnly;
@@ -732,7 +735,7 @@ export function StockBalances({
           {prices && !low && (
             <div className="flex flex-col items-end max-md:hidden md:ml-auto">
               <p className="text-body-strong text-text-primary">
-                {fill(t.stock.total, { sum: money(data.sum) })}
+                {fill(t.stock.total, { sum: total(data.sum) })}
               </p>
               {bought !== undefined && (
                 <p className="text-caption text-text-secondary">
@@ -747,7 +750,7 @@ export function StockBalances({
           // Not among the filters, which stay at the top: the sums scroll away with the cards.
           <div className="flex w-full flex-wrap justify-between gap-x-3 text-caption md:hidden">
             <p className="font-semibold text-text-primary">
-              {fill(t.stock.totalPhone, { sum: money(data.sum) })}
+              {fill(t.stock.totalPhone, { sum: total(data.sum) })}
             </p>
             {bought !== undefined && (
               <p className="text-text-secondary">

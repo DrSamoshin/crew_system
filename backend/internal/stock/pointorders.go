@@ -68,7 +68,7 @@ func orderViews(ctx context.Context, s *access.Subject, pointID pgtype.UUID) (or
 // allowOrder refuses an order of a type the subject may not write: with sales one to ship needs point.sales.edit, one
 // to stock point.stock.edit. Which right is used is known only once the order is found, so it is here that the record
 // learns whether that right came from a platform role.
-func (r requestAccess) allowOrder(ctx context.Context, change *audit.Change, kind string) error {
+func (r orderAccess) allowOrder(ctx context.Context, change *audit.Change, kind string) error {
 	grant, err := r.stockGrant, r.stockErr
 	if salesOn(ctx) && kind == OrderTypeShipment {
 		grant, err = r.salesGrant, r.salesErr

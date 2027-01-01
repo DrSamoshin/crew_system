@@ -365,7 +365,6 @@ export function routes(flags: Flags): RouteObject[] {
                     <ShipmentsScope
                       on={flags.shipments}
                       restocking={flags.restocking}
-                      sales={flags.sales}
                       limitsTab={flags.restocking && flags.limitsTabAndCard}
                     />
                   ),
@@ -455,6 +454,11 @@ export function routes(flags: Flags): RouteObject[] {
                 {
                   path: "points/:pointId/sales/new",
                   element: <SalesNewAddress />,
+                },
+                // What other points ask this one for (#1369).
+                {
+                  path: "points/:pointId/sales/requests",
+                  element: <SalesPage tab="requests" />,
                 },
                 // What leaves the point and has not ended (#1368).
                 {

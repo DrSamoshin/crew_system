@@ -19,6 +19,16 @@ export function guestOrderPath(
   return `/orgs/${orgId}/points/${pointId}/sales?order=${orderId}`;
 }
 
+/** The address of what other points ask a point for (#1369). */
+export function saleRequestsPath(orgId: string, pointId: string): string {
+  return `/orgs/${orgId}/points/${pointId}/sales/requests`;
+}
+
+/** The key of what other points ask a point for, which the tab's count reads too. */
+export function saleRequestsKey(orgId: string, pointId: string) {
+  return ["orgs", orgId, "sales", "points", pointId, "requests"];
+}
+
 /** The address of what leaves a point and has not ended (#1368). */
 export function shipmentsPath(orgId: string, pointId: string): string {
   return `/orgs/${orgId}/points/${pointId}/sales/shipments`;

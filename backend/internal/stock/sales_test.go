@@ -1319,11 +1319,11 @@ func TestADeliveryIsCompletedInSales(t *testing.T) {
 	if _, err := SendShipment(ctx, pool, keeper, point, shipmentID, next); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("sent with stock.edit: %v", err)
 	}
-	if _, err := ChangeDeliveryGuest(ctx, pool, keeper, point, shipmentID, GuestDraft{Name: "Mantas", Phone: "+370 600",
+	if _, err := ChangeDeliveryGuest(ctx, pool, keeper, point, shipmentID, DeliveryGuestDraft{Name: "Mantas", Phone: "+370 600",
 		Address: "Pilies 2"}, next); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("corrected with stock.edit: %v", err)
 	}
-	if got, err := ChangeDeliveryGuest(ctx, pool, seller, point, shipmentID, GuestDraft{Name: "Mantas", Phone: "+370 600",
+	if got, err := ChangeDeliveryGuest(ctx, pool, seller, point, shipmentID, DeliveryGuestDraft{Name: "Mantas", Phone: "+370 600",
 		Address: "Pilies 2"}, next); err != nil || got.GuestAddress != "Pilies 2" {
 		t.Errorf("corrected with sales.edit = %+v %v", got, err)
 	}

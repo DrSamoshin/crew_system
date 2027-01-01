@@ -64,12 +64,12 @@ func TestADeliveryIsCorrectedDeliveredOrNotAccepted(t *testing.T) {
 		t.Errorf("the delivery = %+v", d)
 	}
 	// The guest and the comment are corrected on the order while it is ready.
-	got, err := ChangeDeliveryGuest(ctx, pool, s, point, d.ID, GuestDraft{Name: "Anna", Phone: "+100",
+	got, err := ChangeDeliveryGuest(ctx, pool, s, point, d.ID, DeliveryGuestDraft{Name: "Anna", Phone: "+100",
 		Address: "Main st 2", Comment: "Gate"}, now)
 	if err != nil || got.GuestAddress != "Main st 2" || got.Comment != "Gate" || got.Sum != "12.80" {
 		t.Errorf("corrected = %+v %v", got, err)
 	}
-	if _, err := ChangeDeliveryGuest(ctx, pool, s, point, d.ID, GuestDraft{Name: " ", Phone: "+100",
+	if _, err := ChangeDeliveryGuest(ctx, pool, s, point, d.ID, DeliveryGuestDraft{Name: " ", Phone: "+100",
 		Address: "Main st 2"}, now); !errors.Is(err, ErrOrderCustomer) {
 		t.Errorf("a guest without a name: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestADeliveryIsCorrectedDeliveredOrNotAccepted(t *testing.T) {
 	if _, err := SendShipment(ctx, pool, s, point, d.ID, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ChangeDeliveryGuest(ctx, pool, s, point, d.ID, GuestDraft{Name: "Anna", Phone: "+100",
+	if _, err := ChangeDeliveryGuest(ctx, pool, s, point, d.ID, DeliveryGuestDraft{Name: "Anna", Phone: "+100",
 		Address: "Main st 3"}, now); !errors.Is(err, ErrShipmentNotReady) {
 		t.Errorf("corrected once it left: %v", err)
 	}

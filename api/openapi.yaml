@@ -5634,16 +5634,16 @@ paths:
   /v1/orgs/{org_id}/stock/points/{point_id}/requests:
     get:
       operationId: listRequests
-      summary: The requests to a point and from it
+      summary: What a point asked of others
       description: >-
         Needs point.stock.view at the point; the shipments feature. The
-        requests asked of the point and those it asked of others: from whom —
-        a point, or a guest's name — or to whom, the day it is needed, what was
-        asked, the comment, the status, a declined one's reason, and an
-        accepted one's order and that order's shipment. Open ones — new and
-        accepted, their shipment neither received nor not accepted — first, by
-        the day they are needed; those received, not accepted, declined and
-        cancelled only with `closed`, after them, the latest day first. See
+        requests the point asked of others: of whom, the day it is needed, what
+        was asked, the comment, the status, a declined one's reason, and an
+        accepted one's order with what it holds and that order's shipment. Open
+        ones — new and accepted, their shipment not received — first, by the
+        day they are needed; those received, declined and cancelled only with
+        `closed`, after them, the latest day first. What others ask of the
+        point is in listSaleRequests. See
         docs/web/stock.md#requests.
       security:
         - bearer: []
@@ -5653,7 +5653,7 @@ paths:
         - name: closed
           in: query
           required: false
-          description: Also those received, not accepted, declined and cancelled
+          description: Also those received, declined and cancelled
           schema:
             type: boolean
       responses:
@@ -5791,12 +5791,9 @@ paths:
       operationId: cancelRequest
       summary: Cancels a new request
       description: >-
-        Needs point.stock.edit at the asking point, the one in the path — for a
-        guest's request the point that wrote it down; the shipments feature.
-        With the sales feature point.sales.edit there is needed instead for a
-        guest's request (#1126). Only while the request is new, and a guest's
-        while it is not paid. It answers the request
-        and is recorded in the audit log. See
+        Needs point.stock.edit at the asking point, the one in the path; the
+        shipments feature. Only while the request is new. It answers the
+        request and is recorded in the audit log. See
         docs/operations/transfers/requests.md#statuses.
       security:
         - bearer: []
@@ -5815,15 +5812,15 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
-            Not found — no such point, or no request the point asked or wrote
-            down, no stock right at the point, or the feature is not released
+            Not found — no such point, or no request the point asked, no stock
+            right at the point, or the feature is not released
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is not new any more, or a guest's request is paid. Codes: `request_not_new`, `request_paid`
+            The request is not new any more. Code: `request_not_new`
           content:
             application/json:
               schema:
@@ -5833,23 +5830,18 @@ paths:
   /v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/accept:
     post:
       operationId: acceptRequest
-      summary: Accepts a request
+      summary: Accepts a request together with its order
       description: >-
-        Needs point.stock.edit at the asked point, the one in the path; the
-        shipments feature. Only a new request; what was asked is not changed
-        any more, and one order of the type Shipment is opened for it at the
-        point (#924): with what was asked, to whoever asked, the day needed
-        and the comment, for a guest the name, telephone, address, the prices
-        of the request's lines and the delivery price; what is taken from
-        stock is proposed as for any new order (openOrder). It answers the
-        request with its order and is recorded in the audit log. With the
-        sales feature (#1126) point.sales.edit there is needed instead for a
-        guest's request, and a guest's order is written paid in Sales: a
-        request paid when it was written down passes its method and day on,
-        one not yet paid is paid now with payment_method, on the point's day,
-        and marked paid. payment_method is not read otherwise. See
-        docs/operations/transfers/requests.md#statuses and
-        docs/operations/transfers/requests.md#a-guests-request.
+        Needs point.sales.edit at the asked point, the one in the path; the
+        shipments and sales features. A new request, or an accepted one whose
+        order was cancelled (#1369): the order to be written is sent — its day,
+        comment and lines, which may differ from what was asked — and is
+        written open, of the type Shipment, for the asking point, and the
+        request is accepted in the same act. What was asked stays as it was
+        asked. A request changed since request_updated_at is refused, with
+        nothing written. It answers the order and is recorded in the audit log.
+        See docs/operations/transfers/requests.md#statuses and
+        docs/web/sales.md#an-order-by-a-request.
       security:
         - bearer: []
       parameters:
@@ -5857,21 +5849,21 @@ paths:
         - $ref: "#/components/parameters/PointId"
         - $ref: "#/components/parameters/RequestId"
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/RequestAccept"
       responses:
-        "200":
-          description: The request
+        "201":
+          description: The order
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Request"
+                $ref: "#/components/schemas/Order"
         "400":
           description: >-
-            With the sales feature, a guest's request not yet paid accepted without cash, card or transfer. Code: `request_payment_method`
+            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, a comment over 500 characters, or no day. Codes: `order_no_lines`, `order_quantity`, `supply_unit`, `request_comment`, `invalid_request`
           content:
             application/json:
               schema:
@@ -5881,62 +5873,14 @@ paths:
         "404":
           description: >-
             Not found — no such point, or no request asked of the point, no
-            stock right at the point, or the feature is not released
+            sales.edit at the point, or the feature is not released
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is not new any more, the point no longer has the order type Shipment, or the asking point is closed. A product without a recipe that is not all available does not refuse it: the order says what is missing (#954). Codes: `request_not_new`, `order_not_shipment`, `order_customer`
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        default:
-          $ref: "#/components/responses/Failure"
-  /v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/order:
-    post:
-      operationId: openRequestOrder
-      summary: Opens a new order for an accepted request whose order was cancelled
-      description: >-
-        Needs point.stock.edit at the asked point, the one in the path; the
-        shipments feature (#924). An accepted request with no live order —
-        its order was cancelled — gets a new order, as acceptRequest opens
-        one. It answers the request with its order and is recorded in the
-        audit log. With the sales feature (#1126) a guest's request needs
-        point.sales.edit instead, and its order is written paid in Sales with
-        the request's payment; one never paid is refused with
-        `request_payment_method`. See
-        docs/operations/transfers/requests.md#statuses.
-      security:
-        - bearer: []
-      parameters:
-        - $ref: "#/components/parameters/OrgId"
-        - $ref: "#/components/parameters/PointId"
-        - $ref: "#/components/parameters/RequestId"
-      responses:
-        "200":
-          description: The request
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Request"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: >-
-            Not found — no such point, or no request asked of the point, no
-            stock right at the point, or the feature is not released
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "409":
-          description: >-
-            The request is not accepted or has a live order, or as
-            acceptRequest answers. Codes: `request_ordered`,
-            `order_not_shipment`, `order_customer`
+            The request was declined, cancelled or accepted already, or was changed meanwhile, the point no longer has the order type Shipment, the asking point is closed, or a product is not a shown one kept in stock or is on two lines. A product without a recipe that is not all available does not refuse it: the order says what is missing (#954). Codes: `request_not_new`, `request_changed`, `order_not_shipment`, `order_customer`, `request_product`, `order_product_twice`
           content:
             application/json:
               schema:
@@ -5948,13 +5892,10 @@ paths:
       operationId: declineRequest
       summary: Declines a request
       description: >-
-        Needs point.stock.edit at the asked point, the one in the path; the
-        shipments feature. A new request, or an accepted one while it has no
-        live order — its order was cancelled (#924) — with an optional
-        reason; a guest's request that is paid is not declined. With the sales
-        feature point.sales.edit there is needed instead for a guest's request
-        (#1126). It
-        answers the request and is recorded in the audit log. See
+        Needs point.sales.edit at the asked point, the one in the path; the
+        shipments and sales features. A new request, or an accepted one whose
+        order was cancelled (#924), with an optional reason. It answers the
+        request and is recorded in the audit log. See
         docs/operations/transfers/requests.md#statuses.
       security:
         - bearer: []
@@ -5987,14 +5928,14 @@ paths:
         "404":
           description: >-
             Not found — no such point, or no request asked of the point, no
-            stock right at the point, or the feature is not released
+            sales.edit at the point, or the feature is not released
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is declined or cancelled, or accepted with a live order, or a guest's request is paid. Codes: `request_not_declinable`, `request_paid`
+            The request is declined or cancelled, or accepted with a live order. Code: `request_not_declinable`
           content:
             application/json:
               schema:
@@ -6458,43 +6399,6 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
-  /v1/orgs/{org_id}/stock/points/{point_id}/guest-products:
-    get:
-      operationId: listGuestProducts
-      summary: What a guest is offered at a point
-      description: >-
-        Needs point.stock.edit at the point — with the sales feature point.sales.edit
-        instead (#1126); the shipments feature; neither
-        catalog.view nor prices.view: an external price is known to everybody.
-        The shown products kept in stock with an external price in force at
-        the point today, by name, each with that price of a kilogram, litre or
-        piece. A product with no external price there is not offered. See
-        docs/operations/transfers/shipment-and-receipt.md#delivery-to-a-guest
-        and docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
-      security:
-        - bearer: []
-      parameters:
-        - $ref: "#/components/parameters/OrgId"
-        - $ref: "#/components/parameters/PointId"
-      responses:
-        "200":
-          description: The products
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GuestProductList"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: >-
-            Not found — no such point, no stock.edit at the point, or the
-            feature is not released
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        default:
-          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/sales/points:
     get:
       operationId: listSalePoints
@@ -6713,6 +6617,84 @@ paths:
           description: >-
             Not found — no such point, no sales.view at the point, or a
             feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/requests:
+    get:
+      operationId: listSaleRequests
+      summary: What other points ask of a point
+      description: >-
+        Needs point.sales.view at the point; the sales and shipments features
+        (#1369). Those that wait for the point's answer — new, and accepted
+        ones whose order was cancelled — by the day they are needed. With
+        `answered` instead those it accepted, each with its order, what the
+        order holds and that order's shipment, and those it declined: the ones
+        not received yet first, by the day they are needed, then the others,
+        the latest day first. Those the asking point cancelled are in neither.
+        See docs/web/sales.md#requests.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: answered
+          in: query
+          required: false
+          description: Those accepted and declined instead of the new ones
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The requests
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no sales.view at the point, or a
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/requests/{request_id}:
+    get:
+      operationId: getSaleRequest
+      summary: A request another point asks of a point
+      description: >-
+        Needs point.sales.view at the point; the sales and shipments features
+        (#1369). The request as it is now, one the asking point cancelled
+        included: what the window of its order shows when the request was
+        changed or cancelled meanwhile. See
+        docs/web/sales.md#an-order-by-a-request.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no request asked of the point, no
+            sales.view at the point, or a feature is not released
           content:
             application/json:
               schema:
@@ -7239,126 +7221,6 @@ paths:
             list, or a delivery is to be paid and completed at once. Codes:
             `sale_order_type`, `sale_product`, `order_product_twice`,
             `sale_discount`, `sale_tag`, `sale_delivery_complete`
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        default:
-          $ref: "#/components/responses/Failure"
-  /v1/orgs/{org_id}/stock/points/{point_id}/guest-requests:
-    post:
-      operationId: createGuestRequest
-      summary: Writes down a guest's request for delivery
-      description: >-
-        Needs point.stock.edit at the point that is asked, the one in the path;
-        the shipments feature. The guest's name, telephone and address, a
-        comment, the delivery price — zero allowed — the point's day it is
-        needed, and lines, each a shown product kept in stock with a quantity,
-        priced at the point's external price today; a product with no external
-        price there is refused. The point has the order type Shipment. It is
-        new and never paid (#924): the payment is the order's. With the sales
-        feature (#1126) point.sales.edit there is needed instead, and it is paid at
-        once when payment_method is given, on the point's day; without the
-        feature payment_method is not read. It answers the request with what
-        it comes to and is recorded in the audit log. See
-        docs/operations/transfers/requests.md#a-guests-request.
-      security:
-        - bearer: []
-      parameters:
-        - $ref: "#/components/parameters/OrgId"
-        - $ref: "#/components/parameters/PointId"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/NewGuestRequest"
-      responses:
-        "201":
-          description: The request
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Request"
-        "400":
-          description: >-
-            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, a comment over 500 characters, an empty or too long name (100), telephone (30) or address (300), or a delivery price not zero or more with up to two decimals. Codes: `request_no_lines`, `request_quantity`, `supply_unit`, `request_comment`, `request_guest`, `request_delivery_price`. With the sales feature, a payment_method that is not cash, card or transfer: `request_payment_method`
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: >-
-            Not found — no such point, no stock right at the point, or the
-            feature is not released
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "409":
-          description: >-
-            The point does not have the order type Shipment, or a product is not a shown one kept in stock, is on two lines, or has no external price at the point. Codes: `order_not_shipment`, `request_product`, `request_product_twice`, `request_no_price`
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        default:
-          $ref: "#/components/responses/Failure"
-  /v1/orgs/{org_id}/stock/points/{point_id}/guest-requests/{request_id}:
-    put:
-      operationId: changeGuestRequest
-      summary: Changes a new guest's request
-      description: >-
-        Needs point.stock.edit at the point that wrote it down, the one in the
-        path; the shipments feature. The guest, the delivery price, the day,
-        the comment and the lines are replaced, checked as when it is written
-        down, while the request is new. A line of a product already on it keeps
-        the price it was added at; a line added now is priced at the point's
-        external price today. It answers the request and is recorded in the
-        audit log. See docs/operations/transfers/requests.md#statuses.
-        With the sales feature point.sales.edit there is needed instead (#1126); a
-        paid request is not changed.
-      security:
-        - bearer: []
-      parameters:
-        - $ref: "#/components/parameters/OrgId"
-        - $ref: "#/components/parameters/PointId"
-        - $ref: "#/components/parameters/RequestId"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/GuestRequestChange"
-      responses:
-        "200":
-          description: The request
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Request"
-        "400":
-          description: >-
-            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, a comment over 500 characters, an empty or too long name, telephone or address, or a delivery price not zero or more with up to two decimals. Codes: `request_no_lines`, `request_quantity`, `supply_unit`, `request_comment`, `request_guest`, `request_delivery_price`
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: >-
-            Not found — no such point, or no guest's request the point wrote
-            down, no stock right at the point, or the feature is not released
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "409":
-          description: >-
-            The request is not new any more or is paid, or a product is not a shown one kept in stock, is on two lines, or has no external price at the point. Codes: `request_not_new`, `request_paid`, `request_product`, `request_product_twice`, `request_no_price`
           content:
             application/json:
               schema:
@@ -14663,16 +14525,6 @@ components:
         quantity:
           type: string
           description: What was asked, in the base unit, four decimals
-        unit_price:
-          type: string
-          description: >-
-            A guest's request only: the external price of a kilogram, litre or
-            piece when the line was added, two decimals
-        amount:
-          type: string
-          description: >-
-            A guest's request only: unit_price × quantity in kilograms, litres
-            or pieces, rounded half up to cents
         came:
           type: string
           description: >-
@@ -14681,52 +14533,32 @@ components:
     Request:
       type: object
       required:
-        [id, direction, point, customer, needed_on, lines, status, created_at]
+        [
+          id,
+          point,
+          customer_point,
+          from_restock,
+          needed_on,
+          lines,
+          status,
+          created_at,
+          updated_at,
+        ]
       properties:
         id:
           type: string
           format: uuid
-        direction:
-          type: string
-          enum: [to, from]
-          description: >-
-            `to` — asked of the point read; `from` — the point read asked it
         point:
           $ref: "#/components/schemas/NamedCard"
-        customer:
-          type: string
-          enum: [point, guest]
         customer_point:
           $ref: "#/components/schemas/NamedCard"
-        guest_name:
+        asked_by_name:
           type: string
-          description: A guest's request only
-        guest_phone:
-          type: string
-          description: A guest's request only
-        guest_address:
-          type: string
-          description: A guest's request only
-        delivery_price:
-          type: string
-          description: A guest's request only, two decimals
-        sum:
-          type: string
+          description: Who wrote it; absent when nobody is named
+        from_restock:
+          type: boolean
           description: >-
-            A guest's request only: what the lines and the delivery price come
-            to, two decimals
-        payment_method:
-          type: string
-          enum: [cash, card, transfer]
-          description: >-
-            A guest's request paid, with the sales feature (#1126): how it was
-            paid
-        paid_on:
-          type: string
-          format: date
-          description: >-
-            A guest's request paid, with the sales feature (#1126): the asked
-            point's day it was paid
+            Made from a restock request: the asking point only cancels it
         needed_on:
           type: string
           format: date
@@ -14753,6 +14585,10 @@ components:
         created_at:
           type: string
           format: date-time
+        updated_at:
+          type: string
+          format: date-time
+          description: When it was last changed; acceptRequest takes it back
     RequestOrder:
       type: object
       description: >-
@@ -14768,6 +14604,31 @@ components:
         status:
           type: string
           enum: [open, assembled, completed, cancelled]
+        lines:
+          type: array
+          description: What it holds (#1369); absent of a cancelled one
+          items:
+            $ref: "#/components/schemas/RequestOrderLine"
+    RequestOrderLine:
+      type: object
+      required: [product_id, name, base_unit, quantity]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        quantity:
+          type: string
+          description: In the base unit, four decimals
+        came:
+          type: string
+          description: >-
+            Only when the request's shipment was received: what came of it, in
+            the base unit, four decimals
     RequestShipment:
       type: object
       description: The latest shipment of the request's order (#924)
@@ -15070,114 +14931,29 @@ components:
         quantity:
           type: string
           description: What it reserves, in the base unit, four decimals
-    GuestRequestChange:
-      type: object
-      required:
-        [
-          guest_name,
-          guest_phone,
-          guest_address,
-          delivery_price,
-          needed_on,
-          lines,
-        ]
-      properties:
-        guest_name:
-          type: string
-          description: Up to 100 characters
-        guest_phone:
-          type: string
-          description: Up to 30 characters
-        guest_address:
-          type: string
-          description: Up to 300 characters
-        delivery_price:
-          type: string
-          description: Zero or more, up to two decimals
-        needed_on:
-          type: string
-          format: date
-          description: The point's day it is needed
-        comment:
-          type: string
-          description: Up to 500 characters; absent or empty clears it
-        lines:
-          type: array
-          items:
-            $ref: "#/components/schemas/RequestLineDraft"
-    NewGuestRequest:
-      type: object
-      required:
-        [
-          guest_name,
-          guest_phone,
-          guest_address,
-          delivery_price,
-          needed_on,
-          lines,
-        ]
-      properties:
-        guest_name:
-          type: string
-          description: Up to 100 characters
-        guest_phone:
-          type: string
-          description: Up to 30 characters
-        guest_address:
-          type: string
-          description: Up to 300 characters
-        delivery_price:
-          type: string
-          description: Zero or more, up to two decimals
-        needed_on:
-          type: string
-          format: date
-          description: The point's day it is needed
-        comment:
-          type: string
-          description: Up to 500 characters
-        lines:
-          type: array
-          items:
-            $ref: "#/components/schemas/RequestLineDraft"
-        payment_method:
-          type: string
-          enum: [cash, card, transfer]
-          description: >-
-            With the sales feature (#1126), how the guest paid at once; none
-            when they pay on accepting. Not read without the feature
     RequestAccept:
       type: object
+      description: The order a request is accepted with (#1369)
+      required: [request_updated_at, needed_on, lines]
       properties:
-        payment_method:
+        request_updated_at:
           type: string
-          enum: [cash, card, transfer]
+          format: date-time
           description: >-
-            With the sales feature (#1126), how a guest's request not yet paid
-            is paid on accepting; not read otherwise
-    GuestProduct:
-      type: object
-      required: [id, name, base_unit, price]
-      properties:
-        id:
+            The request's updated_at as it was read: one changed since is
+            refused
+        needed_on:
           type: string
-          format: uuid
-        name:
+          format: date
+          description: The day the order is needed
+        comment:
           type: string
-        base_unit:
-          type: string
-          enum: [g, ml, pcs]
-        price:
-          type: string
-          description: The external price of a kilogram, litre or piece, two decimals
-    GuestProductList:
-      type: object
-      required: [products]
-      properties:
-        products:
+          description: The order's comment, up to 500 characters
+        lines:
           type: array
+          description: What the order holds; it may differ from what was asked
           items:
-            $ref: "#/components/schemas/GuestProduct"
+            $ref: "#/components/schemas/RequestLineDraft"
     SalePoint:
       type: object
       required: [id, name, on_site, takeaway, shipment, edit, timezone]
@@ -18268,14 +18044,12 @@ components:
         - request_product
         - request_product_twice
         - request_not_new
+        - request_changed
         - request_not_declinable
         - request_decline_reason
-        - request_guest
         - request_delivery_price
         - request_no_price
         - request_payment_method
-        - request_paid
-        - request_ordered
         - shipment_not_ready
         - shipment_not_on_the_way
         - shipment_not_open

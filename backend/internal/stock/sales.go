@@ -662,7 +662,7 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 		if err != nil {
 			return err
 		}
-		w := saleWrite{kind: d.Type, method: d.PaymentMethod, day: today, paidOn: today, lines: checked,
+		w := saleWrite{kind: d.Type, method: d.PaymentMethod, day: today, lines: checked,
 			comment: d.Comment, tags: tags}
 		if delivering {
 			w.delivery, w.deliveryPrice = d.Delivery, deliveryPrice
@@ -749,18 +749,16 @@ func readSaleOrder(ctx context.Context, q *db.Queries, pointID, orderID pgtype.U
 	return out, nil
 }
 
-// saleWrite is a guest's order as it is written paid: its type, how and on which day it was paid, the day it is
-// written, a delivery's guest and price, the checked lines, the tags and comment, and the request it comes
-// from, if any (#1126).
+// saleWrite is a guest's order as it is written paid: its type, how it was paid, the day it is written and
+// paid, a delivery's guest and price, the checked lines, the tags and comment.
 type saleWrite struct {
 	kind, method  string
-	day, paidOn   time.Time
+	day           time.Time
 	delivery      *SaleDelivery
 	deliveryPrice decimal.Decimal
 	lines         []saleLine
 	comment       string
 	tags          []pgtype.UUID
-	requestID     pgtype.UUID
 }
 
 // writeSaleOrder writes a guest's order paid and open, on w.day, with its lines, tags and comment, and records
@@ -782,8 +780,7 @@ func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, chang
 		return none, nil, fmt.Errorf("stock: lock the point: %w", err)
 	}
 	params := db.InsertGuestOrderParams{PointID: pointID, OccurredOn: pgtype.Date{Time: w.day, Valid: true},
-		Type: w.kind, Total: totalN,
-		RequestID: w.requestID, CreatedBy: s.UserID, Now: ts(now)}
+		Type: w.kind, Total: totalN, CreatedBy: s.UserID, Now: ts(now)}
 	if w.delivery != nil {
 		price, err := numeric(w.deliveryPrice, 2)
 		if err != nil {
@@ -808,18 +805,15 @@ func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, chang
 		created["delivery_price"] = w.deliveryPrice.StringFixed(2)
 		created["needed_on"] = dateOf(w.delivery.NeededOn).Format(time.DateOnly)
 	}
-	if w.requestID.Valid {
-		created["request_id"] = w.requestID
-	}
 	change.Created("orders", row.ID, created)
 	// What the guest paid, on the day they paid (#1364).
-	if err := writePayment(ctx, q, s, change, pointID, row.ID, total, w.method, w.paidOn, now); err != nil {
+	if err := writePayment(ctx, q, s, change, pointID, row.ID, total, w.method, w.day, now); err != nil {
 		return none, nil, err
 	}
 	// A line keeps the rate of the day its income stands on, so a later change moves no past sale (#1321).
 	var offered *decimal.Decimal
 	if vatOn(ctx) {
-		if offered, err = economics.RateOn(ctx, q, s.OrgID, w.paidOn); err != nil {
+		if offered, err = economics.RateOn(ctx, q, s.OrgID, w.day); err != nil {
 			return none, nil, err
 		}
 	}

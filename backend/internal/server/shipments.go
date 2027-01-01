@@ -218,7 +218,7 @@ func (s *Server) ChangeDeliveryGuest(w http.ResponseWriter, r *http.Request, org
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
-	d := stock.GuestDraft{Name: body.Name, Phone: body.Phone, Address: body.Address, Comment: deref(body.Comment)}
+	d := stock.DeliveryGuestDraft{Name: body.Name, Phone: body.Phone, Address: body.Address, Comment: deref(body.Comment)}
 	got, err := stock.ChangeDeliveryGuest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: shipmentID, Valid: true}, d, s.orgs.Now())
 	if err != nil {

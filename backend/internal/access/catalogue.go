@@ -116,9 +116,9 @@ const FeatureInventory = "inventory"
 // docs/operations/supply/restocking.md#rights.
 const FeaturePurchasing = "purchasing"
 
-// FeatureSales is the sales feature of the catalogue, at a point: the orders of guests and what they
-// brought; edit takes orders and payment, chooses discounts and tags, completes, refunds, and writes down
-// and accepts a guest's request. It is apart from stock: it grants no balances and no costs. Its rights
+// FeatureSales is the sales feature of the catalogue, at a point: the orders of guests and for other
+// points and what they brought, and what others ask of the point; edit takes orders and payment, chooses discounts and
+// tags, completes, refunds, and accepts and declines requests. It is apart from stock: it grants no balances and no costs. Its rights
 // are offered only while the sales flag is on.
 // See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
 const FeatureSales = "sales"

@@ -255,7 +255,7 @@ func madeOf(ctx context.Context, q *db.Queries, s *access.Subject, lines []Order
 // shipment. With the sales feature it needs point.sales.edit instead (#1367).
 func CompleteOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	lines []OrderLineDraft, payment string, shipments bool, now time.Time) (Order, error) {
-	rights, err := requestRights(ctx, s, pointID)
+	rights, err := orderRights(ctx, s, pointID)
 	if err != nil {
 		return Order{}, err
 	}

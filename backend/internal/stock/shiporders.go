@@ -268,7 +268,7 @@ func OpenShipmentOrder(ctx context.Context, conn audit.Beginner, s *access.Subje
 		if salesOn(ctx) && d.Guest != nil {
 			return ErrOrderGuestInSales
 		}
-		id, err := openShipOrder(ctx, q, s, change, pointID, d, pgtype.UUID{}, nil, day, now)
+		id, err := openShipOrder(ctx, q, s, change, pointID, d, pgtype.UUID{}, day, now)
 		if err != nil {
 			return err
 		}
@@ -291,9 +291,9 @@ func OpenShipmentOrder(ctx context.Context, conn audit.Beginner, s *access.Subje
 }
 
 // openShipOrder writes an order to ship inside a write, checked as OpenShipmentOrder describes, on day; from a
-// request when requestID is set (#924), its guest's lines keeping the prices in kept. It answers the order's id.
+// request when requestID is set (#924). It answers the order's id.
 func openShipOrder(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change, pointID pgtype.UUID,
-	d ShipOrderDraft, requestID pgtype.UUID, kept map[pgtype.UUID]decimal.Decimal, day, now time.Time) (pgtype.UUID, error) {
+	d ShipOrderDraft, requestID pgtype.UUID, day, now time.Time) (pgtype.UUID, error) {
 	none := pgtype.UUID{}
 	if err := pointShips(ctx, q, pointID); err != nil {
 		return none, err
@@ -317,11 +317,7 @@ func openShipOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 	if _, err := q.LockPointForOrder(ctx, pointID); err != nil {
 		return none, fmt.Errorf("stock: lock the point: %w", err)
 	}
-	var fromRequest *shipChange
-	if kept != nil {
-		fromRequest = &shipChange{prices: kept}
-	}
-	lines, err := shipLines(ctx, q, s, pointID, d.Lines, toGuest, day, fromRequest)
+	lines, err := shipLines(ctx, q, s, pointID, d.Lines, toGuest, day, nil)
 	if err != nil {
 		return none, err
 	}

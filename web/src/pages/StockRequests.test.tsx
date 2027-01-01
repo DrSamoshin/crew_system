@@ -12,7 +12,7 @@ import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { keepsPlace, pinnedOnPhone, scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
-import { choices, chooseWithSearch, offered, shown } from "../test/select";
+import { choices, chooseWithSearch, offered } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -50,17 +50,22 @@ const croissant = (quantity: string, extra: object = {}) => ({
   ...extra,
 });
 
+// What the Kitchen asks others for (#1369).
 const request = (extra: object) => ({
   id: "q1",
-  direction: "to",
-  point: { id: "m1", name: "Kitchen" },
-  customer: "point",
-  customer_point: { id: "g1", name: "Gedimino" },
+  point: { id: "g1", name: "Gedimino" },
+  customer_point: { id: "m1", name: "Kitchen" },
+  asked_by_name: "Ona",
+  from_restock: false,
   needed_on: "2026-12-02",
   lines: [croissant("30.0000")],
   status: "new",
   created_at: "2026-12-01T08:00:00Z",
+  updated_at: "2026-12-01T08:00:00Z",
   ...extra,
+});
+const inOrder = (quantity: string, extra: object = {}) => ({
+  lines: [croissant(quantity, extra)],
 });
 
 const open = {
@@ -69,27 +74,31 @@ const open = {
     request({
       id: "q2",
       status: "accepted",
-      order: { id: "o3", number: 3, status: "cancelled" },
-      customer_point: { id: "p4", name: "Pilies" },
+      order: { id: "o3", number: 3, status: "open", ...inOrder("25.0000") },
+      point: { id: "p4", name: "Pilies" },
     }),
     request({
       id: "q3",
-      direction: "from",
+      from_restock: true,
       point: { id: "s1", name: "Soho" },
-      customer_point: { id: "m1", name: "Kitchen" },
     }),
     request({
       id: "q4",
       status: "accepted",
-      order: { id: "o4", number: 4, status: "completed" },
+      order: {
+        id: "o4",
+        number: 4,
+        status: "completed",
+        ...inOrder("30.0000"),
+      },
       shipment: { id: "s9", status: "on_the_way" },
-      customer_point: { id: "v1", name: "Vokieciu" },
+      point: { id: "v1", name: "Vokieciu" },
     }),
     request({
       id: "q5",
-      customer: "guest",
-      customer_point: undefined,
-      guest_name: "Ruta",
+      status: "accepted",
+      order: { id: "o5", number: 5, status: "cancelled" },
+      point: { id: "u1", name: "Uzupio" },
     }),
   ],
 };
@@ -100,7 +109,12 @@ const closed = {
     request({
       id: "q6",
       status: "accepted",
-      order: { id: "o6", number: 6, status: "completed" },
+      order: {
+        id: "o6",
+        number: 6,
+        status: "completed",
+        ...inOrder("25.0000", { came: "25.0000" }),
+      },
       shipment: { id: "s6", status: "received" },
       lines: [croissant("30.0000", { came: "25.0000" })],
     }),
@@ -140,11 +154,6 @@ function stub(rights = ["point.stock.edit"], point: object = kitchen) {
           reserved: "0.0000",
           available: "1.0000",
         },
-      ],
-    },
-    "/v1/orgs/{org_id}/stock/points/{point_id}/guest-products": {
-      products: [
-        { id: "p2", name: "Cheesecake", base_unit: "pcs", price: "28.00" },
       ],
     },
     "/v1/orgs/{org_id}/stock/directory": {
@@ -194,11 +203,11 @@ function stub(rights = ["point.stock.edit"], point: object = kitchen) {
   return get;
 }
 
-/** The table of the requests: the one with a From column. */
+/** The table of the requests: the one with a To column. */
 function requestsTable(): HTMLElement {
   return screen
     .getAllByRole("table")
-    .find((t) => within(t).queryByText("From") !== null) as HTMLElement;
+    .find((t) => within(t).queryByText("To") !== null) as HTMLElement;
 }
 
 function ok(data: unknown = {}) {
@@ -221,77 +230,128 @@ test("Requests is a tab only with the shipments feature", async () => {
   await screen.findByRole("link", { name: "Requests" });
 });
 
-test("the requests: from whom, day, what, status and the next step", async () => {
+const flags = { stock: true, ordersToStock: true, shipments: true };
+const rowOf = (name: string) =>
+  within(requestsTable()).getByText(name).closest("tr") as HTMLElement;
+
+test("the list: of whom, day, what and how far it has got, with no step in a row", async () => {
   stub();
-  const post = vi.spyOn(client, "POST").mockResolvedValue(ok());
-  renderAt("/orgs/o1/points/m1/requests", {
-    stock: true,
-    ordersToStock: true,
-    shipments: true,
-  });
-
+  renderAt("/orgs/o1/points/m1/requests", flags);
   await screen.findAllByText("Gedimino");
-  const list = requestsTable();
-  const row = (name: string) =>
-    within(list).getByText(name).closest("tr") as HTMLElement;
-  within(row("Gedimino")).getByText("New");
-  within(row("Gedimino")).getByRole("button", { name: "Accept" });
-  // No shipment is made by hand (#911): an accepted request whose order was cancelled is declined (#924).
-  within(row("Pilies")).getByRole("button", { name: "Decline" });
-  within(row("Pilies")).getByRole("button", { name: "Open an order" });
-  expect(
-    within(row("Pilies")).queryByRole("button", { name: "Make a shipment" }),
-  ).toBeNull();
-  within(row("Soho")).getByText("Asked by this point");
-  within(row("Soho")).getByRole("button", { name: "Change" });
-  within(row("Vokieciu")).getByText("On the way");
-  expect(within(row("Vokieciu")).queryByRole("button")).toBeNull();
-  // A guest's request asks nothing about payment (#924).
-  within(row("Ruta")).getByRole("button", { name: "Accept" });
+  within(rowOf("Gedimino")).getByText("New");
+  within(rowOf("Gedimino")).getByText("Point");
+  within(rowOf("Gedimino")).getByText("Wed 2 Dec");
+  within(rowOf("Gedimino")).getByText("Croissant 30 pcs");
+  // What is in the order, where it differs from what was asked.
+  within(rowOf("Pilies")).getByText("Being made");
+  within(rowOf("Pilies")).getByText("Croissant 30 pcs, 25 pcs in the order");
+  within(rowOf("Soho")).getByText("From Purchasing");
+  within(rowOf("Vokieciu")).getByText("On the way");
+  within(rowOf("Vokieciu")).getByText("Croissant 30 pcs");
+  // Its order was cancelled: it is still accepted.
+  within(rowOf("Uzupio")).getByText("Accepted");
+  expect(within(requestsTable()).queryByRole("button")).toBeNull();
+  expect(within(requestsTable()).queryByRole("link")).toBeNull();
+});
 
-  fireEvent.click(
-    within(row("Gedimino")).getByRole("button", { name: "Accept" }),
-  );
-  await waitFor(() =>
-    expect(post).toHaveBeenCalledWith(
-      "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/accept",
-      { params: { path: { org_id: "o1", point_id: "m1", request_id: "q1" } } },
-    ),
-  );
-
-  // Decline asks for an optional reason.
-  fireEvent.click(
-    within(row("Pilies")).getByRole("button", { name: "Decline" }),
-  );
-  const dialog = await screen.findByRole("dialog");
-  fireEvent.change(within(dialog).getByLabelText("Reason"), {
-    target: { value: "No flour" },
+test("done and declined: what came and the reason, only read", async () => {
+  stub();
+  renderAt("/orgs/o1/points/m1/requests", flags);
+  await screen.findAllByText("Gedimino");
+  fireEvent.click(screen.getByRole("radio", { name: "Done and declined" }));
+  await screen.findAllByText("Croissant 30 pcs, 25 pcs came", {
+    exact: false,
   });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Decline" }));
+  expect(screen.getAllByText("Declined: No flour").length).toBeGreaterThan(0);
+  fireEvent.click(
+    within(requestsTable())
+      .getByText("Declined: No flour")
+      .closest("tr") as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "Request to Gedimino",
+  });
+  within(dialog).getByText("Declined: No flour");
+  expect(within(dialog).queryByRole("textbox")).toBeNull();
+  expect(
+    within(dialog).queryByRole("button", { name: "Cancel the request" }),
+  ).toBeNull();
+});
+
+test("a press on an accepted one opens what was asked and what is in the order, only read", async () => {
+  stub();
+  renderAt("/orgs/o1/points/m1/requests", flags);
+  await screen.findAllByText("Pilies");
+  fireEvent.click(rowOf("Pilies"));
+  const dialog = await screen.findByRole("dialog", {
+    name: "Request to Pilies",
+  });
+  within(dialog).getByText("In the order");
+  within(dialog).getByText("30 pcs");
+  within(dialog).getByText("25 pcs");
+  expect(within(dialog).queryByRole("button", { name: "Save" })).toBeNull();
+});
+
+test("a press on a new one opens the form it was written in, and it is changed there", async () => {
+  stub();
+  const put = vi.spyOn(client, "PUT").mockResolvedValue(ok());
+  renderAt("/orgs/o1/points/m1/requests", flags);
+  await screen.findAllByText("Gedimino");
+  fireEvent.click(rowOf("Gedimino"));
+  const dialog = await screen.findByRole("dialog", {
+    name: "Change the request",
+  });
+  fireEvent.change(within(dialog).getByLabelText("Quantity 1, pcs"), {
+    target: { value: "20" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   await waitFor(() =>
-    expect(post).toHaveBeenCalledWith(
-      "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/decline",
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}",
       {
-        params: { path: { org_id: "o1", point_id: "m1", request_id: "q2" } },
-        body: { reason: "No flour" },
+        params: { path: { org_id: "o1", point_id: "m1", request_id: "q1" } },
+        body: {
+          needed_on: "2026-12-02",
+          lines: [{ product_id: "p1", quantity: "20", unit: "pcs" }],
+        },
       },
     ),
   );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-test("done and declined: what came and the reason, with no step", async () => {
-  stub();
-  renderAt("/orgs/o1/points/m1/requests", {
-    stock: true,
-    ordersToStock: true,
-    shipments: true,
-  });
-  await screen.findAllByText("Gedimino");
-  fireEvent.click(screen.getByRole("radio", { name: "Done and declined" }));
-  await screen.findAllByText("Croissant 30 pcs, 25 pcs came");
-  expect(screen.getAllByText("Declined: No flour").length).toBeGreaterThan(0);
-  expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
-});
+test.each([
+  ["Gedimino", "Change the request", "q1"],
+  // Made from restocking it is not changed, only cancelled.
+  ["Soho", "Request to Soho", "q3"],
+])(
+  "Cancel the request stands inside the new one to %s, confirmed",
+  async (name, title, id) => {
+    stub();
+    const post = vi.spyOn(client, "POST").mockResolvedValue(ok());
+    renderAt("/orgs/o1/points/m1/requests", flags);
+    await screen.findAllByText(name);
+    fireEvent.click(rowOf(name));
+    const dialog = await screen.findByRole("dialog", { name: title });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Cancel the request" }),
+    );
+    const confirm = await screen.findByRole("dialog", {
+      name: "Cancel the request?",
+    });
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(confirm).getByRole("button", { name: "Cancel the request" }),
+    );
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/cancel",
+        { params: { path: { org_id: "o1", point_id: "m1", request_id: id } } },
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+);
 
 test("a new request: the asked point, the day, products with what is left here, a comment", async () => {
   stub();
@@ -307,6 +367,8 @@ test("a new request: the asked point, the day, products with what is left here, 
     )[0] as HTMLElement,
   );
   const dialog = await screen.findByRole("dialog");
+  // Nobody writes a request for a guest (#1369).
+  expect(within(dialog).queryByRole("radio")).toBeNull();
   const asked = within(dialog).getByLabelText("Ask");
   await offered(asked, "Soho");
   expect(choices(asked)).not.toContain("Kitchen");
@@ -352,231 +414,15 @@ test("without stock.edit there is no step and no New request", async () => {
     shipments: true,
   });
   await screen.findAllByText("Gedimino");
-  expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
   expect(screen.queryByRole("button", { name: "New request" })).toBeNull();
-});
-
-test("one's own new request is cancelled, confirmed", async () => {
-  stub();
-  const post = vi.spyOn(client, "POST").mockResolvedValue(ok());
-  renderAt("/orgs/o1/points/m1/requests", {
-    stock: true,
-    ordersToStock: true,
-    shipments: true,
+  // A new one is only read.
+  fireEvent.click(rowOf("Gedimino"));
+  const dialog = await screen.findByRole("dialog", {
+    name: "Request to Gedimino",
   });
-  await screen.findAllByText("Soho");
-  const list = requestsTable();
-  const soho = within(list).getByText("Soho").closest("tr") as HTMLElement;
-  fireEvent.click(within(soho).getByRole("button", { name: "Cancel" }));
-  const dialog = await screen.findByRole("dialog");
-  fireEvent.click(
-    within(dialog).getByRole("button", { name: "Cancel the request" }),
-  );
-  await waitFor(() =>
-    expect(post).toHaveBeenCalledWith(
-      "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/cancel",
-      { params: { path: { org_id: "o1", point_id: "m1", request_id: "q3" } } },
-    ),
-  );
-});
-
-test("an accepted request: being made with Open the order, and a new order once its order was cancelled (#931)", async () => {
-  const get = stub();
-  get.mockImplementation((async (path: string) => {
-    if (path === "/v1/orgs/{org_id}/stock/points/{point_id}/requests") {
-      return {
-        data: {
-          requests: [
-            request({
-              id: "q8",
-              status: "accepted",
-              order: { id: "o8", number: 8, status: "open" },
-              customer_point: { id: "z1", name: "Zirmunai" },
-            }),
-            request({
-              id: "q2",
-              status: "accepted",
-              order: { id: "o3", number: 3, status: "cancelled" },
-              customer_point: { id: "p4", name: "Pilies" },
-            }),
-          ],
-        },
-        error: undefined,
-        response: new Response(),
-      };
-    }
-    if (path === "/v1/orgs/{org_id}/stock/points") {
-      return { data: [kitchen], error: undefined, response: new Response() };
-    }
-    if (path === "/v1/orgs/{org_id}/me/access") {
-      return {
-        data: {
-          employee_id: "e1",
-          rights: [],
-          points: [
-            {
-              point_id: "m1",
-              rights: ["point.stock.edit", "point.sales.view"],
-            },
-          ],
-        },
-        error: undefined,
-        response: new Response(),
-      };
-    }
-    if (path === "/v1/me/organisations") {
-      return {
-        data: { platform: false, organisations: [coffee] },
-        error: undefined,
-        response: new Response(),
-      };
-    }
-    return {
-      data: undefined,
-      error: { code: "not_found" },
-      response: new Response(null, { status: 404 }),
-    };
-  }) as never);
-  const post = vi.spyOn(client, "POST").mockResolvedValue(ok());
-  renderAt("/orgs/o1/points/m1/requests", {
-    stock: true,
-    ordersToStock: true,
-    shipments: true,
-  });
-  await screen.findAllByText("Zirmunai");
-  const list = requestsTable();
-  const row = (name: string) =>
-    within(list).getByText(name).closest("tr") as HTMLElement;
-  within(row("Zirmunai")).getByText("Being made");
   expect(
-    within(row("Zirmunai"))
-      .getByRole("link", { name: "Open the order" })
-      .getAttribute("href"),
-  ).toBe("/orgs/o1/points/m1/sales/orders/o8");
-  expect(within(row("Zirmunai")).queryByRole("button")).toBeNull();
-  // What is ordered from the point is in Sales (#1367).
-  expect(screen.queryByText("Ordered")).toBeNull();
-
-  fireEvent.click(
-    within(row("Pilies")).getByRole("button", { name: "Open an order" }),
-  );
-  await waitFor(() =>
-    expect(post).toHaveBeenCalledWith(
-      "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/order",
-      { params: { path: { org_id: "o1", point_id: "m1", request_id: "q2" } } },
-    ),
-  );
-});
-
-test("a guest's request: name, telephone, address, products at external prices, the delivery price, nothing paid (#814)", async () => {
-  stub();
-  const post = vi.spyOn(client, "POST").mockResolvedValue(ok());
-  renderAt("/orgs/o1/points/m1/requests", {
-    stock: true,
-    ordersToStock: true,
-    shipments: true,
-  });
-  fireEvent.click(
-    (
-      await screen.findAllByRole("button", { name: "New request" })
-    )[0] as HTMLElement,
-  );
-  const dialog = await screen.findByRole("dialog");
-  fireEvent.click(within(dialog).getByRole("radio", { name: "A guest" }));
-  // A guest asks this point first, as it ships, and never a point that does not (#972).
-  const asked = within(dialog).getByLabelText("Ask");
-  await offered(asked, "Kitchen");
-  expect(choices(asked)).not.toContain("Zarasai");
-  fireEvent.change(within(dialog).getByLabelText("Name"), {
-    target: { value: "Egle" },
-  });
-  fireEvent.change(within(dialog).getByLabelText("Telephone"), {
-    target: { value: "+370 600 00001" },
-  });
-  fireEvent.change(within(dialog).getByLabelText("Address"), {
-    target: { value: "Subaciaus 9" },
-  });
-  // The point itself is asked first.
-  expect(shown(within(dialog).getByLabelText("Ask"))).toBe("Kitchen");
-  fireEvent.change(within(dialog).getByLabelText("For"), {
-    target: { value: "2026-12-30" },
-  });
-  await chooseWithSearch(
-    within(dialog).getByLabelText("Product 1"),
-    "Cheesecake",
-  );
-  fireEvent.change(within(dialog).getByLabelText("Quantity 1, pcs"), {
-    target: { value: "1" },
-  });
-  fireEvent.change(within(dialog).getByLabelText("Delivery"), {
-    target: { value: "5" },
-  });
-  within(dialog).getByText("× 28.00");
-  // What is available at the asked point.
-  expect(within(dialog).getAllByText("1 pc available").length).toBeGreaterThan(
-    0,
-  );
-  within(dialog).getByText("33.00");
-  within(dialog).getByText("Nothing is paid now");
-  expect(within(dialog).queryByText(/cash|card|transfer/i)).toBeNull();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
-  await waitFor(() =>
-    expect(post).toHaveBeenCalledWith(
-      "/v1/orgs/{org_id}/stock/points/{point_id}/guest-requests",
-      {
-        params: { path: { org_id: "o1", point_id: "m1" } },
-        body: {
-          needed_on: "2026-12-30",
-          guest_name: "Egle",
-          guest_phone: "+370 600 00001",
-          guest_address: "Subaciaus 9",
-          delivery_price: "5",
-          lines: [{ product_id: "p2", quantity: "1", unit: "pcs" }],
-        },
-      },
-    ),
-  );
-});
-
-test("a guest's new request is changed with the same form (#814)", async () => {
-  stub();
-  const put = vi.spyOn(client, "PUT").mockResolvedValue(ok());
-  renderAt("/orgs/o1/points/m1/requests", {
-    stock: true,
-    ordersToStock: true,
-    shipments: true,
-  });
-  await screen.findAllByText("Ruta");
-  const list = requestsTable();
-  const ruta = within(list).getByText("Ruta").closest("tr") as HTMLElement;
-  fireEvent.click(within(ruta).getByRole("button", { name: "Change" }));
-  const dialog = await screen.findByRole("dialog");
-  expect(
-    (within(dialog).getByLabelText("Name") as HTMLInputElement).value,
-  ).toBe("Ruta");
-  fireEvent.change(within(dialog).getByLabelText("Telephone"), {
-    target: { value: "+370 1" },
-  });
-  fireEvent.change(within(dialog).getByLabelText("Address"), {
-    target: { value: "Pilies 1" },
-  });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-  await waitFor(() =>
-    expect(put).toHaveBeenCalledWith(
-      "/v1/orgs/{org_id}/stock/points/{point_id}/guest-requests/{request_id}",
-      {
-        params: { path: { org_id: "o1", point_id: "m1", request_id: "q5" } },
-        body: {
-          needed_on: "2026-12-02",
-          guest_name: "Ruta",
-          guest_phone: "+370 1",
-          guest_address: "Pilies 1",
-          delivery_price: "0",
-          lines: [{ product_id: "p1", quantity: "30", unit: "pcs" }],
-        },
-      },
-    ),
-  );
+    within(dialog).queryByRole("button", { name: "Cancel the request" }),
+  ).toBeNull();
 });
 
 // The Restocking part of a point's Requests (#1034). See docs/web/stock.md#requests.

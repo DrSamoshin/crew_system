@@ -180,7 +180,6 @@ function openedAt(points: readonly StockPoint[]): StockPoint[] {
 
 const ShipmentsOn = createContext(false);
 const RestockingOn = createContext(false);
-const SalesOn = createContext(false);
 const LimitsTabOn = createContext(false);
 
 /**
@@ -190,14 +189,11 @@ const LimitsTabOn = createContext(false);
 export function ShipmentsScope({
   on,
   restocking = false,
-  sales = false,
   limitsTab = false,
 }: {
   on: boolean;
   // The restocking feature: the Purchasing tab on every page of the section (#1036).
   restocking?: boolean;
-  // The sales feature: guests' orders are in Sales, and a guest's request is paid (#1136).
-  sales?: boolean;
   // The limits_tab_and_card feature: the Limits tab (#1233).
   limitsTab?: boolean;
 }) {
@@ -206,11 +202,9 @@ export function ShipmentsScope({
   return (
     <ShipmentsOn.Provider value={on}>
       <RestockingOn.Provider value={restocking}>
-        <SalesOn.Provider value={sales}>
-          <LimitsTabOn.Provider value={limitsTab}>
-            <Outlet context={context} />
-          </LimitsTabOn.Provider>
-        </SalesOn.Provider>
+        <LimitsTabOn.Provider value={limitsTab}>
+          <Outlet context={context} />
+        </LimitsTabOn.Provider>
       </RestockingOn.Provider>
     </ShipmentsOn.Provider>
   );
@@ -230,13 +224,6 @@ export function usePurchasingTab(orgId: string): boolean {
     ((access.data?.rights ?? []).some((r) => held(r.right)) ||
       (access.data?.points ?? []).some((p) => p.rights.some(held)))
   );
-}
-
-/**
- * Whether the sales feature is on for the Stock pages (#1136): a guest's request is written down and accepted with point.sales.edit, with its payment.
- */
-export function useSalesInStock(): boolean {
-  return useContext(SalesOn);
 }
 
 /** Whether Limits is a tab of a point in Stock: the limits_tab_and_card feature (#1233). */

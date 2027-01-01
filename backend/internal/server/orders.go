@@ -76,9 +76,11 @@ func orderToAPI(o stock.Order) api.Order {
 	if o.Refunds != nil {
 		refunds := make([]api.OrderRefund, 0, len(o.Refunds))
 		for _, r := range o.Refunds {
+			at := r.RefundedAt
 			refunds = append(refunds, api.OrderRefund{Id: r.ID.Bytes, ProductId: r.ProductID.Bytes, Name: r.Name,
 				BaseUnit: api.OrderRefundBaseUnit(r.BaseUnit), Quantity: r.Quantity, Total: opt(r.Total),
-				BackInStock: r.BackInStock, Date: openapi_types.Date{Time: r.Day}})
+				BackInStock: r.BackInStock, Date: openapi_types.Date{Time: r.Day}, Reason: opt(r.Reason),
+				RefundedAt: &at, RefundedByName: opt(r.RefundedByName)})
 		}
 		out.Refunds = &refunds
 	}

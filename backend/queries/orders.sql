@@ -265,12 +265,21 @@ ORDER BY p.name, p.id, o.created_at, o.number, o.id, l.position;
 
 -- name: OrderRefunds :many
 -- The refund rows of an order (#927), the system's included, in the order they were made: what of which line
--- was given back, at what sum, whether the goods came back into stock, and the day.
+-- was given back, at what sum, whether the goods came back into stock, and the day; the reason, when and who made each,
+-- as SaleOrderRefunds reads it, nobody for the system's (#1367).
 SELECT l.id, l.original_line_id, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.total::text, '')::text AS total, COALESCE(l.returned_to_stock, false)::boolean AS returned_to_stock,
-       l.refunded_on, COALESCE(l.discount_amount::text, '')::text AS discount_amount
+       l.refunded_on, COALESCE(l.discount_amount::text, '')::text AS discount_amount,
+       COALESCE(l.refund_reason, '')::text AS reason, l.created_at, COALESCE(w.name, '')::text AS refunded_by_name
 FROM order_lines l
 JOIN products p ON p.id = l.product_id
+LEFT JOIN LATERAL (
+    SELECT u.display_name AS name
+    FROM audit_records r
+    JOIN users u ON u.id = r.user_id
+    WHERE r.target_id = l.order_id AND r.payload -> 'after' ? ('order_lines/' || l.id::text)
+    ORDER BY r.occurred_at LIMIT 1
+) w ON true
 WHERE l.order_id = $1 AND l.is_refund
 ORDER BY l.created_at, l.id;
 

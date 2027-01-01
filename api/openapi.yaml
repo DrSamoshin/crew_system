@@ -15856,7 +15856,10 @@ components:
           description: What leaves stock, in the base unit, four decimals
         on_hand:
           type: string
-          description: For an open order, what is on hand before it, four decimals
+          description: >-
+            For an open order, what is on hand before it, four decimals; of an
+            order to ship with the sales feature only with point.stock.view, as
+            stays is (#1367)
         stays:
           type: string
           description: For an open order, what stays after it, four decimals; may be negative
@@ -16066,6 +16069,15 @@ components:
         total:
           type: string
           description: Its share of the line's sum, two decimals; absent when the line has none
+        reason:
+          type: string
+          description: The reason given, absent when none was (#1367)
+        refunded_at:
+          type: string
+          format: date-time
+        refunded_by_name:
+          type: string
+          description: Who made it; absent of one the system wrote
         back_in_stock:
           type: boolean
         date:

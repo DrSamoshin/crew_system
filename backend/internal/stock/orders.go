@@ -476,7 +476,7 @@ func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 	if err != nil {
 		return Order{}, err
 	}
-	op := audit.Operation{Action: ActionCancelOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(rights.grant),
+	op := audit.Operation{Action: ActionCancelOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(access.Grant{}),
 		PointID: pointID, Request: map[string]any{"point_id": pointID, "order_id": orderID}}
 	var out Order
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
@@ -486,7 +486,7 @@ func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		}
 		o, err := q.LockOrder(ctx, db.LockOrderParams{ID: orderID, PointID: pointID})
 		if errors.Is(err, pgx.ErrNoRows) && shipments {
-			if err := rights.allowOrder(ctx, OrderTypeShipment); err != nil {
+			if err := rights.allowOrder(ctx, change, OrderTypeShipment); err != nil {
 				return err
 			}
 			return cancelShipmentOrder(ctx, q, s, change, pointID, orderID, now, &out)
@@ -497,7 +497,7 @@ func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		if err != nil {
 			return fmt.Errorf("stock: find the order: %w", err)
 		}
-		if err := rights.allowOrder(ctx, OrderTypeToStock); err != nil {
+		if err := rights.allowOrder(ctx, change, OrderTypeToStock); err != nil {
 			return err
 		}
 		change.Target("orders", orderID)

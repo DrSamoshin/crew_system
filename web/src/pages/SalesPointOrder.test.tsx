@@ -105,6 +105,8 @@ const ended = {
       quantity: "5.0000",
       total: "10.00",
       back_in_stock: false,
+      reason: "Squashed",
+      refunded_at: "2026-12-02T07:05:00Z",
       date: "2026-12-02",
     },
   ],
@@ -337,11 +339,58 @@ test("Cancel the order is confirmed", async () => {
   );
 });
 
-test("without sales.edit it is only read", async () => {
-  stub(open, { ...kitchen, edit: false });
+test("the comment is changed on the page, and the change is sent with the order as it is saved", async () => {
+  stub(open);
+  const put = vi.spyOn(client, "PUT").mockResolvedValue(ok());
+  renderAt(page, { sales: true });
+  const comment = await screen.findByLabelText("Comment");
+  fireEvent.change(comment, { target: { value: "Back door" } });
+  fireEvent.blur(comment);
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}",
+      {
+        params: { path },
+        body: expect.objectContaining({
+          comment: "Back door",
+          needed_on: "2026-12-02",
+        }) as unknown,
+      },
+    ),
+  );
+});
+
+test("a day that is refused goes back to the one the order has", async () => {
+  stub(open);
+  vi.spyOn(client, "PUT").mockResolvedValue({
+    data: undefined,
+    error: { code: "order_not_open" },
+    response: new Response(null, { status: 409 }),
+  } as never);
+  renderAt(page, { sales: true });
+  const day = (await screen.findByLabelText("Day")) as HTMLInputElement;
+  fireEvent.change(day, { target: { value: "2026-12-05" } });
+  fireEvent.blur(day);
+  await waitFor(() => expect(day.value).toBe("2026-12-02"));
+});
+
+test("in Russian the page follows the glossary", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub(open);
+  renderAt(page, { sales: true });
+  await screen.findByRole("heading", { name: /Заказ 4 для Gedimino 12/ });
+  screen.getByRole("link", { name: "В процессе" });
+  expect(
+    screen.getAllByRole("button", { name: "Завершить заказ" }).length,
+  ).toBeGreaterThan(0);
+});
+
+test("without sales.edit it is only read, and without prices.view no sum is said", async () => {
+  stub({ ...open, brings: undefined }, { ...kitchen, edit: false });
   renderAt(page, { sales: true });
   await screen.findByRole("heading", { name: /Order 4/ });
   expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByText(/It brings/)).toBeNull();
   for (const name of [
     "Complete the order",
     "Cancel order",
@@ -371,6 +420,7 @@ test("completed, it opens in Completed: sent and came, the shipment, the refund 
   within(drawer).getByText("Received");
   within(drawer).getByText("Partly refunded");
   within(drawer).getByText("Croissant, 5 pcs");
+  within(drawer).getByText("2 Dec 2026 · 07:05 · Lost · Squashed");
   within(drawer).getByText("€10.53");
   within(drawer).getByText("€65.00");
   // What another point received is not refunded by hand.

@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/audit"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -65,12 +66,17 @@ func orderViews(ctx context.Context, s *access.Subject, pointID pgtype.UUID) (or
 }
 
 // allowOrder refuses an order of a type the subject may not write: with sales one to ship needs point.sales.edit, one
-// to stock point.stock.edit.
-func (r requestAccess) allowOrder(ctx context.Context, kind string) error {
+// to stock point.stock.edit. Which right is used is known only once the order is found, so it is here that the record
+// learns whether that right came from a platform role.
+func (r requestAccess) allowOrder(ctx context.Context, change *audit.Change, kind string) error {
+	grant, err := r.stockGrant, r.stockErr
 	if salesOn(ctx) && kind == OrderTypeShipment {
-		return r.salesErr
+		grant, err = r.salesGrant, r.salesErr
 	}
-	return r.stockErr
+	if err == nil && grant.ViaPlatformRole {
+		change.ViaPlatformRole()
+	}
+	return err
 }
 
 // ShippedLine is a product of an order's shipment, in the base unit: how much was sent and, once it was received, how

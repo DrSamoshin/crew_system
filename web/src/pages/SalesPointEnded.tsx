@@ -324,10 +324,21 @@ function EndedOrder({
                 <span className="text-caption text-text-secondary">
                   {[
                     formatDate(dayOf(r.date), locale, "UTC"),
+                    r.refunded_at === undefined
+                      ? undefined
+                      : formatTime(
+                          new Date(r.refunded_at),
+                          locale,
+                          point.timezone,
+                        ),
+                    r.refunded_by_name,
                     r.back_in_stock
                       ? t.sales.refund.backInStock
                       : t.sales.refund.lost,
-                  ].join(" · ")}
+                    r.reason,
+                  ]
+                    .filter((x) => x !== undefined)
+                    .join(" · ")}
                 </span>
               </li>
             ))}

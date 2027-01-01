@@ -82,7 +82,11 @@ export function SalesPointOrder() {
   if (points.data !== undefined && point === undefined) {
     return <Navigate to={`/orgs/${orgId}/sales`} replace />;
   }
-  if (points.isError || order.isError) {
+  // A failed reading again keeps the page, and what is typed in it.
+  if (
+    (points.isError && points.data === undefined) ||
+    (order.isError && order.data === undefined)
+  ) {
     return (
       <section>
         <SectionHeader />
@@ -168,6 +172,7 @@ function OpenOrder({
     mutationFn: async (to: {
       customerPointId?: string;
       neededOn?: string;
+      comment?: string;
       lines?: Draft[];
     }) => {
       const { data, error, response } = await client.PUT(
@@ -188,7 +193,9 @@ function OpenOrder({
             ...((to.customerPointId ?? o.customer_point_id) !== undefined && {
               customer_point_id: to.customerPointId ?? o.customer_point_id,
             }),
-            ...(o.comment !== undefined && { comment: o.comment }),
+            ...((to.comment ?? o.comment ?? "") !== "" && {
+              comment: to.comment ?? o.comment,
+            }),
           },
         },
       );
@@ -319,7 +326,7 @@ function OpenOrder({
               .filter((x) => x !== undefined)
               .join(" · ")}
           </p>
-          {o.comment !== undefined && o.comment !== "" && (
+          {!edit && o.comment !== undefined && o.comment !== "" && (
             <p className="text-small text-text-secondary">{o.comment}</p>
           )}
         </div>
@@ -336,8 +343,13 @@ function OpenOrder({
               // Saved on leaving the field: a day typed by hand passes through other valid days.
               onBlur={(e) => {
                 const day = e.target.value;
+                const field = e.target;
                 if (day !== "" && day !== o.needed_on) {
-                  change.mutate({ neededOn: day });
+                  change.mutate(
+                    { neededOn: day },
+                    // Refused, the field says the day the order has.
+                    { onError: () => (field.value = o.needed_on ?? "") },
+                  );
                 }
               }}
             />
@@ -500,6 +512,21 @@ function OpenOrder({
         )}
       </div>
 
+      {edit && (
+        <Input
+          key={`comment ${o.comment ?? ""}`}
+          label={t.sales.order.comment}
+          maxLength={500}
+          defaultValue={o.comment ?? ""}
+          disabled={busy}
+          onBlur={(e) => {
+            const comment = e.target.value.trim();
+            if (comment !== (o.comment ?? "")) {
+              change.mutate({ comment });
+            }
+          }}
+        />
+      )}
       {short.length > 0 && (
         <Banner tone="warning">
           {fill(pluralText(language, short.length, f.short), {

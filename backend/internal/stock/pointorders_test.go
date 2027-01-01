@@ -224,4 +224,103 @@ func TestAnOrderForAPointOpenedAndCompleted(t *testing.T) {
 	}
 }
 
+// On the point's clock, not UTC and not the day it was opened: one cancelled and one completed days later. What came is
+// said beside what was sent, and a shipment cancelled leaves the order to be refunded with sales.edit.
+func TestTheDayAndTheShipmentOfAnOrderForAPoint(t *testing.T) {
+	pool := fixture(t)
+	plain := context.Background()
+	ctx := WithSales(WithOrderReserve(plain))
+	toStock(t, pool)
+	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.sales.edit")
+	keeper := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Ona", "point.stock.edit")
+	point, other := uuid(t, mira), uuid(t, soho)
+	flour := productID(t, pool, "flour")
+	if _, err := pool.Exec(plain, `UPDATE points SET orders_shipment = true, timezone = 'Pacific/Kiritimati' WHERE id = $1`,
+		point); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Put(plain, db.New(pool), Move{PointID: point, ProductID: flour, Type: MoveSupply, Day: day("2026-12-26")},
+		dec("5000"), dec("0.002"), nil, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	open := func() Order {
+		t.Helper()
+		o, err := OpenShipmentOrder(ctx, pool, seller, point, ShipOrderDraft{CustomerPointID: other,
+			NeededOn: day("2026-12-30"), Lines: []ShipLineDraft{{ProductID: flour, Quantity: "1", Unit: "kg"}}}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	dropped, sent, returned := open(), open(), open()
+	// 11:00 UTC on the 29th is 01:00 on the 30th at UTC+14.
+	later := time.Date(2026, 12, 29, 11, 0, 0, 0, time.UTC)
+	if _, err := CancelOrder(ctx, pool, seller, point, dropped.ID, true, later); err != nil {
+		t.Fatal(err)
+	}
+	done, err := CompleteOrder(ctx, pool, seller, point, sent.ID, nil, "", true, later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := CompleteOrder(ctx, pool, seller, point, returned.ID, nil, "", true, later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for on, want := range map[string]int{"2026-12-28": 0, "2026-12-29": 0, "2026-12-30": 3} {
+		if got, err := ReadSaleDay(ctx, pool, seller, point, SaleDayFilter{Day: ptr(day(on))}, later); err != nil ||
+			len(got.PointOrders) != want {
+			t.Errorf("on %s = %+v %v, want %d", on, got.PointOrders, err, want)
+		}
+	}
+
+	if _, err := ReceiveShipment(ctx, pool, keeper, other, done.ShipmentID,
+		[]ShipmentLineDraft{{ProductID: flour, Quantity: "0.8", Unit: "kg"}}, later); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadOrder(ctx, pool, seller, point, done.ID, nil, true, later)
+	if err != nil || len(got.Shipped) != 1 || got.Shipped[0].Sent != "1000.0000" || got.Shipped[0].Came != "800.0000" ||
+		got.Refunded != RefundedPartly || len(got.Refunds) != 1 {
+		t.Errorf("received = %+v %v", got, err)
+	}
+
+	if _, err := CancelShipment(ctx, pool, keeper, point, back.ShipmentID, later); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := RefundOrder(ctx, pool, seller, point, back.ID, RefundDraft{Reason: "Spoiled",
+		Lines: []RefundLineDraft{{ProductID: flour, Quantity: "1", Unit: "kg"}}}, later); err != nil ||
+		got.Refunded != RefundedWhole || len(got.Refunds) != 1 || got.Refunds[0].Reason != "Spoiled" {
+		t.Errorf("refunded with sales.edit = %+v %v", got, err)
+	}
+	// Who made it is in the audit log, written with the refund.
+	if got, err := ReadOrder(ctx, pool, seller, point, back.ID, nil, true, later); err != nil ||
+		got.Refunds[0].RefundedByName != "Tomas" {
+		t.Errorf("who refunded = %+v %v", got.Refunds, err)
+	}
+}
+
+// Sales shows no balances (#1367): an ingredient short is named, and what is on hand of it is not said without Stock.
+func TestAnOrderForAPointShowsNoBalances(t *testing.T) {
+	pool := fixture(t)
+	plain := context.Background()
+	ctx := WithSales(WithOrderReserve(plain))
+	toStock(t, pool)
+	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.sales.edit")
+	both := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.sales.view", "point.stock.view")
+	point := uuid(t, mira)
+	if _, err := pool.Exec(plain, `UPDATE points SET orders_shipment = true WHERE id = $1`, point); err != nil {
+		t.Fatal(err)
+	}
+	o, err := OpenShipmentOrder(ctx, pool, seller, point, ShipOrderDraft{CustomerPointID: uuid(t, soho),
+		NeededOn: day("2026-12-29"), Lines: []ShipLineDraft{{ProductID: productID(t, pool, "Croissant"), Quantity: "30",
+			Unit: "pcs"}}}, now)
+	if err != nil || len(o.Ingredients) != 1 || !o.Ingredients[0].Short || o.Ingredients[0].OnHand != "" ||
+		o.Ingredients[0].Stays != "" {
+		t.Errorf("the ingredients with sales.edit = %+v %v", o.Ingredients, err)
+	}
+	if got, err := ReadOrder(ctx, pool, both, point, o.ID, nil, true, now); err != nil || len(got.Ingredients) != 1 ||
+		got.Ingredients[0].OnHand == "" {
+		t.Errorf("the ingredients with stock.view too = %+v %v", got.Ingredients, err)
+	}
+}
+
 func ptr[T any](v T) *T { return &v }

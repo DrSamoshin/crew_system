@@ -813,7 +813,6 @@ export function SalesNewOrder({
       ? chosenKind
       : kinds[0];
   const toPoint = kind === "point";
-  const products = toPoint ? from : sold;
   const offered: readonly Tile[] | undefined = toPoint
     ? from.data?.products
     : sold.data;
@@ -997,14 +996,14 @@ export function SalesNewOrder({
   );
 
   // While what is kept in stock is read, the window stands with the order in it; only the tiles wait.
-  if (sold.data === undefined || (toPoint && from.isError)) {
+  if (sold.data === undefined) {
     return (
       <LargeWindow title={title} onClose={close}>
         <div className="flex-1 px-5 py-4 md:px-6">
-          {products.isError ? (
+          {sold.isError ? (
             <ErrorPanel
               title={f.productsFailed}
-              onRetry={() => void products.refetch()}
+              onRetry={() => void sold.refetch()}
             />
           ) : (
             <SkeletonRows rows={6} />
@@ -1182,7 +1181,14 @@ export function SalesNewOrder({
             )}
           </div>
           {offered === undefined ? (
-            <SkeletonRows rows={6} />
+            from.isError ? (
+              <ErrorPanel
+                title={f.productsFailed}
+                onRetry={() => void from.refetch()}
+              />
+            ) : (
+              <SkeletonRows rows={6} />
+            )
           ) : list.length === 0 || shown.length === 0 ? (
             <p className="text-small text-text-muted">
               {list.length > 0

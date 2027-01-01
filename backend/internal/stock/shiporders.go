@@ -471,6 +471,17 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 		if out, err = estimateOrder(ctx, q, out, lines, pointID, on, toMake, ready, false); err != nil {
 			return Order{}, err
 		}
+		// Sales shows no balances (#1367): which ingredients are short, and not what is on hand of them, unless the
+		// subject reads Stock too.
+		stocks, err := holds(s, access.PointStockView, pointID)
+		if err != nil {
+			return Order{}, err
+		}
+		if !stocks {
+			for i := range out.Ingredients {
+				out.Ingredients[i].OnHand, out.Ingredients[i].Stays = "", ""
+			}
+		}
 	} else {
 		for _, l := range lines {
 			out.Lines = append(out.Lines, OrderLine{ProductID: l.ProductID, Name: l.Name, BaseUnit: l.BaseUnit})
@@ -506,7 +517,7 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 				return Order{}, err
 			}
 		}
-		if prices {
+		if prices && o.Status == OrderCompleted {
 			cost, err := q.OrderLeftStock(ctx, orderID)
 			if err != nil {
 				return Order{}, fmt.Errorf("stock: read what the order's goods cost: %w", err)

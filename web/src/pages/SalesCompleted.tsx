@@ -453,7 +453,7 @@ export function SalesCompleted({
                       <span className="flex w-full items-center justify-between gap-2">
                         <span className="text-caption text-text-muted">
                           {[o.type, o.payment]
-                            .filter((x) => x !== "" && x !== "\u2014")
+                            .filter((x) => x !== "")
                             .join(" · ")}
                         </span>
                         {o.badge}

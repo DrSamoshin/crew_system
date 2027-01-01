@@ -278,11 +278,11 @@ for (const [what, path] of [
     renderAt(`${path}?category=k1`, flags);
     await screen.findByRole("table");
     const drawer = openFilters();
-    // Rwanda, which nobody has, is absent; the first five of six.
+    // The most common first, then by name. Rwanda, which nobody has, is absent; the first five of six.
     expect(valuesOf(drawer, "Country")).toEqual([
       "Brazil 2",
-      "Colombia 1",
       "Ethiopia 2",
+      "Colombia 1",
       "Honduras 1",
       "Kenya 1",
     ]);
@@ -292,12 +292,13 @@ for (const [what, path] of [
     drawer.getByRole("button", { name: "Show 2 products" });
     tick(drawer, /^Kenya/);
     drawer.getByRole("button", { name: "Show 3 products" });
-    expect(valuesOf(drawer, "Processing")).toEqual(["(Natural 0)", "Washed 2"]);
+    expect(valuesOf(drawer, "Processing")).toEqual(["Washed 2", "(Natural 0)"]);
     tick(drawer, /^Washed/);
+    // The numbers change, the order does not.
     expect(valuesOf(drawer, "Country")).toEqual([
       "(Brazil 0)",
-      "(Colombia 0)",
       "Ethiopia 1",
+      "(Colombia 0)",
       "(Honduras 0)",
       "Kenya 1",
       "(Peru 0)",
@@ -313,6 +314,32 @@ for (const [what, path] of [
     fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     expect(listed()).toHaveLength(4);
     screen.getByRole("button", { name: "Filters" });
+  });
+
+  test(`${what}: the order is counted over all the chosen categories`, async () => {
+    stub();
+    renderAt(`${path}?category=k1,k2`, flags);
+    await screen.findByRole("table");
+    expect(valuesOf(openFilters(), "Country").slice(0, 2)).toEqual([
+      "Ethiopia 3",
+      "Brazil 2",
+    ]);
+  });
+
+  test(`${what}: a number typed and a search do not move the values`, async () => {
+    stub();
+    renderAt(`${path}?category=k1&fields=height:2000..`, flags);
+    await screen.findByRole("table");
+    fireEvent.change(screen.getByLabelText("Search by name or value"), {
+      target: { value: "nyeri" },
+    });
+    expect(valuesOf(openFilters(), "Country")).toEqual([
+      "(Brazil 0)",
+      "(Ethiopia 0)",
+      "(Colombia 0)",
+      "(Honduras 0)",
+      "Kenya 1",
+    ]);
   });
 
   test(`${what}: a number is asked from and to`, async () => {
@@ -410,8 +437,8 @@ test("the catalogue counts the values with the marks chosen", async () => {
   renderAt(`${catalogue}?category=k1&kind=ingredients`, flags);
   await screen.findByRole("table");
   expect(valuesOf(openFilters(), "Processing")).toEqual([
-    "(Natural 0)",
     "Washed 2",
+    "(Natural 0)",
   ]);
 });
 
@@ -421,8 +448,8 @@ test("the balances count the values with Low", async () => {
   await screen.findByRole("table");
   expect(listed()).toEqual(["Nyeri"]);
   expect(valuesOf(openFilters(), "Processing")).toEqual([
-    "(Natural 0)",
     "Washed 1",
+    "(Natural 0)",
   ]);
 });
 

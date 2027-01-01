@@ -19,12 +19,14 @@ import { withUnit } from "./CatalogueFields";
 import {
   type Choice,
   type Choices,
+  countValues,
   fieldsOfChosen,
   type FilterCategory,
   type FilterField,
   type Findable,
   hasAll,
   hasText,
+  mostCommonFirst,
   NO_CHOICE,
   readChoices,
   typedNumber,
@@ -254,12 +256,7 @@ function Values({
   const t = useT();
   const locale = useLocale();
   const choice = filters.choices.get(field.id) ?? NO_CHOICE;
-  const valuesOf = (p: Findable) =>
-    p.fields?.find((f) => f.field_id === field.id)?.values ?? [];
-  const there = new Set(
-    filters.inCategories.flatMap((p) => valuesOf(p).map((v) => v.id)),
-  );
-  const options = field.options.filter((o) => there.has(o.id));
+  const options = mostCommonFirst(field, filters.inCategories);
   // Opened whole when what is chosen stands further down.
   const [all, setAll] = useState(() =>
     options.slice(FIRST).some((o) => choice.options.includes(o.id)),
@@ -267,14 +264,10 @@ function Values({
   if (options.length === 0) {
     return null;
   }
-  const counts = new Map<string, number>();
-  for (const p of filters.found) {
-    if (hasAll(p, filters.choices, field.id)) {
-      for (const v of valuesOf(p)) {
-        counts.set(v.id, (counts.get(v.id) ?? 0) + 1);
-      }
-    }
-  }
+  const counts = countValues(
+    filters.found.filter((p) => hasAll(p, filters.choices, field.id)),
+    field.id,
+  );
   return (
     <fieldset className="flex flex-col gap-2 border-b border-border-default pb-5 last:border-b-0">
       <legend className={`mb-2 ${title}`}>{field.name}</legend>

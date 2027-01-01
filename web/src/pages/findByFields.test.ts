@@ -7,6 +7,7 @@ import {
   hasAll,
   hasText,
   lineUnder,
+  mostCommonFirst,
   readChoices,
   typedNumber,
   writeChoices,
@@ -96,6 +97,24 @@ test("values of one field add up, fields narrow each other, a number is within",
       readChoices("roast:fi", [roast]),
     ),
   ).toBe(false);
+});
+
+test("the values stand by how many products have them, then by name, without those nobody has", () => {
+  const [br, et] = country.options as [
+    FilterField["options"][number],
+    FilterField["options"][number],
+  ];
+  const from = (...values: FilterField["options"]): Findable => ({
+    name: "Beans",
+    category_name: "Beans",
+    fields: [{ field_id: "country", values }],
+  });
+  const bare: Findable = { name: "Bare", category_name: "Beans" };
+  expect(mostCommonFirst(country, [blend, from(et), bare])).toEqual([et, br]);
+  expect(mostCommonFirst(country, [from(et), from(br)])).toEqual([br, et]);
+  expect(mostCommonFirst(country, [from(et)])).toEqual([et]);
+  // The field itself keeps its order.
+  expect(country.options).toEqual([br, et]);
 });
 
 test("the search finds a name, a value and a number, in any letter case", () => {

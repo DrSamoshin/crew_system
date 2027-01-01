@@ -147,6 +147,36 @@ export const hasAll = (p: Findable, choices: Choices, aside?: string) =>
     ([fieldId, choice]) => fieldId === aside || has(p, fieldId, choice),
   );
 
+/** How many of the products have each value of a field, by value; one that none has is absent. */
+export function countValues(
+  products: readonly Findable[],
+  fieldId: string,
+): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const p of products) {
+    for (const v of p.fields?.find((f) => f.field_id === fieldId)?.values ??
+      []) {
+      counts.set(v.id, (counts.get(v.id) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/**
+ * The values of a field that any of the products has, by how many have it, the most first; equal ones stay in
+ * the order of the field, which is by name.
+ */
+export function mostCommonFirst(
+  field: FilterField,
+  products: readonly Findable[],
+): FilterField["options"] {
+  const counts = countValues(products, field.id);
+  const of = (id: string) => counts.get(id) ?? 0;
+  return field.options
+    .filter((o) => counts.has(o.id))
+    .sort((a, b) => of(b.id) - of(a.id));
+}
+
 /** Whether the text stands in the name of a product or in one of its values, in any letter case. */
 export function hasText(p: Findable, text: string, locale: string): boolean {
   const term = text.trim().toLocaleLowerCase(locale);

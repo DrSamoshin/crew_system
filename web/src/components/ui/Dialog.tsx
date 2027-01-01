@@ -2,6 +2,7 @@ import { ChevronLeft, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 
 import { Icon } from "../Icon";
+import { useEscape } from "../../lib/escape";
 import { useT } from "../../lib/language";
 
 // Dialogs (docs/web/design.md, Components and Patterns):
@@ -10,7 +11,9 @@ import { useT } from "../../lib/language";
 // - Drawer: from the right, for a long form (a point, a role).
 // - On a phone a form is a full-screen page and a confirmation is a bottom Sheet with a grabber,
 //   the main action pinned to the bottom.
-// Escape and the close button call onClose. Focus moves into the dialog when it opens.
+// - LargeWindow: almost as large as the screen, 24 px from every edge; a full-screen page on a phone. Its
+//   content lays itself out, and its footer is the phone's alone.
+// Escape, for the one on top, and the close button call onClose. Focus moves into the dialog when it opens.
 export type DialogKind = "form" | "confirm";
 
 type DialogProps = {
@@ -24,22 +27,6 @@ type DialogProps = {
   footer?: ReactNode;
   children?: ReactNode;
 };
-
-function useEscape(onClose: () => void) {
-  const latest = useRef(onClose);
-  useEffect(() => {
-    latest.current = onClose;
-  });
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        latest.current();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
-}
 
 function CloseButton({
   onClose,
@@ -78,6 +65,8 @@ const LAYOUTS = {
     "inset-x-0 bottom-0 max-h-[85vh] rounded-t-large-card md:inset-x-auto md:bottom-auto md:top-1/2 md:left-1/2 md:w-[480px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-large-card",
   // Phone: a full-screen page. Desktop: a drawer from the right, 520–560 wide.
   drawer: "inset-0 md:inset-y-0 md:right-0 md:left-auto md:w-[540px]",
+  // Phone: a full-screen page. Desktop: 24 px from every edge.
+  window: "inset-0 md:inset-6 md:overflow-hidden md:rounded-large-card",
   // A bottom sheet on every width.
   sheet:
     "inset-x-0 bottom-0 max-h-[85vh] rounded-t-large-card md:mx-auto md:max-w-[560px]",
@@ -102,7 +91,7 @@ function Frame({
     dialog.current?.focus();
   }, []);
   const titleId = useId();
-  const fullScreen = layout === "modalForm" || layout === "drawer";
+  const fullScreen = layout !== "modalConfirm" && layout !== "sheet";
   return (
     <div className="fixed inset-0 z-50">
       <div data-testid="scrim" className="absolute inset-0 bg-overlay-scrim" />
@@ -144,12 +133,22 @@ function Frame({
             <CloseButton onClose={onClose} />
           </span>
         </header>
-        <div className="flex-1 overflow-y-auto px-5 py-4 md:px-6">
+        <div
+          className={
+            layout === "window"
+              ? "min-h-0 flex-1 overflow-y-auto md:flex md:overflow-hidden"
+              : "flex-1 overflow-y-auto px-5 py-4 md:px-6"
+          }
+        >
           {children}
         </div>
         {footer !== undefined && (
           <footer
-            className={`border-t border-border-default px-5 py-4 md:px-6 ${FOOTER}`}
+            className={`border-t border-border-default px-5 py-4 md:px-6 ${
+              layout === "window"
+                ? "flex flex-col gap-2 *:w-full md:hidden"
+                : FOOTER
+            }`}
           >
             {footer}
           </footer>
@@ -170,6 +169,10 @@ export function Modal({
       {...props}
     />
   );
+}
+
+export function LargeWindow(props: DialogProps) {
+  return <Frame layout="window" grabber={false} {...props} />;
 }
 
 export function Drawer(props: DialogProps) {

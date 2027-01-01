@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
 import { Button } from "./Button";
-import { Drawer, Modal, Sheet } from "./Dialog";
+import { Drawer, LargeWindow, Modal, Sheet } from "./Dialog";
 
 function footer() {
   return (
@@ -41,6 +41,28 @@ test("Escape and the close button close a dialog", () => {
     screen.getAllByRole("button", { name: "Close" })[0] as HTMLElement,
   );
   expect(onClose).toHaveBeenCalledTimes(2);
+});
+
+test("Escape closes the dialog on top alone", () => {
+  const under = vi.fn();
+  const top = vi.fn();
+  const { rerender } = render(<Drawer title="Point" onClose={under} />);
+  rerender(
+    <>
+      <Drawer title="Point" onClose={under} />
+      <Modal title="Sure?" onClose={top} />
+    </>,
+  );
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(top).toHaveBeenCalledTimes(1);
+  expect(under).not.toHaveBeenCalled();
+});
+
+test("the large window is a full-screen page on a phone, 24 px from every edge on a computer", () => {
+  render(<LargeWindow title="New order" onClose={() => {}} />);
+  const classes = screen.getByRole("dialog").className.split(" ");
+  expect(classes).toContain("inset-0");
+  expect(classes).toContain("md:inset-6");
 });
 
 test("a dialog takes the focus when it opens", () => {

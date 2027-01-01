@@ -68,8 +68,15 @@ func TestTheMoneyOfAGuestsOrder(t *testing.T) {
 	got, err := RefundSaleOrder(ctx, pool, seller, point, o.ID, SaleRefundDraft{Method: PaymentCash,
 		Lines: []SaleRefundLineDraft{{LineID: o.Lines[0].ID, Quantity: "2", Unit: "pcs"}}}, later)
 	if err != nil || len(got.Refunds) != 1 || got.Refunds[0].Method != PaymentCash || got.PaymentMethod != PaymentCard ||
-		got.PaidOn.Format(time.DateOnly) != "2026-12-27" || got.BringsNow != "24.80" {
+		got.PaidOn.Format(time.DateOnly) != "2026-12-27" || !got.PaidAt.Equal(now) || got.BringsNow != "24.80" {
 		t.Fatalf("refunded = %+v %v", got, err)
+	}
+	// The moment it was paid is its payment's, not the order's own (#1376).
+	paidAt := now.Add(5 * time.Minute)
+	exec(`UPDATE order_transactions SET created_at = $2 WHERE order_id = $1 AND type = 'payment'`, o.ID, paidAt)
+	if got, err := ReadSaleOrder(ctx, pool, seller, point, o.ID, later); err != nil || !got.PaidAt.Equal(paidAt) ||
+		!got.CreatedAt.Equal(now) {
+		t.Errorf("paid at %v, written at %v, %v", got.PaidAt, got.CreatedAt, err)
 	}
 	if got := transactionsOf(t, pool, o.ID); got != "payment 33.00 card 2026-12-27, refund -8.20 cash 2026-12-30" {
 		t.Errorf("the money = %s", got)

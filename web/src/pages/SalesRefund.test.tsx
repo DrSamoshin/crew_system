@@ -56,6 +56,7 @@ const order = {
   status: "completed",
   payment_method: "card",
   paid_on: "2026-12-01",
+  paid_at: "2026-12-01T10:24:00Z",
   total: "8.00",
   created_by_name: "Ieva Kazlauskienė",
   created_at: "2026-12-01T10:24:00Z",

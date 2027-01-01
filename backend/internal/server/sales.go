@@ -403,7 +403,7 @@ func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 	out := api.SaleOrder{Id: o.ID.Bytes, Number: int(o.Number), Date: openapi_types.Date{Time: o.Day},
 		Type: api.SaleOrderType(o.Type), Status: api.SaleOrderStatus(o.Status),
 		PaymentMethod: api.SaleOrderPaymentMethod(o.PaymentMethod), PaidOn: openapi_types.Date{Time: o.PaidOn},
-		Total: o.Total, CreatedByName: o.CreatedByName, CreatedAt: o.CreatedAt,
+		PaidAt: o.PaidAt, Total: o.Total, CreatedByName: o.CreatedByName, CreatedAt: o.CreatedAt,
 		Lines: make([]api.SaleLine, 0, len(o.Lines)), Tags: make([]api.SaleTag, 0, len(o.Tags)),
 		Comment: o.Comment}
 	for _, t := range o.Tags {

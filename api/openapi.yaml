@@ -15614,6 +15614,7 @@ components:
           status,
           payment_method,
           paid_on,
+          paid_at,
           total,
           created_by_name,
           created_at,
@@ -15650,6 +15651,10 @@ components:
           type: string
           format: date
           description: The point's day the guest paid
+        paid_at:
+          type: string
+          format: date-time
+          description: The moment the guest paid, of its payment
         total:
           type: string
           description: The sum of the lines' totals, two decimals

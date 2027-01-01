@@ -130,7 +130,7 @@ The terms every screen uses. A translation of anything else keeps to them.
 | Send / Delivered / Not accepted | Отправить / Доставлен / Не принят |
 | On site / Takeaway / Delivery | На месте / С собой / Доставка |
 | Cash / Card / Transfer | Наличные / Карта / Перевод |
-| Take payment / Paid and completed | Оплатить / Оплатить и завершить |
+| Take payment / Paid and completed | Оплатить / Оплатить и выдать |
 | Discount / Tag / Comment | Скидка / Маркер / Комментарий |
 | Refund / Reason | Возврат / Причина |
 | Refunded / Partly refunded | Возвращён / Частично возвращён |

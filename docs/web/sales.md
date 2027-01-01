@@ -56,7 +56,9 @@ those with On site, Takeaway or Shipment on.
   with one shows its name, the old sum struck through and the new one
 - **Tags** — any number from the [list](../operations/selling/tags.md) — and a comment
 - **Payment**: Cash, Card or Transfer; nothing is chosen beforehand, and the two buttons wait for it
-- **Take payment** writes the order and it is in progress; **Paid and completed** does both
+- **Take payment** writes the order and it is in progress; **Paid and completed** does both, for what needs no making: a bottle of water, a cake from the display
+- **The two buttons stand one under the other**, over the whole width of the order, the main one above, on a desktop too; so do Open the order and Open and complete. Side by side the Russian
+  words did not fit in a line. Decided 2027-01-01
 - **Delivery** adds a name, a telephone, an address, the day and the delivery price. It has no Paid and completed: its shipment is made when the order is completed
 - **For a point** is an order for another point without a request. It asks which point and for which day; the tiles are what is kept in
   stock, with how much is available in place of the price. It has no discounts, tags and payment: between own points

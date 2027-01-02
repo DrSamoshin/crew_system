@@ -209,6 +209,7 @@ export function CatalogueCard({
             ingredient: p.ingredient,
             product: p.product,
             hidden,
+            ...(p.consumable === true && { consumable: true }),
             // A change replaces the card: what is inside one piece stays as it is.
             ...(p.content_quantity !== undefined && p.content_unit !== undefined
               ? {

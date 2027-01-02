@@ -50,8 +50,9 @@ ORDER BY LOWER(p.name), p.id;
 
 -- name: LockOrganisationCatalogue :one
 -- The organisation, locked until the transaction ends, so two categories or two cards cannot take
--- one name at once.
-SELECT id FROM organisations WHERE id = $1 FOR UPDATE;
+-- one name at once. Not FOR UPDATE: whoever writes of a card holds the card and then, for the audit log, refers to the
+-- organisation, while deleting holds the organisation and waits for the card; the two would wait on each other (#1392).
+SELECT id FROM organisations WHERE id = $1 FOR NO KEY UPDATE;
 
 -- name: ProductCategoryNameTaken :one
 -- Whether another category of the organisation has the name, in any letter case.

@@ -97,6 +97,98 @@ func TestARefundReturnsNothingOfADeletedCardToStock(t *testing.T) {
 	}
 }
 
+// An order for another point whose shipment was cancelled, refunded whole, and its request and restocking done: with the
+// card and its category deleted they read as they did, and nothing new is written of it.
+func TestThePastOfADeletedCardBetweenPoints(t *testing.T) {
+	pool := fixture(t)
+	plain := context.Background()
+	ctx := WithOrderReserve(plain)
+	point, other, croissant := uuid(t, mira), uuid(t, soho), productID(t, pool, "Croissant")
+	for _, sql := range []string{
+		`UPDATE points SET orders_shipment = true, orders_to_stock = true`,
+		`INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at, created_at, updated_at)
+			SELECT gen_random_uuid(), '` + mira + `', id, 0.5, 30, now(), now(), now() FROM products WHERE name = 'Croissant'`,
+		`WITH r AS (INSERT INTO restocks (id, point_id, created_by, created_at, updated_at)
+				VALUES (gen_random_uuid(), '` + mira + `', '` + keeper + `', now(), now()) RETURNING id)
+			INSERT INTO restock_lines (id, restock_id, product_id, quantity, status, created_at, updated_at)
+			SELECT gen_random_uuid(), r.id, p.id, 1, 'received', now(), now() FROM r, products p WHERE p.name = 'Croissant'`,
+	} {
+		if _, err := pool.Exec(plain, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit", "point.purchasing.edit",
+		"point.prices.view")
+	o, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: other, NeededOn: day("2026-12-29"),
+		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "20", Unit: "pcs"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := CompleteOrder(ctx, pool, s, point, o.ID, nil, "", true, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CancelShipment(ctx, pool, s, point, done.ShipmentID, now); err != nil {
+		t.Fatal(err)
+	}
+	refund := func(quantity string, back bool) error {
+		_, err := RefundOrder(ctx, pool, s, point, o.ID, RefundDraft{Lines: []RefundLineDraft{{ProductID: croissant,
+			Quantity: quantity, Unit: "pcs", BackInStock: back}}}, now)
+		return err
+	}
+	if err := refund("15", false); err != nil {
+		t.Fatal(err)
+	}
+	// Part of it is still held: marked as deleted by hand, to see the refusal of this kind of order too.
+	if _, err := pool.Exec(plain, `UPDATE products SET deleted_at = now() WHERE id = $1`, croissant); err != nil {
+		t.Fatal(err)
+	}
+	if err := refund("5", true); !onlyOf(err, ErrRefundCardDeleted, "Croissant") {
+		t.Errorf("back in stock: %v", err)
+	}
+	if _, err := pool.Exec(plain, `UPDATE products SET deleted_at = NULL WHERE id = $1`, croissant); err != nil {
+		t.Fatal(err)
+	}
+	if err := refund("5", false); err != nil {
+		t.Fatal(err)
+	}
+	deletes(t, pool, croissant)
+	if _, err := pool.Exec(plain, `UPDATE products SET category_id = NULL WHERE id = $1`, croissant); err != nil {
+		t.Fatal(err)
+	}
+	read, err := ReadOrder(ctx, pool, s, point, o.ID, nil, true, now)
+	if err != nil || len(read.Shipped) != 1 || read.Shipped[0].Name != "Croissant" || read.Shipped[0].Sent != "20.0000" ||
+		read.Brings != "10.00" || len(read.Refunds) != 2 {
+		t.Errorf("the old order = %+v %v", read, err)
+	}
+	lines, err := db.New(pool).PurchasingLines(plain, db.PurchasingLinesParams{PointIds: []pgtype.UUID{point},
+		Statuses: []string{"received"}})
+	if err != nil || len(lines) != 1 || lines[0].ProductName != "Croissant" || lines[0].CategoryName != "" {
+		t.Errorf("the restocking done = %+v %v", lines, err)
+	}
+
+	asked := RequestDraft{NeededOn: day("2026-12-29"), Lines: []RequestLineDraft{{ProductID: croissant, Quantity: "1",
+		Unit: "pcs"}}}
+	if _, err := CreateRequest(ctx, pool, s, point, other, asked, now); !errors.Is(err, ErrRequestProduct) {
+		t.Errorf("asking for it: %v", err)
+	}
+	if _, err := AskToRestock(ctx, pool, s, point, RestockDraft{Lines: asked.Lines}, now); !errors.Is(err, ErrRequestProduct) {
+		t.Errorf("restocking it: %v", err)
+	}
+	if _, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: other, NeededOn: day("2026-12-29"),
+		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"}}}, now); !errors.Is(err, ErrRequestProduct) {
+		t.Errorf("shipping it: %v", err)
+	}
+	if _, err := OpenOrder(ctx, pool, s, point, []OrderLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"}}, nil,
+		now); !errors.Is(err, ErrOrderProduct) {
+		t.Errorf("making it: %v", err)
+	}
+	low, high := "1", "2"
+	if _, err := SetLimits(ctx, pool, s, point, croissant, &low, &high, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("limiting it: %v", err)
+	}
+}
+
 func TestWhatHoldsADeletedCardIsNotCancelled(t *testing.T) {
 	pool := fixture(t)
 	coffeeCards(t, pool)

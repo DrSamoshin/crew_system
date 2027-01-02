@@ -26,6 +26,16 @@ var (
 	ErrOrderCardDeleted = errors.New("stock: a card of the order is deleted; the order is not cancelled")
 )
 
+// holdRecipes keeps the recipes of the products, and what goes with them, as they are until the transaction ends: both
+// are saved with the product's row locked. So nothing an order is about to take is taken out of them and deleted
+// meanwhile, which would leave a balance of a deleted card.
+func holdRecipes(ctx context.Context, q *db.Queries, products []pgtype.UUID) error {
+	if _, err := q.CardsOfHistory(ctx, products); err != nil {
+		return fmt.Errorf("stock: hold the recipes: %w", err)
+	}
+	return nil
+}
+
 // notDeleted refuses, by the reason given and naming them, when any of the cards is deleted. In a write those that are
 // not stay so until it ends.
 func notDeleted(ctx context.Context, q *db.Queries, ids []pgtype.UUID, reason error) error {

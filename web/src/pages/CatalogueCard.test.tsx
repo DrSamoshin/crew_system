@@ -317,6 +317,39 @@ test("Hide sends the card hidden", async () => {
   );
 });
 
+test("Hide keeps the mark of a consumable", async () => {
+  stub({
+    ...croissant,
+    product: {
+      ...croissant.product,
+      ingredient: false,
+      product: false,
+      consumable: true,
+      recipe_yield: undefined,
+    },
+    recipe: undefined,
+    recipe_minutes: undefined,
+    goes_with: [],
+    points: [],
+  });
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: croissant.product,
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true, consumables: true });
+  const [hide] = await screen.findAllByRole("button", { name: "Hide" });
+  fireEvent.click(hide as HTMLElement);
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}",
+      expect.objectContaining({
+        body: expect.objectContaining({ consumable: true, hidden: true }),
+      }),
+    ),
+  );
+});
+
 test("a hidden card is shown again", async () => {
   stub({ ...croissant, product: { ...croissant.product, hidden: true } });
   const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({

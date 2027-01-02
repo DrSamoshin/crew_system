@@ -211,39 +211,39 @@ export function CatalogueCategory({
   );
   const error = order.error ?? (editing ? null : change.error);
 
-  // Hide, or Delete while the category has no products, hidden ones among them; deleted ones do not count.
+  // Hide, or Delete in its place while the category has no products, hidden ones among them; deleted ones do not
+  // count. A hidden category has Show again, and Delete beside it while it has no products.
   const hideButton = (phone: boolean) => {
     const wide = phone && { large: true, className: "flex-1" };
-    if (category.hidden) {
-      return (
-        <Button
-          {...wide}
-          disabled={change.isPending}
-          onClick={() => change.mutate({ name: category.name, hidden: false })}
-        >
-          {t.catalogue.action.show}
-        </Button>
-      );
-    }
-    return category.products === 0 ? (
-      <Button
-        {...wide}
-        variant="danger"
-        onClick={() => {
-          remove.reset();
-          setDeleting(true);
-        }}
-      >
-        {t.catalogue.action.delete}
-      </Button>
-    ) : (
-      <Button
-        {...wide}
-        disabled={change.isPending}
-        onClick={() => change.mutate({ name: category.name, hidden: true })}
-      >
-        {t.catalogue.action.hide}
-      </Button>
+    const empty = category.products === 0;
+    return (
+      <>
+        {empty && (
+          <Button
+            {...wide}
+            variant="danger-outline"
+            onClick={() => {
+              remove.reset();
+              setDeleting(true);
+            }}
+          >
+            {t.catalogue.action.delete}
+          </Button>
+        )}
+        {(category.hidden || !empty) && (
+          <Button
+            {...wide}
+            disabled={change.isPending}
+            onClick={() =>
+              change.mutate({ name: category.name, hidden: !category.hidden })
+            }
+          >
+            {category.hidden
+              ? t.catalogue.action.show
+              : t.catalogue.action.hide}
+          </Button>
+        )}
+      </>
     );
   };
   const edit = () => {

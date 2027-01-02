@@ -11,6 +11,7 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -212,6 +213,17 @@ func DeleteProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 			Ingredient: before.IsStored, Sold: before.IsSold, Hidden: !before.IsActive,
 			Consumables: before.IsConsumable, Consumable: before.IsConsumable})
 		row["org_id"] = s.OrgID
+		// What else the card said, when it did: a card used nowhere leaves no other trace of it.
+		if before.ContentQuantity != "" {
+			row["content_quantity"], row["content_unit"] = before.ContentQuantity, before.ContentUnit
+		}
+		rate, err := economics.ReadRate(before.VatRate)
+		if err != nil {
+			return err
+		}
+		if rate != nil {
+			row["vat_rate"] = economics.RateText(rate)
+		}
 		if card.RecipeYield != "" {
 			row["recipe_yield"], row["recipe_minutes"] = card.RecipeYield, orNil(card.RecipeMinutes)
 		}

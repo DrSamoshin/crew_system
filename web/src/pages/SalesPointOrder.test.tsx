@@ -503,3 +503,25 @@ test("its shipment cancelled, it is shipped again or refunded", async () => {
     ),
   );
 });
+
+test("a line of a deleted card is refunded without the choice of Back in stock", async () => {
+  stub({
+    ...ended,
+    shipment_status: "cancelled",
+    refunded: undefined,
+    refunds: [],
+    lines: [{ ...open.lines[0], total: "60.00", card_deleted: true }],
+  });
+  renderAt("/orgs/o1/points/m1/sales/completed?point_order=k4", {
+    sales: true,
+  });
+  const drawer = await screen.findByRole("dialog", { name: "Order 4" });
+  fireEvent.click(
+    await within(drawer).findByRole("button", { name: "Refund" }),
+  );
+  const refund = await screen.findByRole("dialog", {
+    name: "Refund of order 4",
+  });
+  within(refund).getByLabelText("Give back — Croissant");
+  expect(within(refund).queryByLabelText(/^The goods/)).toBeNull();
+});

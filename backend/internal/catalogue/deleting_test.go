@@ -6,10 +6,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
 // Deleting a card for good and its emptied category (#1392). See
@@ -172,6 +174,12 @@ func TestWhatWaitsToBeSettledStopsDeleting(t *testing.T) {
 	sent := w.product("Sent", w.beans)
 	first := w.order(sent, 2, "shipment", "point", "completed", "cancelled")
 	w.refunds(first, 3)
+	// A guest who did not take it leaves the goods there too.
+	refused := w.product("Refused", w.beans)
+	w.order(refused, 4, "shipment", "point", "completed", "not_accepted")
+	if got := kinds(w.places(refused)); got != "unsettled" {
+		t.Errorf("not accepted: %s", got)
+	}
 	if got := kinds(w.places(sent)); got != "unsettled" {
 		t.Errorf("refunded in part: %s", got)
 	}
@@ -233,6 +241,7 @@ func TestAUsedCardIsDeletedWithWhatIsItsOwn(t *testing.T) {
 	// Everything that went is recorded.
 	if n := count(t, w.pool, `SELECT count(*) FROM audit_records WHERE action = $1 AND user_id = $2
 		AND payload->'before'->('products/' || $3::uuid::text)->>'name' = 'Yirgacheffe'
+		AND payload->'before'->('products/' || $3::uuid::text)->>'content_quantity' = '250.0000'
 		AND (SELECT count(*) FROM jsonb_object_keys(payload->'before') k WHERE k LIKE 'recipe_lines/%') = 1
 		AND (SELECT count(*) FROM jsonb_object_keys(payload->'before') k WHERE k LIKE 'stock_limits/%') = 2
 		AND (SELECT count(*) FROM jsonb_object_keys(payload->'before') k WHERE k LIKE 'product_consumables/%') = 1
@@ -324,5 +333,45 @@ func TestACategoryOfDeletedCardsIsDeleted(t *testing.T) {
 		AND payload->'after'->('inventories/' || $2::uuid::text)->>'category_name' = 'Coffee beans'`, ActionDeleteCategory,
 		past); n != 1 {
 		t.Errorf("the counts are recorded %d times, want 1", n)
+	}
+}
+
+// Somebody writes of the card while it is being deleted: deleting waits for the write, neither stops the other, and the
+// place it made is named.
+func TestDeletingWaitsForAWriteOfTheCard(t *testing.T) {
+	w := fieldsFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	p := w.product("Milk", w.beans)
+	tx, err := w.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := db.New(tx).StockProduct(ctx, db.StockProductParams{OrgID: w.s.OrgID, ID: p.ID}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- DeleteProduct(ctx, w.pool, w.s, p.ID, now) }()
+	for waiting := 0; waiting == 0; {
+		if err := w.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The audit log refers to the organisation last, as every write does.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM organisations WHERE id = $1 FOR KEY SHARE`, orgID); err != nil {
+		t.Fatalf("the write waits for deleting: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at,
+		created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 1, 5, now(), now(), now())`, vilnius, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var used *InUseError
+	if err := <-done; !errors.As(err, &used) || kinds(used.Places) != "stock" {
+		t.Errorf("deleting after the write: %v", err)
 	}
 }

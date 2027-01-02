@@ -6,9 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 )
@@ -182,10 +180,7 @@ func TestARecipeRemovedEndsNoPrice(t *testing.T) {
 	exec(t, pool, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at,
 		created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 0.0008, 1000, $3, $3, $3)`, mira, dough.ID,
 		now.Add(-time.Hour))
-	none := func(context.Context, pgtype.UUID, int, time.Month) (decimal.Decimal, bool, error) {
-		return decimal.Zero, false, nil
-	}
-	c, err := ReadCard(ctx, pool, s, dough.ID, mira, now, none)
+	c, err := ReadCard(ctx, pool, s, dough.ID, mira, now, noHour)
 	if err != nil || c.Recipe != nil || len(c.Points) == 0 {
 		t.Fatalf("card = %+v %v", c, err)
 	}

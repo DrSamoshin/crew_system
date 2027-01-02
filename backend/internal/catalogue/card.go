@@ -61,8 +61,8 @@ const (
 	MissingMonth = "month"
 )
 
-// HourOf answers what an hour of a point cost in a month; ok is false when the month gives none.
-type HourOf func(ctx context.Context, pointID pgtype.UUID, year int, month time.Month) (decimal.Decimal, bool, error)
+// HoursOf answers what an hour of each point cost in a month; a point the month gives no hour is absent.
+type HoursOf func(ctx context.Context, year int, month time.Month) (map[pgtype.UUID]decimal.Decimal, error)
 
 // Named is a card by its id and name.
 type Named struct {
@@ -549,7 +549,7 @@ func WithFields() CardOption {
 // there are quantities only. It needs org.catalog.view. See docs/web/catalogue.md#a-card and
 // docs/operations/catalog/pricing.md.
 func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID pgtype.UUID, now time.Time,
-	hourOf HourOf, options ...CardOption) (Card, error) {
+	hoursOf HoursOf, options ...CardOption) (Card, error) {
 	var opts cardOptions
 	for _, o := range options {
 		o(&opts)
@@ -672,6 +672,12 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 		out.Recipe = r
 	}
 
+	// Around midnight points in different time zones may have different last months: each is calculated once (#1396).
+	type yearMonth struct {
+		year  int
+		month time.Month
+	}
+	months := map[yearMonth]map[pgtype.UUID]decimal.Decimal{}
 	for _, o := range points {
 		day := pgtype.Date{Time: o.today, Valid: true}
 		c, err := pricesAt(ctx, q, recipes, id, o.id, day)
@@ -686,11 +692,15 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 		var hour *decimal.Decimal
 		if p.RecipeYield != "" {
 			year, month := lastMonth(o.today)
-			h, ok, err := hourOf(ctx, o.id, year, month)
-			if err != nil {
-				return Card{}, err
+			key := yearMonth{year, month}
+			hours, read := months[key]
+			if !read {
+				if hours, err = hoursOf(ctx, year, month); err != nil {
+					return Card{}, err
+				}
+				months[key] = hours
 			}
-			if ok {
+			if h, ok := hours[o.id]; ok {
 				hour = &h
 			}
 		}

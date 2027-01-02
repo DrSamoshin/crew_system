@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/shopspring/decimal"
 )
 
 // What is inside one piece of a card in pieces, the pack_contents feature (#989): Draft.Contents is
@@ -47,10 +45,7 @@ func TestACardInPiecesSaysWhatIsInsideOne(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].ContentQuantity != "1000.0000" || list[0].ContentUnit != UnitMillilitre {
 		t.Errorf("list = %+v, %v", list, err)
 	}
-	card, err := ReadCard(ctx, pool, subject(t, pool, viewer), milk.ID, pgtype.UUID{}, now,
-		func(context.Context, pgtype.UUID, int, time.Month) (decimal.Decimal, bool, error) {
-			return decimal.Zero, false, nil
-		})
+	card, err := ReadCard(ctx, pool, subject(t, pool, viewer), milk.ID, pgtype.UUID{}, now, noHour)
 	if err != nil || card.ContentQuantity != "1000.0000" || card.ContentUnit != UnitMillilitre {
 		t.Errorf("card = %+v, %v", card.Product, err)
 	}

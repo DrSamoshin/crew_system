@@ -263,14 +263,14 @@ func TestACardIsOpenedWithItsRecipePricedAtAPoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Mira's last ended month is November, by its own today; an hour there cost 60.00. Soho has none.
-	hourOf := func(_ context.Context, point pgtype.UUID, year int, month time.Month) (decimal.Decimal, bool, error) {
-		if point == mira && year == 2026 && month == time.November {
-			return dec("60"), true, nil
+	hoursOf := func(_ context.Context, year int, month time.Month) (map[pgtype.UUID]decimal.Decimal, error) {
+		if year == 2026 && month == time.November {
+			return map[pgtype.UUID]decimal.Decimal{mira: dec("60")}, nil
 		}
-		return decimal.Zero, false, nil
+		return nil, nil
 	}
 
-	c, err := ReadCard(ctx, pool, s, croissant.ID, pgtype.UUID{}, now, hourOf)
+	c, err := ReadCard(ctx, pool, s, croissant.ID, pgtype.UUID{}, now, hoursOf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestACardIsOpenedWithItsRecipePricedAtAPoint(t *testing.T) {
 	}
 
 	// Priced at Soho, the flour has no price and is named.
-	c, err = ReadCard(ctx, pool, s, croissant.ID, soho, now, hourOf)
+	c, err = ReadCard(ctx, pool, s, croissant.ID, soho, now, hoursOf)
 	if err != nil || c.Recipe.PointID != soho || c.Recipe.MaterialCost != "" || len(c.Recipe.MissingPrices) != 1 ||
 		c.Recipe.Lines[0].Price != "" || c.Recipe.Lines[0].PricedBy != "" {
 		t.Errorf("at Soho = %+v %v", c.Recipe, err)
@@ -314,7 +314,7 @@ func TestACardIsOpenedWithItsRecipePricedAtAPoint(t *testing.T) {
 	if _, err := SetPrice(ctx, pool, s, dough.ID, mira, PriceInternal, "0.90", now); err != nil {
 		t.Fatal(err)
 	}
-	c, err = ReadCard(ctx, pool, s, croissant.ID, mira, now, hourOf)
+	c, err = ReadCard(ctx, pool, s, croissant.ID, mira, now, hoursOf)
 	if err != nil || c.Recipe.Lines[0].PricedBy != PricedByInternal || c.Recipe.Lines[0].Price != "0.90" ||
 		c.Recipe.Lines[0].Cost != "1.80" || c.Points[0].ProductionPrice != "1.55" {
 		t.Errorf("dough at its internal price = %+v %+v %v", c.Recipe, c.Points, err)
@@ -323,26 +323,65 @@ func TestACardIsOpenedWithItsRecipePricedAtAPoint(t *testing.T) {
 	exec(t, pool, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, internal_price, quantity,
 		last_in_at, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 0.0006, 0.0012, 500, $3, $3, $3)`,
 		mira, dough.ID, now.Add(-time.Hour))
-	c, err = ReadCard(ctx, pool, s, croissant.ID, mira, now, hourOf)
+	c, err = ReadCard(ctx, pool, s, croissant.ID, mira, now, hoursOf)
 	if err != nil || c.Recipe.Lines[0].PricedBy != PricedByStock || c.Recipe.Lines[0].Price != "1.20" ||
 		c.Recipe.MaterialCost != "0.06" || c.Points[0].ProductionPrice != "1.56" {
 		t.Errorf("dough made at Mira = %+v %+v %v", c.Recipe, c.Points, err)
 	}
 	// The flour goes into the dough, and is on hand at one point.
-	c, err = ReadCard(ctx, pool, s, flour.ID, pgtype.UUID{}, now, hourOf)
+	c, err = ReadCard(ctx, pool, s, flour.ID, pgtype.UUID{}, now, hoursOf)
 	if err != nil || len(c.GoesInto) != 1 || c.GoesInto[0].Name != "Dough" || c.OnHand != "5000.0000" ||
 		c.OnHandPoints != 1 || c.Recipe != nil || c.Sale != SaleNotSold ||
 		strings.Join(c.Points[0].ProductionMissing, ",") != MissingRecipe || c.Points[0].CostsPoint != "1.00" {
 		t.Errorf("flour = %+v %v", c, err)
 	}
-	if c, err = ReadCard(ctx, pool, s, cards["Cappuccino"].ID, pgtype.UUID{}, now, hourOf); err != nil ||
+	if c, err = ReadCard(ctx, pool, s, cards["Cappuccino"].ID, pgtype.UUID{}, now, hoursOf); err != nil ||
 		c.Sale != SaleNeedsRecipe {
 		t.Errorf("cappuccino = %+v %v", c, err)
 	}
 	// With sales (#1127) it is sold and takes no ingredients.
-	if c, err = ReadCard(ctx, pool, s, cards["Cappuccino"].ID, pgtype.UUID{}, now, hourOf, WithSales()); err != nil ||
+	if c, err = ReadCard(ctx, pool, s, cards["Cappuccino"].ID, pgtype.UUID{}, now, hoursOf, WithSales()); err != nil ||
 		c.Sale != SaleNoIngredients {
 		t.Errorf("cappuccino with sales = %+v %v", c, err)
+	}
+}
+
+// Each last month the points need is asked for once, whatever their number, and each point takes its figure from its
+// own: around midnight points in different time zones have different ones (#1396).
+func TestACardAsksForEachMonthOnce(t *testing.T) {
+	pool, s, cards := recipeCards(t)
+	ctx := context.Background()
+	croissant := cards["Croissant"]
+	if _, err := SaveRecipe(ctx, pool, s, croissant.ID, RecipeDraft{Yield: "40", Minutes: "60",
+		Lines: []LineDraft{lineOf(cards["Flour"], "3", UnitKilogram)}}, now); err != nil {
+		t.Fatal(err)
+	}
+	mira, soho := uuid(t, vilnius), uuid(t, london)
+	var asked []string
+	hoursOf := func(_ context.Context, year int, month time.Month) (map[pgtype.UUID]decimal.Decimal, error) {
+		asked = append(asked, time.Date(year, month, 1, 0, 0, 0, 0, time.UTC).Format("2006-01"))
+		if month == time.December {
+			return map[pgtype.UUID]decimal.Decimal{mira: dec("12"), soho: dec("13")}, nil
+		}
+		return map[pgtype.UUID]decimal.Decimal{mira: dec("20"), soho: dec("21")}, nil
+	}
+	for _, c := range []struct {
+		at                time.Time
+		asked, mira, soho string
+	}{
+		{now, "2026-11", "20.00", "21.00"},
+		// Already January at Mira, still December at Soho.
+		{time.Date(2026, 12, 31, 22, 30, 0, 0, time.UTC), "2026-12,2026-11", "12.00", "21.00"},
+	} {
+		asked = nil
+		got, err := ReadCard(ctx, pool, s, croissant.ID, pgtype.UUID{}, c.at, hoursOf)
+		if err != nil || len(got.Points) != 2 {
+			t.Fatalf("at %s: %+v %v", c.at, got.Points, err)
+		}
+		if months := strings.Join(asked, ","); months != c.asked || got.Points[0].Hour != c.mira ||
+			got.Points[1].Hour != c.soho {
+			t.Errorf("at %s: asked for %s, points %+v; want %s, %s and %s", c.at, months, got.Points, c.asked, c.mira, c.soho)
+		}
 	}
 }
 
@@ -354,26 +393,23 @@ func TestACardWithoutThePricesRightHasQuantitiesOnly(t *testing.T) {
 		Lines: []LineDraft{lineOf(cards["Flour"], "3", UnitKilogram)}}, now); err != nil {
 		t.Fatal(err)
 	}
-	none := func(context.Context, pgtype.UUID, int, time.Month) (decimal.Decimal, bool, error) {
-		return decimal.Zero, false, nil
-	}
-	c, err := ReadCard(ctx, pool, subject(t, pool, viewer), croissant.ID, pgtype.UUID{}, now, none)
+	c, err := ReadCard(ctx, pool, subject(t, pool, viewer), croissant.ID, pgtype.UUID{}, now, noHour)
 	if err != nil || len(c.Points) != 0 || c.Recipe == nil || c.Recipe.PointID.Valid ||
 		c.Recipe.Lines[0].Quantity != "3000.0000" || c.Recipe.Lines[0].Price != "" || c.Recipe.MaterialCost != "" {
 		t.Errorf("viewer = %+v %v", c, err)
 	}
-	if _, err := ReadCard(ctx, pool, subject(t, pool, viewer), croissant.ID, uuid(t, vilnius), now, none); !errors.Is(err, access.ErrNotFound) {
+	if _, err := ReadCard(ctx, pool, subject(t, pool, viewer), croissant.ID, uuid(t, vilnius), now, noHour); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("viewer at a point: %v", err)
 	}
-	if _, err := ReadCard(ctx, pool, subject(t, pool, nobody), croissant.ID, pgtype.UUID{}, now, none); !errors.Is(err, access.ErrNotFound) {
+	if _, err := ReadCard(ctx, pool, subject(t, pool, nobody), croissant.ID, pgtype.UUID{}, now, noHour); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without catalog.view: %v", err)
 	}
-	if _, err := ReadCard(ctx, pool, s, uuid(t, "00000000-0000-0000-0000-00000000ea99"), pgtype.UUID{}, now, none); !errors.Is(err, access.ErrNotFound) {
+	if _, err := ReadCard(ctx, pool, s, uuid(t, "00000000-0000-0000-0000-00000000ea99"), pgtype.UUID{}, now, noHour); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("no such card: %v", err)
 	}
 	// A closed point is not offered.
 	exec(t, pool, `UPDATE points SET closes_on = '2026-12-01' WHERE id = $1`, london)
-	if c, err := ReadCard(ctx, pool, s, croissant.ID, pgtype.UUID{}, now, none); err != nil || len(c.Points) != 1 ||
+	if c, err := ReadCard(ctx, pool, s, croissant.ID, pgtype.UUID{}, now, noHour); err != nil || len(c.Points) != 1 ||
 		c.Points[0].PointName != "Mira" {
 		t.Errorf("with Soho closed: %+v %v", c.Points, err)
 	}
@@ -411,15 +447,12 @@ func TestOnlyThePointsWithThePricesRightAreOffered(t *testing.T) {
 		Lines: []LineDraft{lineOf(cards["Flour"], "3", UnitKilogram)}}, now); err != nil {
 		t.Fatal(err)
 	}
-	none := func(context.Context, pgtype.UUID, int, time.Month) (decimal.Decimal, bool, error) {
-		return decimal.Zero, false, nil
-	}
 	ms := subject(t, pool, manager)
-	c, err := ReadCard(ctx, pool, ms, croissant.ID, pgtype.UUID{}, now, none)
+	c, err := ReadCard(ctx, pool, ms, croissant.ID, pgtype.UUID{}, now, noHour)
 	if err != nil || len(c.Points) != 1 || c.Points[0].PointName != "Mira" || c.Recipe.PointID != uuid(t, vilnius) {
 		t.Errorf("manager = %+v %v", c, err)
 	}
-	if _, err := ReadCard(ctx, pool, ms, croissant.ID, uuid(t, london), now, none); !errors.Is(err, access.ErrNotFound) {
+	if _, err := ReadCard(ctx, pool, ms, croissant.ID, uuid(t, london), now, noHour); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("manager at Soho: %v", err)
 	}
 }
@@ -462,12 +495,9 @@ func TestACardMadeHereCostsThePointItsMaterialCost(t *testing.T) {
 		return id
 	}
 	made := move("made", "10", -4*time.Hour)
-	hourOf := func(context.Context, pgtype.UUID, int, time.Month) (decimal.Decimal, bool, error) {
-		return decimal.Zero, false, nil
-	}
 	costs := func(options ...CardOption) string {
 		t.Helper()
-		c, err := ReadCard(ctx, pool, s, croissant.ID, uuid(t, vilnius), now, hourOf, options...)
+		c, err := ReadCard(ctx, pool, s, croissant.ID, uuid(t, vilnius), now, noHour, options...)
 		if err != nil {
 			t.Fatal(err)
 		}

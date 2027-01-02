@@ -17,8 +17,8 @@ import (
 // are the feature. See docs/operations/catalog/product.md#three-marks, consumables.md and
 // docs/web/catalogue.md.
 
-func noHour(context.Context, pgtype.UUID, int, time.Month) (decimal.Decimal, bool, error) {
-	return decimal.Zero, false, nil
+func noHour(context.Context, int, time.Month) (map[pgtype.UUID]decimal.Decimal, error) {
+	return nil, nil
 }
 
 // consumableFixture is the fixture with a category, a consumable cup and a draft of it.

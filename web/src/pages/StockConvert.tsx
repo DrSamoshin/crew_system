@@ -182,16 +182,18 @@ export function ConvertDialog({
     (to.base_unit === "pcs" && perPack === 1)
       ? undefined
       : fill(t.stock.convert.inside, {
-          quantity:
+          // In the unit the card says it in, 1000 g, as the mock-ups show.
+          quantity: fill(
             to.base_unit === "pcs"
-              ? quantityOf(String(perPack), "pcs", t, language, locale)
-              : // In grams or millilitres as the card says it, 1000 g, as the mock-ups show.
-                fill(t.stock.quantity[to.base_unit], {
-                  n: new Intl.NumberFormat(locale, {
-                    maximumFractionDigits: 4,
-                    useGrouping: false,
-                  }).format(perPack),
-                }),
+              ? t.catalogue.card.pieces
+              : t.stock.quantity[to.base_unit],
+            {
+              n: new Intl.NumberFormat(locale, {
+                maximumFractionDigits: 4,
+                useGrouping: false,
+              }).format(perPack),
+            },
+          ),
         });
   const toBalance = balances.find((b) => b.product_id === to?.id);
 

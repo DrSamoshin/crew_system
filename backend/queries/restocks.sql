@@ -167,7 +167,8 @@ ORDER BY l.id;
 SELECT EXISTS (SELECT 1 FROM restock_lines WHERE request_id = @request_id)::boolean;
 
 -- name: GiveBackRestockLine :exec
--- A line whose request was declined or cancelled waits again, without a request, with the reason (#1029).
+-- A line whose request was declined or cancelled, or whose order was refunded whole without having been received,
+-- waits again, without a request, with the reason (#1029, #1409).
 UPDATE restock_lines
 SET status = 'waiting', decided_quantity = NULL, request_id = NULL, decided_by = NULL, decided_at = NULL,
     reason = sqlc.narg(reason), updated_at = @now

@@ -500,26 +500,28 @@ WHERE p.org_id = @org_id AND i.type = 'transfer_in' AND i.made_amount IS NULL
 -- name: MonthRevenue :many
 -- What each point of an organisation sold to guests between two days, with the month_economics feature (#1313): the
 -- orders paid on those days at the prices before discounts, deliveries with their price; what discounts took off them;
--- and what was given back on those days, whenever the order was paid. The three make what guests paid. See
--- docs/operations/discounts/bearers.md.
+-- and what was given back on those days, whenever the order was paid. The three make what guests paid. The discounts
+-- are added up order by order, of the orders chosen only: grouped apart, they would be read of all sales ever made
+-- (#1394). See docs/operations/discounts/bearers.md.
 WITH d AS (
-    SELECT t.point_id, t.amount + COALESCE(x.off, 0) AS full_price, COALESCE(x.off, 0) AS discounts,
-           0::numeric AS refunds
-    FROM orders o
-    JOIN order_transactions t ON t.order_id = o.id AND t.type = 'payment'
-    LEFT JOIN (SELECT l.order_id, sum(l.discount_amount) AS off
-               FROM order_lines l WHERE NOT l.is_refund GROUP BY l.order_id) x ON x.order_id = o.id
-    WHERE o.status <> 'cancelled' AND t.occurred_on BETWEEN @from_day AND @to_day
+    SELECT t.point_id, t.amount + x.off AS full_price, x.off AS discounts, 0::numeric AS refunds
+    FROM points p
+    JOIN order_transactions t ON t.point_id = p.id AND t.type = 'payment'
+    JOIN orders o ON o.id = t.order_id
+    JOIN LATERAL (
+        SELECT COALESCE(sum(l.discount_amount), 0) AS off FROM order_lines l
+        WHERE l.order_id = t.order_id AND NOT l.is_refund
+    ) x ON true
+    WHERE p.org_id = @org_id AND o.status <> 'cancelled' AND t.occurred_on BETWEEN @from_day AND @to_day
     UNION ALL
     SELECT t.point_id, 0, 0, -t.amount
-    FROM order_transactions t
-    WHERE t.type = 'refund' AND t.occurred_on BETWEEN @from_day AND @to_day
+    FROM points p
+    JOIN order_transactions t ON t.point_id = p.id AND t.type = 'refund'
+    WHERE p.org_id = @org_id AND t.occurred_on BETWEEN @from_day AND @to_day
 )
 SELECT d.point_id, COALESCE(sum(d.full_price), 0)::text AS full_price, COALESCE(sum(d.discounts), 0)::text AS discounts,
        COALESCE(sum(d.refunds), 0)::text AS refunds
 FROM d
-JOIN points p ON p.id = d.point_id
-WHERE p.org_id = @org_id
 GROUP BY d.point_id;
 
 -- name: MonthSalesByRate :many

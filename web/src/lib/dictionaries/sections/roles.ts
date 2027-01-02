@@ -18,6 +18,11 @@ export const rolesEn = {
     costs: "Costs",
     claude: "Claude",
     purchasing: "Purchasing",
+    inventory: "Counts",
+    prices: "Prices",
+    sales: "Sales",
+    stock: "Stock",
+    catalog: "Catalogue",
   },
   pointFeatures: {
     staff: "Employees and their roles at the point",
@@ -27,6 +32,10 @@ export const rolesEn = {
     claude: "Claude reads what the role sees at the point",
     purchasing:
       "Restock requests of the point, deciding them and setting limits",
+    inventory: "Counting the stock of the point and applying the count",
+    prices: "Costs, internal and external prices of the point",
+    sales: "Requests to the point, orders, payment, shipments and refunds",
+    stock: "Balances, supplies, orders to stock and receiving",
   },
   grants: {
     none: "None",
@@ -117,6 +126,11 @@ export const rolesRu: typeof rolesEn = {
     costs: "Расходы",
     claude: "Claude",
     purchasing: "Закупки",
+    inventory: "Пересчёты",
+    prices: "Цены",
+    sales: "Продажи",
+    stock: "Склад",
+    catalog: "Каталог",
   },
   pointFeatures: {
     staff: "Сотрудники и их роли на точке",
@@ -124,7 +138,11 @@ export const rolesRu: typeof rolesEn = {
     payroll: "Зарплата и оплата труда точки",
     costs: "Расходы и оборудование точки",
     claude: "Claude читает то, что роль видит на точке",
-    purchasing: "Заявки точки на пополнение, решения по ним и пределы запасов",
+    purchasing: "Заявки точки на пополнение, решения по ним и лимиты",
+    inventory: "Пересчёт склада точки и его применение",
+    prices: "Себестоимость, внутренние и внешние цены точки",
+    sales: "Заявки к точке, заказы, оплата, отгрузки и возвраты",
+    stock: "Остатки, поставки, заказы на склад и приёмка",
   },
   grants: {
     none: "Нет",

@@ -59,17 +59,22 @@ const directory = {
   cards: [
     { id: "p5", name: "Kenya pack", category_name: "Coffee", base_unit: "pcs" },
     { id: "p6", name: "Coffee main", category_name: "Coffee", base_unit: "g" },
+    { id: "p7", name: "Box of tea", category_name: "Tea", base_unit: "pcs" },
+    { id: "p8", name: "Tea bag", category_name: "Tea", base_unit: "pcs" },
   ],
   points: [{ id: "m1", name: "Kitchen" }],
 };
 
 type Query = Record<string, string | undefined>;
 
-/** What the API would say of a conversion of packs of 1000 g at 28.00 into coffee. */
+/**
+ * What the API would say of a conversion of packs of 1000 g at 28.00 into coffee, and of boxes of 20
+ * bags into bags; of two other cards in pieces the same quantity.
+ */
 function previewOf(q: Query, prices: boolean) {
   const out: Record<string, string> = {
-    from_base_unit: q.from === "p5" ? "pcs" : "g",
-    available: q.from === "p5" ? "3.0000" : "420.0000",
+    from_base_unit: q.from === "p6" ? "g" : "pcs",
+    available: q.from === "p6" ? "420.0000" : "3.0000",
   };
   if (q.to !== undefined) {
     out.to_base_unit = q.to === "p6" ? "g" : "pcs";
@@ -87,6 +92,9 @@ function previewOf(q: Query, prices: boolean) {
           : Number(q.to_quantity) * (q.to_unit === "kg" ? 1000 : 1);
       out.price = ((amount * 1000) / typed).toFixed(4);
     }
+  }
+  if (q.to === "p8" && taken !== undefined) {
+    out.comes_out = (taken * (q.from === "p7" ? 20 : 1)).toFixed(4);
   }
   return out;
 }
@@ -191,6 +199,37 @@ test("Convert on the balances: a pack into coffee, filled in from what is inside
   expect(
     (within(dialog).getByLabelText("Quantity") as HTMLInputElement).value,
   ).toBe("");
+});
+
+test("a box of 20 bags gives 40 for two and says what is inside; the same quantity says nothing", async () => {
+  stub();
+  renderAt("/orgs/o1/points/m1/stock", { stock: true, conversion: true });
+  await screen.findByRole("table");
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Convert" })[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog", { name: "Convert" });
+  const taken = await within(dialog).findByLabelText("What is taken");
+  await chooseWithSearch(taken, "Box of tea");
+  fireEvent.change(within(dialog).getByLabelText("Quantity"), {
+    target: { value: "2" },
+  });
+  await chooseWithSearch(
+    within(dialog).getByLabelText("What it becomes"),
+    "Tea bag",
+  );
+  const out = within(dialog).getByLabelText(
+    "How much comes out",
+  ) as HTMLInputElement;
+  await waitFor(() => expect(out.value).toBe("40"));
+  within(dialog).getByText("20 pcs are inside one pack");
+  // Corrected by hand, it is not from the pack any more.
+  fireEvent.change(out, { target: { value: "39" } });
+  expect(within(dialog).queryByText(/inside one pack/)).toBeNull();
+  // A pack that says grams gives the same quantity of a card in pieces.
+  await chooseWithSearch(taken, "Kenya pack");
+  await waitFor(() => expect(out.value).toBe("2"));
+  expect(within(dialog).queryByText(/inside one pack/)).toBeNull();
 });
 
 test("corrected by hand, the price follows; above what is available Convert waits", async () => {

@@ -121,7 +121,7 @@ type capturedRow struct{}
 func (capturedRow) Scan(...any) error { return errCaptured }
 
 // readRows fills a hundred organisations of one point and five products each: 30,000 orders, one a day
-// at each point from 2026-01-01, two lines and two sale movements each, 10,000 supplies and 20,000 audit
+// at each point from 2026-01-01, a payment, two lines and two sale movements each, 10,000 supplies and 20,000 audit
 // records. The id of a row is the md5 of its table and number.
 var readRows = []string{
 	`INSERT INTO organisations (id, name, created_at, updated_at)
@@ -139,6 +139,10 @@ var readRows = []string{
 			created_at, updated_at)
 		SELECT md5('order' || g)::uuid, md5('point' || g % 100)::uuid, 1, d.day, 'takeaway', 'guest', 'completed', 10,
 			d.day + time '12:00', d.day, d.day + time '12:00', d.day + time '12:00'
+		FROM generate_series(0, 29999) g, LATERAL (SELECT date '2026-01-01' + g / 100 AS day) d`,
+	`INSERT INTO order_transactions (id, order_id, point_id, type, amount, method, occurred_on, created_at)
+		SELECT md5('payment' || g)::uuid, md5('order' || g)::uuid, md5('point' || g % 100)::uuid, 'payment', 10, 'card',
+			d.day, d.day + time '12:00'
 		FROM generate_series(0, 29999) g, LATERAL (SELECT date '2026-01-01' + g / 100 AS day) d`,
 	`INSERT INTO order_lines (id, order_id, position, product_id, quantity, unit_price, total, created_at)
 		SELECT md5('line' || g || '-' || n)::uuid, md5('order' || g)::uuid, n,
@@ -204,6 +208,11 @@ func TestReadsUseTheIndexes(t *testing.T) {
 			_, err := q.MonthGoods(ctx, db.MonthGoodsParams{OrgID: id("org42"), FromDay: day(1), ToDay: day(31)})
 			return err
 		}, []string{"stock_movements_day_idx"}},
+		// The discounts of the orders of the month only, #1394.
+		{"MonthRevenue", func(q *db.Queries) error {
+			_, err := q.MonthRevenue(ctx, db.MonthRevenueParams{OrgID: id("org42"), FromDay: day(1), ToDay: day(31)})
+			return err
+		}, []string{"order_transactions_day_idx", "order_lines_order_idx"}},
 		{"AuditRecords", func(q *db.Queries) error {
 			_, err := q.AuditRecords(ctx, db.AuditRecordsParams{OrgID: id("org42"), RowLimit: 50})
 			return err
@@ -228,7 +237,8 @@ func TestReadsUseTheIndexes(t *testing.T) {
 					t.Errorf("the plan does not use %s:\n%s", index, plan)
 				}
 			}
-			for _, table := range []string{"orders", "order_lines", "stock_movements", "audit_records"} {
+			for _, table := range []string{"orders", "order_lines", "order_transactions", "stock_movements",
+				"audit_records"} {
 				if strings.Contains(plan, "Seq Scan on "+table+" ") {
 					t.Errorf("the plan reads the whole of %s:\n%s", table, plan)
 				}

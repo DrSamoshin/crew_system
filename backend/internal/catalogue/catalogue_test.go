@@ -199,7 +199,7 @@ func TestWritesNeedCatalogEdit(t *testing.T) {
 		if _, err := UpdateCategory(ctx, pool, s, c.ID, "Other", true, now); !errors.Is(err, access.ErrNotFound) {
 			t.Errorf("%s changes a category: error %v", user, err)
 		}
-		if err := DeleteCategory(ctx, pool, s, c.ID); !errors.Is(err, access.ErrNotFound) {
+		if err := DeleteCategory(ctx, pool, s, c.ID, now); !errors.Is(err, access.ErrNotFound) {
 			t.Errorf("%s deletes a category: error %v", user, err)
 		}
 		if _, err := CreateProduct(ctx, pool, s, d, now); !errors.Is(err, access.ErrNotFound) {
@@ -208,7 +208,7 @@ func TestWritesNeedCatalogEdit(t *testing.T) {
 		if _, err := UpdateProduct(ctx, pool, s, p.ID, d, now); !errors.Is(err, access.ErrNotFound) {
 			t.Errorf("%s changes a card: error %v", user, err)
 		}
-		if err := DeleteProduct(ctx, pool, s, p.ID); !errors.Is(err, access.ErrNotFound) {
+		if err := DeleteProduct(ctx, pool, s, p.ID, now); !errors.Is(err, access.ErrNotFound) {
 			t.Errorf("%s deletes a card: error %v", user, err)
 		}
 	}
@@ -242,7 +242,7 @@ func TestACategoryNameIsNotRepeatedWhateverItsCase(t *testing.T) {
 	if _, err := UpdateCategory(ctx, pool, s, foreign, "Mine", false, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("changing another organisation's: error %v", err)
 	}
-	if err := DeleteCategory(ctx, pool, s, foreign); !errors.Is(err, access.ErrNotFound) {
+	if err := DeleteCategory(ctx, pool, s, foreign, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("deleting another organisation's: error %v", err)
 	}
 }
@@ -259,7 +259,7 @@ func TestACategoryWithCardsIsHiddenNotDeleted(t *testing.T) {
 		Ingredient: true}, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := DeleteCategory(ctx, pool, s, dairy.ID); !errors.Is(err, ErrCategoryHasProducts) {
+	if err := DeleteCategory(ctx, pool, s, dairy.ID, now); !errors.Is(err, ErrCategoryHasProducts) {
 		t.Errorf("deleting a category with a card: error %v, want %v", err, ErrCategoryHasProducts)
 	}
 	if h, err := UpdateCategory(ctx, pool, s, dairy.ID, "Dairy", true, now); err != nil || !h.Hidden || h.Products != 1 {
@@ -269,7 +269,7 @@ func TestACategoryWithCardsIsHiddenNotDeleted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := DeleteCategory(ctx, pool, s, empty.ID); err != nil {
+	if err := DeleteCategory(ctx, pool, s, empty.ID, now); err != nil {
 		t.Errorf("deleting an empty category: %v", err)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM product_categories WHERE org_id = $1`, orgID); n != 1 {
@@ -514,10 +514,14 @@ func TestACardUsedIsHiddenAndKeepsItsUnit(t *testing.T) {
 		INSERT INTO order_lines (id, order_id, position, product_id, quantity, created_at)
 		SELECT gen_random_uuid(), o.id, 1, $2, 1, now() FROM o`, vilnius, rye.ID)
 
-	for _, p := range []Product{flour, bread, sugar, salt, yeast, oats, rye} {
-		if err := DeleteProduct(ctx, pool, s, p.ID); !errors.Is(err, ErrUsed) {
-			t.Errorf("deleting %s, used: error %v, want %v", p.Name, err, ErrUsed)
+	// In use now: in another card's recipe, in an open count, in an open order. The rest is only used, which stops no
+	// deleting (#1392): see deleting_test.go.
+	for _, p := range []Product{flour, oats, rye} {
+		if err := DeleteProduct(ctx, pool, s, p.ID, now); !errors.Is(err, ErrInUse) {
+			t.Errorf("deleting %s, in use: error %v, want %v", p.Name, err, ErrInUse)
 		}
+	}
+	for _, p := range []Product{flour, bread, sugar, salt, yeast, oats, rye} {
 		d := draft(p)
 		d.BaseUnit = UnitMillilitre
 		if _, err := UpdateProduct(ctx, pool, s, p.ID, d, now); !errors.Is(err, ErrUnitFixed) {
@@ -548,7 +552,7 @@ func TestACardUsedIsHiddenAndKeepsItsUnit(t *testing.T) {
 	if u, err := UpdateProduct(ctx, pool, s, spare.ID, d, now); err != nil || u.BaseUnit != UnitPiece {
 		t.Errorf("changing the unit of a card used nowhere: %+v %v", u, err)
 	}
-	if err := DeleteProduct(ctx, pool, s, spare.ID); err != nil {
+	if err := DeleteProduct(ctx, pool, s, spare.ID, now); err != nil {
 		t.Errorf("deleting a card used nowhere: %v", err)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM products WHERE id = $1`, spare.ID); n != 0 {
@@ -565,7 +569,7 @@ func TestACardUsedIsHiddenAndKeepsItsUnit(t *testing.T) {
 		Ingredient: true}, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("changing another organisation's card: error %v", err)
 	}
-	if err := DeleteProduct(ctx, pool, s, theirs); !errors.Is(err, access.ErrNotFound) {
+	if err := DeleteProduct(ctx, pool, s, theirs, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("deleting another organisation's card: error %v", err)
 	}
 }
@@ -590,10 +594,10 @@ func TestEveryWriteIsRecordedWithOldAndNewValues(t *testing.T) {
 		Ingredient: true, Sold: true, Hidden: true}, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := DeleteProduct(ctx, pool, s, milk.ID); err != nil {
+	if err := DeleteProduct(ctx, pool, s, milk.ID, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := DeleteCategory(ctx, pool, s, dairy.ID); err != nil {
+	if err := DeleteCategory(ctx, pool, s, dairy.ID, now); err != nil {
 		t.Fatal(err)
 	}
 	key := func(table string, id pgtype.UUID) string {

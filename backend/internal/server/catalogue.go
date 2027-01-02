@@ -156,7 +156,7 @@ func (s *Server) DeleteProductCategory(w http.ResponseWriter, r *http.Request, o
 	if subject == nil {
 		return
 	}
-	if err := catalogue.DeleteCategory(r.Context(), s.orgs.Pool, subject, catalogueID(categoryID)); err != nil {
+	if err := catalogue.DeleteCategory(r.Context(), s.orgs.Pool, subject, catalogueID(categoryID), s.orgs.Now()); err != nil {
 		failed(w, r, err)
 		return
 	}
@@ -285,13 +285,44 @@ func (s *Server) UpdateProduct(w http.ResponseWriter, r *http.Request, orgID api
 	writeJSON(w, http.StatusOK, s.product(updated))
 }
 
-// DeleteProduct deletes a card used nowhere.
+// ListCategoryOpenCounts answers the counts of a category that are not applied: they stop deleting it.
+func (s *Server) ListCategoryOpenCounts(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	categoryID api.ProductCategoryId) {
+	subject := s.catalogueSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := catalogue.OpenCounts(r.Context(), s.orgs.Pool, subject, catalogueID(categoryID))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	// The same shape as in the refusal of deleting the category: CategoryOpenCount of the contract.
+	writeJSON(w, http.StatusOK, got)
+}
+
+// ListProductUses answers where a card is in use now: every place stops deleting it.
+func (s *Server) ListProductUses(w http.ResponseWriter, r *http.Request, orgID api.OrgId, productID api.ProductId) {
+	subject := s.catalogueSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := catalogue.Places(r.Context(), s.orgs.Pool, subject, catalogueID(productID))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	// The same shape as in the refusal of deleting the card: ProductUse of the contract.
+	writeJSON(w, http.StatusOK, got)
+}
+
+// DeleteProduct deletes a card for good, unless it is in use now.
 func (s *Server) DeleteProduct(w http.ResponseWriter, r *http.Request, orgID api.OrgId, productID api.ProductId) {
 	subject := s.catalogueSubject(w, r, orgID)
 	if subject == nil {
 		return
 	}
-	if err := catalogue.DeleteProduct(r.Context(), s.orgs.Pool, subject, catalogueID(productID)); err != nil {
+	if err := catalogue.DeleteProduct(r.Context(), s.orgs.Pool, subject, catalogueID(productID), s.orgs.Now()); err != nil {
 		failed(w, r, err)
 		return
 	}

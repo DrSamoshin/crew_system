@@ -53,6 +53,8 @@ func TestStockTablesAsDocumented(t *testing.T) {
 			"applied_at timestamp with time zone NULL",
 			"applied_by uuid NULL",
 			"category_id uuid NULL",
+			// Added by #1392 with deleted categories.
+			"category_name character varying(100) NULL",
 			"counted_on date NOT NULL",
 			"created_at timestamp with time zone NOT NULL",
 			"created_by uuid NOT NULL",

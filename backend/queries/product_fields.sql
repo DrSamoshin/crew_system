@@ -6,7 +6,7 @@
 -- name: ProductCategory :one
 -- A category of the organisation with how many cards it has, hidden ones among them.
 SELECT c.id, c.name, c.is_active,
-       (SELECT count(*) FROM products p WHERE p.category_id = c.id)::bigint AS products
+       (SELECT count(*) FROM products p WHERE p.category_id = c.id AND p.deleted_at IS NULL)::bigint AS products
 FROM product_categories c
 WHERE c.org_id = @org_id AND c.id = @id;
 
@@ -31,7 +31,7 @@ SELECT p.id, p.name, p.base_unit, p.is_stored, p.is_sold,
        (SELECT COALESCE(sum(b.quantity), 0) FROM stock_balances b WHERE b.product_id = p.id)::text AS on_hand,
        EXISTS (SELECT 1 FROM recipe_lines l WHERE l.input_product_id = p.id)::boolean AS in_recipe
 FROM products p
-WHERE p.category_id = $1 AND p.is_active
+WHERE p.category_id = $1 AND p.is_active AND p.deleted_at IS NULL
 ORDER BY LOWER(p.name), p.id;
 
 -- name: FilledFields :many

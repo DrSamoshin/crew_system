@@ -22,7 +22,7 @@ import (
 // line's sum; a reason of up to 300 characters may be written, the same on every row. How the money was given back
 // is said, and may differ from how it was paid: the refund is one transaction below zero by that method (#1364).
 // For a product kept in stock the goods are lost, by default, or back in stock at the last price; consumables
-// never come back. The refund says who made it through the audit log. See docs/operations/selling/refunds.md.
+// never come back, nor does anything of a deleted card (#1392). The refund says who made it through the audit log. See docs/operations/selling/refunds.md.
 
 // ActionRefundSaleOrder is the operationId of refunding a guest's order, recorded as its action.
 const ActionRefundSaleOrder = "refundSaleOrder"
@@ -150,6 +150,15 @@ func RefundSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 		}
 		if len(gives) == 0 {
 			return ErrRefund
+		}
+		var into []pgtype.UUID
+		for _, g := range gives {
+			if g.share.back {
+				into = append(into, g.line.ProductID)
+			}
+		}
+		if err := notDeleted(ctx, q, into, ErrRefundCardDeleted); err != nil {
+			return err
 		}
 		change.Target("orders", orderID)
 		sum := decimal.Zero

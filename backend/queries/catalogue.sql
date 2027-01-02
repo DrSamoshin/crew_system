@@ -1,13 +1,14 @@
 -- The catalogue's tables (#765): categories, cards, recipe lines, prices at a point and the batches a
 -- card reads its on-hand quantity and last price from. The catalogue's features add what they need.
 -- An empty string stands for a null number. A query that takes a card's id trusts the API to have
--- checked the card is of the organisation, as the costs queries do.
+-- checked the card is of the organisation, as the costs queries do. A deleted card (#1392) keeps its row only for the
+-- history: no list, search, count of cards or write finds it. See docs/operations/catalog/products.md#rules.
 
 -- name: ProductCategories :many
 -- The organisation's product categories with how many cards each has: shown ones first, hidden
 -- ones last, each group by name in any letter case.
 SELECT c.id, c.name, c.is_active,
-       (SELECT count(*) FROM products p WHERE p.category_id = c.id)::bigint AS products
+       (SELECT count(*) FROM products p WHERE p.category_id = c.id AND p.deleted_at IS NULL)::bigint AS products
 FROM product_categories c
 WHERE c.org_id = $1
 ORDER BY c.is_active DESC, LOWER(c.name), c.id;
@@ -38,7 +39,7 @@ SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_s
                ORDER BY pp.starts_on DESC LIMIT 1) IS NOT NULL)::bigint AS points_sold
 FROM products p
 JOIN product_categories c ON c.id = p.category_id
-WHERE p.org_id = @org_id
+WHERE p.org_id = @org_id AND p.deleted_at IS NULL
   AND (sqlc.narg(name_like)::text IS NULL OR p.name ILIKE sqlc.narg(name_like)::text)
   AND (sqlc.narg(category_id)::uuid IS NULL OR p.category_id = sqlc.narg(category_id)::uuid)
   AND (NOT @only_stored::boolean OR p.is_stored)
@@ -49,8 +50,9 @@ ORDER BY LOWER(p.name), p.id;
 
 -- name: LockOrganisationCatalogue :one
 -- The organisation, locked until the transaction ends, so two categories or two cards cannot take
--- one name at once.
-SELECT id FROM organisations WHERE id = $1 FOR UPDATE;
+-- one name at once. Not FOR UPDATE: whoever writes of a card holds the card and then, for the audit log, refers to the
+-- organisation, while deleting holds the organisation and waits for the card; the two would wait on each other (#1392).
+SELECT id FROM organisations WHERE id = $1 FOR NO KEY UPDATE;
 
 -- name: ProductCategoryNameTaken :one
 -- Whether another category of the organisation has the name, in any letter case.
@@ -63,7 +65,7 @@ SELECT EXISTS (
 -- name: LockProductCategory :one
 -- The category of the organisation, locked until the transaction ends, with how many cards it has.
 SELECT c.id, c.name, c.is_active,
-       (SELECT count(*) FROM products p WHERE p.category_id = c.id)::bigint AS products
+       (SELECT count(*) FROM products p WHERE p.category_id = c.id AND p.deleted_at IS NULL)::bigint AS products
 FROM product_categories c
 WHERE c.org_id = @org_id AND c.id = @id
 FOR UPDATE OF c;
@@ -75,10 +77,10 @@ UPDATE product_categories SET name = @name, is_active = @is_active, updated_at =
 DELETE FROM product_categories WHERE id = $1;
 
 -- name: ProductNameTaken :one
--- Whether another card of the organisation has the name, in any letter case.
+-- Whether another card of the organisation has the name, in any letter case; the name of a deleted one is free (#1392).
 SELECT EXISTS (
     SELECT 1 FROM products
-    WHERE org_id = @org_id AND LOWER(name) = LOWER(@name)
+    WHERE org_id = @org_id AND LOWER(name) = LOWER(@name) AND deleted_at IS NULL
       AND (sqlc.narg(except_id)::uuid IS NULL OR id <> sqlc.narg(except_id)::uuid)
 );
 
@@ -107,7 +109,7 @@ SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_s
                WHERE l.product_id = p.id AND s.status IN ('ready', 'on_the_way'))::boolean AS shipped
 FROM products p
 JOIN product_categories c ON c.id = p.category_id
-WHERE p.org_id = @org_id AND p.id = @id
+WHERE p.org_id = @org_id AND p.id = @id AND p.deleted_at IS NULL
 FOR UPDATE OF p;
 
 -- name: UpdateProduct :exec
@@ -120,7 +122,132 @@ SET category_id = @category_id, name = @name, base_unit = @base_unit, is_stored 
     vat_rate = sqlc.narg(vat_rate)::numeric, updated_at = @now
 WHERE id = @id;
 
+-- name: ProductUses :many
+-- Where a card is in use now (#1392), every place at once, which stops its deleting: a balance at a point, above zero or
+-- below; the recipe of another card, and a product it goes with, hidden ones included; an open order; a restocking that
+-- is not finished; a count that is not applied; a request that waits for an answer, an accepted one whose order was
+-- cancelled included; a shipment that has not ended; and, as unsettled, a completed order whose latest shipment was
+-- cancelled or not accepted and that still holds some of it that was not refunded. item_id is the card, order, count,
+-- request or shipment; other_point is who asked for a request, or whom an order or a shipment is for. See
+-- docs/operations/catalog/product.md#deleting-a-card.
+WITH uses AS (
+    SELECT 1 AS place, 'stock'::text AS kind, pt.id AS point_id, pt.name::text AS point_name, NULL::uuid AS item_id,
+           ''::text AS name, 0::integer AS number, NULL::date AS day, ''::text AS order_type, ''::text AS customer,
+           NULL::uuid AS other_point_id
+    FROM stock_balances b
+    JOIN points pt ON pt.id = b.point_id
+    WHERE b.product_id = @product_id::uuid
+    GROUP BY pt.id, pt.name
+    HAVING sum(b.quantity) <> 0
+    UNION ALL
+    SELECT 2, 'recipe', NULL, '', p.id, p.name, 0, NULL, '', '', NULL
+    FROM recipe_lines l
+    JOIN products p ON p.id = l.product_id
+    WHERE l.input_product_id = @product_id::uuid
+    UNION ALL
+    SELECT DISTINCT 3, 'goes_with', NULL::uuid, '', p.id, p.name, 0, NULL::date, '', '', NULL::uuid
+    FROM product_consumables pc
+    JOIN products p ON p.id = pc.product_id
+    WHERE pc.consumable_id = @product_id::uuid
+    UNION ALL
+    SELECT 4, 'order', pt.id, pt.name, o.id, '', o.number, o.occurred_on, o.type, o.customer, o.customer_point_id
+    FROM orders o
+    JOIN points pt ON pt.id = o.point_id
+    WHERE o.status IN ('open', 'assembled')
+      AND EXISTS (SELECT 1 FROM order_lines l
+                  WHERE l.order_id = o.id AND l.product_id = @product_id::uuid AND NOT l.is_refund)
+    UNION ALL
+    SELECT DISTINCT 5, 'restock', pt.id, pt.name, NULL::uuid, '', 0, NULL::date, '', '', NULL::uuid
+    FROM restock_lines l
+    JOIN restocks r ON r.id = l.restock_id
+    JOIN points pt ON pt.id = r.point_id
+    WHERE l.product_id = @product_id::uuid AND l.status IN ('waiting', 'requested', 'ordered')
+    UNION ALL
+    SELECT 6, 'count', pt.id, pt.name, i.id, '', 0, i.counted_on, '', '', NULL
+    FROM inventories i
+    JOIN points pt ON pt.id = i.point_id
+    WHERE i.applied_at IS NULL
+      AND EXISTS (SELECT 1 FROM inventory_lines l WHERE l.inventory_id = i.id AND l.product_id = @product_id::uuid)
+    UNION ALL
+    SELECT 7, 'request', pt.id, pt.name, r.id, '', 0, r.needed_on, '', r.customer, r.customer_point_id
+    FROM requests r
+    JOIN points pt ON pt.id = r.point_id
+    WHERE (r.status = 'new'
+           OR (r.status = 'accepted'
+               AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.request_id = r.id AND o.status <> 'cancelled')))
+      AND EXISTS (SELECT 1 FROM request_lines l WHERE l.request_id = r.id AND l.product_id = @product_id::uuid)
+    UNION ALL
+    SELECT 8, 'shipment', pt.id, pt.name, s.id, '', o.number, o.occurred_on, o.type, o.customer, o.customer_point_id
+    FROM shipments s
+    JOIN orders o ON o.id = s.order_id
+    JOIN points pt ON pt.id = s.point_id
+    WHERE s.status IN ('ready', 'on_the_way')
+      AND EXISTS (SELECT 1 FROM shipment_lines l WHERE l.shipment_id = s.id AND l.product_id = @product_id::uuid)
+    UNION ALL
+    SELECT 9, 'unsettled', pt.id, pt.name, o.id, '', o.number, o.occurred_on, o.type, o.customer, o.customer_point_id
+    FROM orders o
+    JOIN points pt ON pt.id = o.point_id
+    JOIN LATERAL (SELECT s.status FROM shipments s WHERE s.order_id = o.id
+                  ORDER BY s.created_at DESC, (s.status IN ('ready', 'on_the_way')) DESC, s.id DESC LIMIT 1) last ON true
+    WHERE o.status = 'completed' AND last.status IN ('cancelled', 'not_accepted')
+      AND EXISTS (SELECT 1 FROM order_lines l
+                  WHERE l.order_id = o.id AND l.product_id = @product_id::uuid AND NOT l.is_refund
+                    AND l.quantity > (SELECT COALESCE(sum(b.quantity), 0) FROM order_lines b
+                                      WHERE b.original_line_id = l.id))
+)
+SELECT u.kind, u.point_id, u.point_name, u.item_id, u.name, u.number, u.day, u.order_type, u.customer, u.other_point_id,
+       COALESCE(op.name, '')::text AS other_point_name
+FROM uses u
+LEFT JOIN points op ON op.id = u.other_point_id
+ORDER BY u.place, LOWER(u.point_name), LOWER(u.name), u.day, u.number, u.item_id;
+
+-- name: ProductInHistory :one
+-- Whether the history holds a card (#1392): a movement, a batch, a count, an order, a request, a restocking, a shipment
+-- or a price of any time. Its row then stays when it is deleted.
+SELECT (EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = @product_id::uuid)
+        OR EXISTS (SELECT 1 FROM stock_balances b WHERE b.product_id = @product_id::uuid)
+        OR EXISTS (SELECT 1 FROM inventory_lines l WHERE l.product_id = @product_id::uuid)
+        OR EXISTS (SELECT 1 FROM order_lines l WHERE l.product_id = @product_id::uuid)
+        OR EXISTS (SELECT 1 FROM request_lines l WHERE l.product_id = @product_id::uuid)
+        OR EXISTS (SELECT 1 FROM restock_lines l WHERE l.product_id = @product_id::uuid)
+        OR EXISTS (SELECT 1 FROM shipment_lines l WHERE l.product_id = @product_id::uuid)
+        OR EXISTS (SELECT 1 FROM product_point_prices pp WHERE pp.product_id = @product_id::uuid))::boolean AS held;
+
+-- name: MarkProductDeleted :exec
+-- A card that the history holds, deleted (#1392): its recipe is gone with it.
+UPDATE products
+SET deleted_at = @now, recipe_yield = NULL, recipe_minutes = NULL, updated_at = @now
+WHERE id = @id;
+
+-- name: DeleteProductLimits :many
+-- The limits of a card at every point, deleted with it (#1392).
+DELETE FROM stock_limits WHERE product_id = @product_id
+RETURNING id, point_id, minimum::text AS minimum, up_to::text AS up_to;
+
+-- name: OpenCountsOfCategory :many
+-- The counts of a category that are not applied, by the point's name (#1392): while there is one the category is not
+-- deleted. See docs/operations/catalog/product-categories.md.
+SELECT i.id, i.point_id, pt.name AS point_name, i.counted_on
+FROM inventories i
+JOIN points pt ON pt.id = i.point_id
+WHERE i.category_id = @category_id::uuid AND i.applied_at IS NULL
+ORDER BY LOWER(pt.name), i.counted_on, i.id;
+
+-- name: LeaveCategoryNameOnCounts :many
+-- The past counts of a category that is deleted keep its name in place of it (#1392). See
+-- docs/operations/stock/inventories.md#inventories.
+UPDATE inventories SET category_id = NULL, category_name = @name::text, updated_at = @now
+WHERE category_id = @category_id::uuid
+RETURNING id;
+
+-- name: LeaveDeletedProductsWithoutCategory :many
+-- The deleted cards of a category that is deleted are left without one (#1392).
+UPDATE products SET category_id = NULL, updated_at = @now
+WHERE category_id = @category_id::uuid AND deleted_at IS NOT NULL
+RETURNING id;
+
 -- name: DeleteProduct :exec
+-- A card that the history does not hold, removed from the table.
 DELETE FROM products WHERE id = $1;
 
 -- name: InsertProduct :one
@@ -137,7 +264,7 @@ RETURNING id;
 SELECT id, name, base_unit, COALESCE(recipe_yield::text, '')::text AS recipe_yield,
        COALESCE(recipe_minutes::text, '')::text AS recipe_minutes
 FROM products
-WHERE org_id = @org_id AND id = @id;
+WHERE org_id = @org_id AND id = @id AND deleted_at IS NULL;
 
 -- name: RecipeLines :many
 -- The lines of a card's recipe, each with the input's name and base unit, by the input's name.
@@ -152,7 +279,7 @@ ORDER BY LOWER(i.name), l.id;
 -- The cards of the organisation among the ids, with their unit and whether they are ingredients.
 SELECT id, name, base_unit, is_stored
 FROM products
-WHERE org_id = @org_id AND id = ANY(@ids::uuid[]);
+WHERE org_id = @org_id AND id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
 
 -- name: RecipeReaches :one
 -- Whether the card is among the inputs' own inputs, at any depth through their recipes: a recipe
@@ -251,7 +378,7 @@ SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_s
                ORDER BY pp.starts_on DESC LIMIT 1) IS NOT NULL)::bigint AS points_sold
 FROM products p
 JOIN product_categories c ON c.id = p.category_id
-WHERE p.org_id = @org_id AND p.id = @id;
+WHERE p.org_id = @org_id AND p.id = @id AND p.deleted_at IS NULL;
 
 -- name: ProductOnHand :one
 -- How much of a card is on hand at all points together, in its base unit, and at how many points
@@ -367,8 +494,8 @@ RETURNING id;
 -- The cards of the organisation among the ids, with whether they are consumables.
 SELECT id, is_consumable
 FROM products
-WHERE org_id = @org_id AND id = ANY(@ids::uuid[]);
+WHERE org_id = @org_id AND id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
 
 -- name: CardIsProduct :one
 -- Whether the card of the organisation has the Product mark (#1106).
-SELECT is_sold FROM products WHERE org_id = @org_id AND id = @id;
+SELECT is_sold FROM products WHERE org_id = @org_id AND id = @id AND deleted_at IS NULL;

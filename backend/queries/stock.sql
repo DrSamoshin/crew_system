@@ -18,6 +18,7 @@ SELECT p.id, p.name, p.category_id, c.name AS category_name, p.base_unit,
 FROM products p
 JOIN product_categories c ON c.id = p.category_id
 WHERE p.org_id = @org_id AND (p.is_stored OR (@consumables::boolean AND p.is_consumable)) AND p.is_active
+  AND p.deleted_at IS NULL
 ORDER BY LOWER(p.name), p.id;
 
 -- name: StockCategories :many
@@ -28,7 +29,8 @@ FROM product_categories c
 WHERE c.org_id = @org_id AND c.is_active
   AND EXISTS (SELECT 1 FROM products p
               WHERE p.org_id = @org_id AND p.category_id = c.id
-                AND (p.is_stored OR (@consumables::boolean AND p.is_consumable)) AND p.is_active)
+                AND (p.is_stored OR (@consumables::boolean AND p.is_consumable)) AND p.is_active
+                AND p.deleted_at IS NULL)
 ORDER BY LOWER(c.name), c.id;
 
 -- name: InsertStockMovement :one
@@ -116,9 +118,11 @@ LIMIT 1;
 
 -- name: StockProduct :one
 -- A card of the organisation as a supply reads it (#780): its name, unit and whether it is an
--- ingredient; a conversion also whether it is shown (#994); whether it is a consumable (#1105).
+-- ingredient; a conversion also whether it is shown (#994); whether it is a consumable (#1105). A deleted card is not found,
+-- and one found is not deleted until the transaction ends (#1392).
 SELECT id, name, base_unit, is_stored, is_active, is_consumable
-FROM products WHERE org_id = @org_id AND id = @id;
+FROM products WHERE org_id = @org_id AND id = @id AND deleted_at IS NULL
+FOR KEY SHARE;
 
 -- name: LockSupply :one
 -- A supply — its movement — at the point, with its cancellation if any, locked until the transaction
@@ -210,7 +214,7 @@ SELECT p.id, p.name, p.category_id, c.name AS category_name, p.base_unit, NOT p.
 FROM stock_balances b
 JOIN products p ON p.id = b.product_id
 JOIN product_categories c ON c.id = p.category_id
-WHERE b.point_id = @point_id
+WHERE b.point_id = @point_id AND p.deleted_at IS NULL
 GROUP BY p.id, p.name, p.category_id, c.name, p.base_unit, p.is_active
 ORDER BY LOWER(p.name), p.id;
 
@@ -224,11 +228,13 @@ WHERE m.point_id = @point_id AND m.type = 'supply' AND m.occurred_on BETWEEN @fr
 
 -- name: StockProductCard :one
 -- A card of the organisation as the stock of a point shows it, hidden or not, with what is inside one
--- piece (#989).
-SELECT p.id, p.name, p.category_id, c.name AS category_name, p.base_unit, NOT p.is_active AS hidden,
+-- piece (#989); whether it is deleted (#1392): only the history reads such a one, without a category when that is
+-- deleted too.
+SELECT p.id, p.name, p.category_id, COALESCE(c.name, '')::text AS category_name, p.base_unit, NOT p.is_active AS hidden,
        COALESCE(p.content_quantity::text, '')::text AS content_quantity,
-       COALESCE(p.content_unit, '')::text AS content_unit
-FROM products p JOIN product_categories c ON c.id = p.category_id
+       COALESCE(p.content_unit, '')::text AS content_unit,
+       (p.deleted_at IS NOT NULL)::boolean AS deleted
+FROM products p LEFT JOIN product_categories c ON c.id = p.category_id
 WHERE p.org_id = @org_id AND p.id = @id;
 
 -- name: ProductBatches :many
@@ -275,8 +281,28 @@ WHERE id = @id;
 SELECT p.id, p.name, c.name AS category_name, p.base_unit
 FROM products p JOIN product_categories c ON c.id = p.category_id
 WHERE p.org_id = @org_id AND (p.is_stored OR (@consumables::boolean AND p.is_consumable)) AND p.is_active
+  AND p.deleted_at IS NULL
   AND (sqlc.narg(category_id)::uuid IS NULL OR p.category_id = sqlc.narg(category_id)::uuid)
 ORDER BY LOWER(p.name), p.id;
+
+-- name: CountedCards :many
+-- The cards an applied count counted, whatever became of them since, deleted ones included (#1392): those with what
+-- should have been there kept on their line; without a category when that is deleted too.
+SELECT p.id, p.name, COALESCE(c.name, '')::text AS category_name, p.base_unit
+FROM inventory_lines l
+JOIN products p ON p.id = l.product_id
+LEFT JOIN product_categories c ON c.id = p.category_id
+WHERE l.inventory_id = @inventory_id AND l.expected IS NOT NULL
+ORDER BY LOWER(p.name), p.id;
+
+-- name: CardsOfHistory :many
+-- Cards as a document of the past names them (#1392), with whether each is deleted; one that is not stays so until the
+-- transaction ends. By id, so two documents never wait on each other.
+SELECT id, name, base_unit, (deleted_at IS NOT NULL)::boolean AS deleted
+FROM products
+WHERE id = ANY(@ids::uuid[])
+ORDER BY id
+FOR KEY SHARE;
 
 -- name: LastCountInScope :one
 -- The day of the last applied count at the point of any product of the scope; null when none.
@@ -284,7 +310,7 @@ SELECT max(i.counted_on)::date AS counted_on
 FROM inventories i
 JOIN inventory_lines l ON l.inventory_id = i.id
 JOIN products p ON p.id = l.product_id
-WHERE i.point_id = @point_id AND i.applied_at IS NOT NULL
+WHERE i.point_id = @point_id AND i.applied_at IS NOT NULL AND p.deleted_at IS NULL
   AND (sqlc.narg(category_id)::uuid IS NULL OR p.category_id = sqlc.narg(category_id)::uuid);
 
 -- name: LastCountOfPoint :one
@@ -300,9 +326,11 @@ VALUES (gen_random_uuid(), @point_id, sqlc.narg(category_id)::uuid, @counted_on,
 RETURNING id;
 
 -- name: LockCount :one
--- A count of the point with its category, locked until the transaction ends.
-SELECT i.id, i.category_id, COALESCE(c.name, '')::text AS category_name, i.counted_on, i.created_by,
-       COALESCE(u.display_name, '')::text AS created_by_name, i.applied_at, i.applied_by, i.created_at
+-- A count of the point with its category, or the name of the one deleted since and that it is (#1392), locked until the
+-- transaction ends.
+SELECT i.id, i.category_id, COALESCE(c.name, i.category_name, '')::text AS category_name, i.counted_on, i.created_by,
+       COALESCE(u.display_name, '')::text AS created_by_name, i.applied_at, i.applied_by, i.created_at,
+       (i.category_name IS NOT NULL)::boolean AS category_deleted
 FROM inventories i
 LEFT JOIN product_categories c ON c.id = i.category_id
 LEFT JOIN users u ON u.id = i.created_by
@@ -345,7 +373,7 @@ WHERE point_id = @point_id AND product_id = @product_id
 -- name: PointCounts :many
 -- The counts of a point, newest first, with who started them, how many products were counted, and for
 -- an applied one what its differences and openings cost.
-SELECT i.id, i.category_id, COALESCE(c.name, '')::text AS category_name, i.counted_on,
+SELECT i.id, i.category_id, (i.category_name IS NOT NULL)::boolean AS category_deleted, COALESCE(c.name, i.category_name, '')::text AS category_name, i.counted_on,
        COALESCE(u.display_name, '')::text AS created_by_name, i.applied_at,
        (SELECT count(*) FROM inventory_lines l WHERE l.inventory_id = i.id)::bigint AS counted,
        COALESCE((SELECT sum(m.amount) FROM stock_movements m WHERE m.inventory_id = i.id AND m.type = 'inventory'), 0)::text
@@ -364,10 +392,13 @@ ORDER BY i.counted_on DESC, i.created_at DESC;
 -- How many active ingredients a scope holds, and consumables with the consumables feature (#1105).
 SELECT count(*)::bigint FROM products
 WHERE org_id = @org_id AND (is_stored OR (@consumables::boolean AND is_consumable)) AND is_active
+  AND deleted_at IS NULL
   AND (sqlc.narg(category_id)::uuid IS NULL OR category_id = sqlc.narg(category_id)::uuid);
 
 -- name: CategoryOfOrg :one
-SELECT id, name FROM product_categories WHERE org_id = @org_id AND id = @id;
+SELECT id, name FROM product_categories WHERE org_id = @org_id AND id = @id
+-- Not deleted until the transaction ends: a count of it is being started (#1392).
+FOR KEY SHARE;
 
 -- name: StockLastBatch :one
 -- The batch of the last price of a product at a point, with its internal price: a count's surplus comes

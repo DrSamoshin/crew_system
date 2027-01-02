@@ -106,11 +106,12 @@ const (
 	NotCancellableCancelled = "cancelled"
 	NotCancellableCounted   = "counted"
 	NotCancellableGone      = "gone"
+	NotCancellableDeleted   = "card_deleted"
 )
 
 // MovementConversion is a conversion as one of its movements shows it: its id (the converted_out's), the
 // product on its other side with that product's quantity in its base unit, four decimals, positive, and
-// whether it can be cancelled now — when not, why: cancelled, counted or gone.
+// whether it can be cancelled now — when not, why: cancelled, card_deleted (of either product, #1392), counted or gone.
 type MovementConversion struct {
 	ID             pgtype.UUID
 	ProductID      pgtype.UUID
@@ -208,6 +209,11 @@ func movementConversion(ctx context.Context, q *db.Queries, s *access.Subject, p
 		Quantity: qty.StringFixed(4)}
 	if r.CancelledAt.Valid {
 		c.NotCancellable = NotCancellableCancelled
+		return c, nil
+	}
+	// Its own card is read, so it is there; the other one may be deleted.
+	if card.Deleted {
+		c.NotCancellable = NotCancellableDeleted
 		return c, nil
 	}
 	for _, p := range []pgtype.UUID{r.FromProductID, r.ToProductID} {
@@ -472,6 +478,10 @@ func ProductAtPoint(ctx context.Context, conn db.DBTX, s *access.Subject, pointI
 	}
 	if err != nil {
 		return ProductStock{}, fmt.Errorf("stock: find the card: %w", err)
+	}
+	// A deleted card has no page (#1392).
+	if c.Deleted {
+		return ProductStock{}, access.ErrNotFound
 	}
 	card := StockCard{ID: c.ID, Name: c.Name, CategoryName: c.CategoryName, BaseUnit: c.BaseUnit, Hidden: c.Hidden.Bool}
 	per := perPriceUnit(card.BaseUnit)

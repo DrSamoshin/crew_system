@@ -20,7 +20,7 @@ import (
 
 // Cancelling a completed order to stock (#798, the orders_to_stock feature): its products leave stock
 // and its ingredients come back, at the figures and on the day the order moved them, as movements
-// naming the ones they cancel. It is refused, the products named, when any of them was counted since,
+// naming the ones they cancel. It is refused, the products named, when any of them is deleted or was counted since,
 // or when what it made is not all there any more. See
 // docs/operations/selling/order.md#cancelling-a-completed-order-to-stock.
 
@@ -58,22 +58,25 @@ func namedProduct(id pgtype.UUID, name string) NamedProduct {
 	return NamedProduct{ID: fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), Name: name}
 }
 
-// cancelBlock says why a completed order cannot be cancelled, or nil: a product or ingredient of it
+// cancelBlock says why a completed order cannot be cancelled, or nil: a product or ingredient of it that is deleted or was
 // counted since it was completed, for its day or later; or a product it made of which less is
 // available — on hand less what open shipments hold — once its ingredients come back, than it made.
-func cancelBlock(ctx context.Context, q *db.Queries, s *access.Subject, pointID pgtype.UUID, o db.LockOrderRow,
+func cancelBlock(ctx context.Context, q *db.Queries, pointID pgtype.UUID, o db.LockOrderRow,
 	rows []db.OrderMovementRowsRow) error {
 	names := map[pgtype.UUID]string{}
 	name := func(id pgtype.UUID) (string, error) {
 		if n, ok := names[id]; ok {
 			return n, nil
 		}
-		card, err := q.StockProduct(ctx, db.StockProductParams{OrgID: s.OrgID, ID: id})
+		cards, err := q.CardsOfHistory(ctx, []pgtype.UUID{id})
 		if err != nil {
 			return "", fmt.Errorf("stock: read the card: %w", err)
 		}
-		names[id] = card.Name
-		return card.Name, nil
+		if len(cards) == 0 {
+			return "", fmt.Errorf("stock: the card %x is not there", id.Bytes)
+		}
+		names[id] = cards[0].Name
+		return cards[0].Name, nil
 	}
 	net := map[pgtype.UUID]decimal.Decimal{}
 	var ids []pgtype.UUID
@@ -87,6 +90,9 @@ func cancelBlock(ctx context.Context, q *db.Queries, s *access.Subject, pointID 
 		}
 		// Cancelling moves the opposite way.
 		net[r.ProductID] = net[r.ProductID].Sub(qty)
+	}
+	if err := notDeleted(ctx, q, ids, ErrOrderCardDeleted); err != nil {
+		return err
 	}
 	var counted []NamedProduct
 	for _, id := range ids {
@@ -308,7 +314,7 @@ func cancelCompleted(ctx context.Context, q *db.Queries, s *access.Subject, chan
 			return fmt.Errorf("stock: lock the batches: %w", err)
 		}
 	}
-	if err := cancelBlock(ctx, q, s, pointID, o, rows); err != nil {
+	if err := cancelBlock(ctx, q, pointID, o, rows); err != nil {
 		return err
 	}
 	day := o.OccurredOn.Time

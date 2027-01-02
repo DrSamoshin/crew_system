@@ -435,7 +435,7 @@ func TestAFieldIsTakenOffAndDeleted(t *testing.T) {
 	if err := AddCategoryField(ctx, w.pool, w.s, w.drip.ID, roast.ID, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := DeleteProduct(ctx, w.pool, w.s, p.ID); err != nil {
+	if err := DeleteProduct(ctx, w.pool, w.s, p.ID, now); err != nil {
 		t.Fatal(err)
 	}
 	if err := DeleteField(ctx, w.pool, w.s, roast.ID); err != nil {
@@ -446,7 +446,7 @@ func TestAFieldIsTakenOffAndDeleted(t *testing.T) {
 		t.Errorf("%d rows of the field are left", n)
 	}
 	// A category deleted takes its fields off, and they stay with the organisation.
-	if err := DeleteCategory(ctx, w.pool, w.s, w.beans.ID); err != nil {
+	if err := DeleteCategory(ctx, w.pool, w.s, w.beans.ID, now); err != nil {
 		t.Fatal(err)
 	}
 	if list, err := Fields(ctx, w.pool, w.s); err != nil || len(list) != 1 || len(list[0].Categories) != 0 {

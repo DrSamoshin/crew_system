@@ -151,18 +151,23 @@ export function PointRefundDialog({
                     ),
                   })}
                 </span>
-                <Select
-                  aria-label={fill(r.goodsOf, { name: l.name })}
-                  className="w-40"
-                  value={stock[i] === true ? "back" : "lost"}
-                  onChange={(v) =>
-                    setStock(stock.map((x, j) => (j === i ? v === "back" : x)))
-                  }
-                  options={[
-                    { value: "lost", label: r.lost },
-                    { value: "back", label: r.backInStock },
-                  ]}
-                />
+                {/* Nothing of a deleted card comes back into stock (#1392). */}
+                {l.card_deleted !== true && (
+                  <Select
+                    aria-label={fill(r.goodsOf, { name: l.name })}
+                    className="w-40"
+                    value={stock[i] === true ? "back" : "lost"}
+                    onChange={(v) =>
+                      setStock(
+                        stock.map((x, j) => (j === i ? v === "back" : x)),
+                      )
+                    }
+                    options={[
+                      { value: "lost", label: r.lost },
+                      { value: "back", label: r.backInStock },
+                    ]}
+                  />
+                )}
               </span>
             </li>
           ))}

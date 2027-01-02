@@ -100,7 +100,7 @@ WHERE r.point_id = @point_id AND l.status IN ('waiting', 'requested', 'ordered')
 -- the live one else the latest, and that order's latest shipment —, and the reason; the line changed last
 -- first, which for a received or declined one is when it closed.
 SELECT l.id, l.restock_id, r.point_id, pt.name AS point_name, l.product_id, p.name AS product_name,
-       c.name AS category_name, p.base_unit, l.quantity::text AS quantity,
+       COALESCE(c.name, '')::text AS category_name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.decided_quantity::text, '')::text AS decided_quantity, l.status,
        COALESCE(l.reason, '')::text AS reason, u.display_name AS asked_by_name, l.created_at, l.decided_at,
        COALESCE(rp.name, '')::text AS request_point_name, COALESCE(q.status, '')::text AS request_status,
@@ -110,7 +110,7 @@ FROM restock_lines l
 JOIN restocks r ON r.id = l.restock_id
 JOIN points pt ON pt.id = r.point_id
 JOIN products p ON p.id = l.product_id
-JOIN product_categories c ON c.id = p.category_id
+LEFT JOIN product_categories c ON c.id = p.category_id
 JOIN users u ON u.id = r.created_by
 LEFT JOIN requests q ON q.id = l.request_id
 LEFT JOIN points rp ON rp.id = q.point_id

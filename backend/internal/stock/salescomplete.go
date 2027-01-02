@@ -73,6 +73,9 @@ func completeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, ch
 	for _, l := range lines {
 		products = append(products, l.ProductID)
 	}
+	if err := holdRecipes(ctx, q, products); err != nil {
+		return err
+	}
 	making, err := catalogue.MakingAt(ctx, q, products, pointID, on)
 	if err != nil {
 		return err

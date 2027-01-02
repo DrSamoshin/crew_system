@@ -249,9 +249,18 @@ func TestAConsumablesCard(t *testing.T) {
 	if err != nil || without.GoesWith != nil {
 		t.Errorf("without the feature the card goes with %+v, %v; want nothing", without.GoesWith, err)
 	}
-	// A card in what goes with a product was used: it is not deleted.
-	if err := DeleteProduct(ctx, pool, s, products[1].ID); !errors.Is(err, ErrUsed) {
-		t.Errorf("deleting a product with consumables: error %v, want %v", err, ErrUsed)
+	// A consumable that goes with a product is in use, and every product is named, beside its stock at two points; the product itself is deleted, and
+	// what goes with it too (#1392).
+	var used *InUseError
+	if err := DeleteProduct(ctx, pool, s, cup.ID, now); !errors.As(err, &used) || len(used.Places) != 4 ||
+		used.Places[2].Kind != "goes_with" || used.Places[2].Name != card.GoesWith[0].Name {
+		t.Errorf("deleting a consumable that goes with products: error %v", err)
+	}
+	if err := DeleteProduct(ctx, pool, s, products[1].ID, now); err != nil {
+		t.Errorf("deleting a product with consumables: error %v", err)
+	}
+	if got, err := Places(ctx, pool, s, cup.ID); err != nil || len(got) != 3 {
+		t.Errorf("the consumable is then at %+v, %v; want two points and one product", got, err)
 	}
 }
 

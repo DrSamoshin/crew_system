@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, transfers, requests, plan]
 sources: []
 related: [_index.md, shipment-and-receipt.md, shipments.md, ../selling/order.md, ../stock/balances.md, ../economics/variance.md, ../access/rights-and-roles.md, ../_todo.md, ../selling/statuses.md, ../../web/stock.md, ../supply/restocking.md, ../../web/sales.md, ../selling/order-transactions.md]
-updated: 2027-01-01
+updated: 2027-01-02
 stable: false
 ---
 
@@ -61,7 +61,8 @@ Accepting and declining need `sales.edit` at the asked point; asking, changing a
 
 Whoever [decides restocking](../supply/restocking.md#deciding) may take a line from another point: that makes an ordinary request here,
 asked by the point that needs the goods. The asking point does not change it, only cancels it while it is new; declined or cancelled, its
-lines wait for another decision. Decided 2026-12-29.
+lines wait for another decision, and so they do when its order is refunded whole without having been received — see
+[deciding](../supply/restocking.md#deciding). Decided 2026-12-29, the refund 2027-01-02.
 
 ## A guest's request
 

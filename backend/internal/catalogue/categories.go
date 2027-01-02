@@ -36,8 +36,8 @@ var (
 	// ErrCategoryNameTaken is returned for a name another category of the organisation has, in any
 	// letter case.
 	ErrCategoryNameTaken = errors.New("catalogue: another category of the organisation has the name")
-	// ErrCategoryHasProducts is returned for deleting a category a card has: nothing changes, and it
-	// can be hidden instead.
+	// ErrCategoryHasProducts is returned for deleting a category a card has, deleted ones not
+	// counted: nothing changes, and it can be hidden instead.
 	ErrCategoryHasProducts = errors.New("catalogue: a card has the category")
 )
 
@@ -206,41 +206,4 @@ func UpdateCategory(ctx context.Context, conn audit.Beginner, s *access.Subject,
 		return Category{}, err
 	}
 	return updated, nil
-}
-
-// DeleteCategory deletes a category no card has, taking its fields off it (#1332); one a card has is refused,
-// to be hidden instead.
-// It needs org.catalog.edit and is recorded.
-func DeleteCategory(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID) error {
-	g, err := s.Can(access.OrgCatalogEdit, access.OrgResource{ID: s.OrgID})
-	if err != nil {
-		return err
-	}
-	op := audit.Operation{Action: ActionDeleteCategory, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
-		Request: map[string]any{"category_id": id}}
-	return audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
-		q := db.New(tx)
-		// The organisation's lock first, as a card is created under it: no card enters the category
-		// between counting and deleting.
-		if err := lockOrganisation(ctx, q, s.OrgID); err != nil {
-			return err
-		}
-		before, err := lockCategory(ctx, q, s, id)
-		if err != nil {
-			return err
-		}
-		if before.Products > 0 {
-			return ErrCategoryHasProducts
-		}
-		if err := dropCategoryFields(ctx, q, change, id); err != nil {
-			return err
-		}
-		if err := q.DeleteProductCategory(ctx, id); err != nil {
-			return fmt.Errorf("catalogue: delete the category: %w", err)
-		}
-		change.Target("product_categories", id)
-		change.Deleted("product_categories", id, audit.Fields{"org_id": s.OrgID, "name": before.Name,
-			"is_active": before.IsActive})
-		return nil
-	})
 }

@@ -348,3 +348,18 @@ test("back in stock no more than the order took from stock, less what came back 
     }),
   ).toHaveLength(0);
 });
+
+test("nothing of a deleted card comes back into stock: its line has no choice, and the money is given back", async () => {
+  stub({
+    ...order,
+    lines: order.lines.map((l) => ({ ...l, card_deleted: true })),
+  });
+  renderAt("/orgs/o1/points/m1/sales?refund=s11", { sales: true });
+  const dialog = await screen.findByRole("dialog", {
+    name: "Refund of order 11",
+  });
+  expect(
+    within(dialog).queryAllByRole("combobox", { name: /^The goods/ }),
+  ).toHaveLength(0);
+  within(dialog).getByRole("button", { name: /^Refund .*8\.00/ });
+});

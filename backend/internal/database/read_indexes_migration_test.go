@@ -45,12 +45,12 @@ func TestReadIndexesUpAndDown(t *testing.T) {
 	}
 	up := func() {
 		t.Helper()
-		if _, err := provider.UpTo(ctx, 51); err != nil {
-			t.Fatalf("UpTo(51): %v", err)
+		if _, err := provider.UpTo(ctx, 52); err != nil {
+			t.Fatalf("UpTo(52): %v", err)
 		}
 	}
-	if _, err := provider.UpTo(ctx, 50); err != nil {
-		t.Fatalf("UpTo(50): %v", err)
+	if _, err := provider.UpTo(ctx, 51); err != nil {
+		t.Fatalf("UpTo(51): %v", err)
 	}
 	before := indexes()
 
@@ -80,8 +80,8 @@ func TestReadIndexesUpAndDown(t *testing.T) {
 		t.Errorf("Up added\n%v\nwant\n%v", added, want)
 	}
 
-	if _, err := provider.DownTo(ctx, 50); err != nil {
-		t.Fatalf("DownTo(50): %v", err)
+	if _, err := provider.DownTo(ctx, 51); err != nil {
+		t.Fatalf("DownTo(51): %v", err)
 	}
 	if after := indexes(); !slices.Equal(after, before) {
 		t.Errorf("indexes after Down =\n%v\nwant\n%v", after, before)

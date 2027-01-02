@@ -74,6 +74,8 @@ function open(
       fields: [],
       products: [],
     },
+    "/v1/orgs/{org_id}/product-categories/{product_category_id}/open-counts":
+      [],
   });
   return renderAt(address, { catalogue: true, categoryFields: true });
 }
@@ -165,7 +167,9 @@ test("deleting a category leads back to the list as it was left", async () => {
     screen.getAllByRole("button", { name: "Delete" })[0] as HTMLElement,
   );
   fireEvent.click(
-    within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }),
+    await within(screen.getByRole("dialog")).findByRole("button", {
+      name: "Delete",
+    }),
   );
   await waitFor(() => expect(router.state.location.pathname).toBe(at));
   expect(router.state.location.search).toBe("?search=coffee");

@@ -103,7 +103,7 @@ ORDER BY l.shipment_id, p.name, l.id;
 
 -- name: StoredCard :one
 -- A card of the organisation as a shipment reads it: its name and unit and whether it is kept in stock.
-SELECT id, name, base_unit, is_stored FROM products WHERE org_id = @org_id AND id = @id;
+SELECT id, name, base_unit, is_stored FROM products WHERE org_id = @org_id AND id = @id AND deleted_at IS NULL;
 
 -- name: ReceiveShipment :exec
 -- A shipment received (#809): received_on is the sender's day.

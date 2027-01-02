@@ -3,8 +3,8 @@ title: Restocking
 type: page
 tags: [crew_system, operations, supply, limits, restocking, purchasing]
 sources: []
-related: [_index.md, supply.md, restocks.md, ../stock/_index.md, ../stock/balances.md, ../stock/conversion.md, ../stock/stock-movements.md, ../transfers/requests.md, ../access/rights-and-roles.md, ../points/capabilities.md, ../_todo.md, ../../web/stock.md]
-updated: 2026-12-31
+related: [_index.md, supply.md, restocks.md, ../stock/_index.md, ../stock/balances.md, ../stock/conversion.md, ../stock/stock-movements.md, ../transfers/requests.md, ../selling/refunds.md, ../access/rights-and-roles.md, ../points/capabilities.md, ../_todo.md, ../../web/stock.md]
+updated: 2027-01-02
 stable: false
 ---
 
@@ -84,7 +84,9 @@ decision is the same. The quantity can be corrected; what was asked stays seen.
 - **One line, one decision.** A part from a neighbour and the rest bought is not split: what is still short is offered again
 - **A request made so is not changed by the asking point, only cancelled** while it is new. Declined or cancelled, it gives its lines back
   to waiting, with the reason. When the point has meanwhile asked for the same product again, both lines wait and each is
-  decided by itself; asking once more changes the later one. Decided 2026-12-30. Otherwise the line shows how far the request has got, and is received with its shipment
+  decided by itself; asking once more changes the later one. Decided 2026-12-30. **The same when the goods never came**: its order was completed, the shipment cancelled,
+  and the order then [refunded whole](../selling/refunds.md#an-order-with-a-shipment). The goods are still needed, so the lines wait for another decision, and the point may withdraw them. While
+  such an order is not refunded whole it may be shipped again, and the lines stay with it. Decided 2027-01-02. Otherwise the line shows how far the request has got, and is received with its shipment
 - **Ordered is taken back** while nothing came by it: the line waits again
 - **A declined line** is closed. What is still low is offered again
 

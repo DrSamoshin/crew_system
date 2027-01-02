@@ -18,8 +18,9 @@ import (
 
 // A request made from restock lines follows them back and forth (#1029, the restocking feature): the asking
 // point does not change it, only cancels it while it is new; declined — also after its order was cancelled —
-// or cancelled, its lines wait again with the reason and without a request; when its shipment is received,
-// its lines become received and keep its id. Only requests made from restock lines are touched, and only
+// or cancelled, its lines wait again with the reason and without a request, and so they do when its order is
+// refunded whole without having been received (#1409); when its shipment is received, its lines become received
+// and keep its id. Only requests made from restock lines are touched, and only
 // restocking makes them: other requests behave as before. See
 // docs/operations/transfers/requests.md#made-from-a-restock-request and
 // docs/operations/supply/restocking.md#deciding.
@@ -74,8 +75,8 @@ func lockRestocksOf(ctx context.Context, q *db.Queries, lines []db.RequestedRest
 	return nil
 }
 
-// giveBackRestockLines makes the lines of a declined or cancelled request wait again, without a request,
-// with the reason given — none when there is none.
+// giveBackRestockLines makes the lines of a request that was declined or cancelled, or whose order was refunded
+// whole without having been received, wait again, without a request, with the reason given — none when there is none.
 func giveBackRestockLines(ctx context.Context, q *db.Queries, change *audit.Change, requestID pgtype.UUID,
 	reason string, now time.Time) error {
 	if !restockingOn(ctx) {
@@ -107,6 +108,24 @@ func giveBackRestockLines(ctx context.Context, q *db.Queries, change *audit.Chan
 		}
 	}
 	return nil
+}
+
+// giveBackRefundedLines makes the lines of the request an order was made by wait again once the order is refunded
+// whole and was never received (#1409), with the reason of that refund. An order without a request, or with one not
+// made from restocking, has none.
+func giveBackRefundedLines(ctx context.Context, q *db.Queries, change *audit.Change, orderID pgtype.UUID,
+	reason string, now time.Time) error {
+	if !restockingOn(ctx) {
+		return nil
+	}
+	requestID, err := q.OrderRequestID(ctx, orderID)
+	if err != nil {
+		return fmt.Errorf("stock: read the order's request: %w", err)
+	}
+	if !requestID.Valid {
+		return nil
+	}
+	return giveBackRestockLines(ctx, q, change, requestID, reason, now)
 }
 
 // receiveRestockLines makes the lines of the request an order was opened for received, keeping its id.

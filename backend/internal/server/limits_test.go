@@ -473,6 +473,78 @@ func TestFromAPointOverHTTP(t *testing.T) {
 	}
 }
 
+// An order made for a restocking and refunded whole, over HTTP: its line waits for another decision (#1409).
+func TestARefundedRestockingOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point, kitchen = "00000000-0000-0000-0000-0000000000c7", "00000000-0000-0000-0000-0000000000c8"
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, orders_shipment, created_at,
+		updated_at) VALUES ($1, $3, 'Mira', 'UTC', '2026-01-01', false, now(), now()),
+		($2, $3, 'Kitchen', 'UTC', '2026-01-01', true, now(), now())`, point, kitchen, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	var milk string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Dairy', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Milk', 'ml', true, now(), now() FROM c RETURNING id::text`,
+		costsOrgID).Scan(&milk); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO stock_balances (id, point_id, product_id, quantity, unit_price, last_in_at,
+		created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 40000, 0.001, now(), now(), now())`, kitchen, milk); err != nil {
+		t.Fatal(err)
+	}
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithStockLimits().
+		WithRestocking().WithOrdersToStock().WithShipments().WithSales(), web)
+	post := func(target, body string, code int, into any) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/v1/orgs/"+costsOrgID+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		on.ServeHTTP(rec, r)
+		if rec.Code != code {
+			t.Fatalf("%s: %d %s", target, rec.Code, rec.Body)
+		}
+		if into != nil {
+			if err := json.Unmarshal(rec.Body.Bytes(), into); err != nil {
+				t.Fatalf("%s: %v", target, err)
+			}
+		}
+	}
+	var lines []api.RestockLine
+	post("/stock/points/"+point+"/restocks", `{"lines":[{"product_id":"`+milk+`","quantity":"32","unit":"l"}]}`,
+		http.StatusOK, &lines)
+	if len(lines) != 1 {
+		t.Fatalf("asked = %+v", lines)
+	}
+	id := lines[0].Id.String()
+	post("/purchasing/from-point", `{"point_id":"`+kitchen+`","needed_on":"2027-01-05","lines":[{"line_id":"`+id+`"}]}`,
+		http.StatusOK, nil)
+	var request string
+	var seen time.Time
+	if err := pool.QueryRow(ctx, `SELECT q.id::text, q.updated_at FROM restock_lines l JOIN requests q ON q.id = l.request_id
+		WHERE l.id = $1`, id).Scan(&request, &seen); err != nil {
+		t.Fatal(err)
+	}
+	from := "/stock/points/" + kitchen
+	milkLine := `"lines":[{"product_id":"` + milk + `","quantity":"32","unit":"l"}]`
+	var o api.Order
+	post(from+"/requests/"+request+"/accept", `{"request_updated_at":"`+seen.Format(time.RFC3339Nano)+
+		`","needed_on":"2027-01-05",`+milkLine+`}`, http.StatusCreated, &o)
+	post(from+"/orders/"+o.Id.String()+"/complete", `{}`, http.StatusOK, &o)
+	if o.ShipmentId == nil {
+		t.Fatalf("completed = %+v", o)
+	}
+	post(from+"/shipments/"+o.ShipmentId.String()+"/cancel", "", http.StatusOK, nil)
+	post(from+"/orders/"+o.Id.String()+"/refund", `{"reason":"Never came",`+milkLine+`}`, http.StatusOK, nil)
+	var status, reason string
+	if err := pool.QueryRow(ctx, `SELECT status, coalesce(reason, '') FROM restock_lines WHERE id = $1 AND request_id IS NULL`,
+		id).Scan(&status, &reason); err != nil || status != "waiting" || reason != "Never came" {
+		t.Errorf("the line = %q %q %v", status, reason, err)
+	}
+}
+
 // Receiving what was ordered (#1030), over HTTP: the line is read only with the restocking feature.
 func TestReceivingWhatWasOrderedOverHTTP(t *testing.T) {
 	pool, signer, bearer := costsFixture(t)

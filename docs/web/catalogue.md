@@ -127,8 +127,9 @@ One look here and in [Balances](stock.md#balances); the rules are in [product-fi
 - **Fields**: name, kind, the values entered so far, in how many of the category's products it is filled in, and the other categories that have it. Rows are dragged into
   another order. **Add a field** opens a window: above, the fields of the organisation that this category has not, each with
   its kind, the categories that have it and Add; below, a new one: name, kind, and the unit for a number
-- **A field opens** a window: its name with Rename, its kind and its categories, then its values, each with how many products of the organisation have it, Rename, and Delete for one
-  that nobody has; Add a value enters one beforehand. A number shows the least and the greatest instead of values. **Take off this category** says that the values are kept. While no product has a value there
+- **A field opens** a window: its name with Rename, its kind and its categories, then its values, each with how many products of the organisation have it, Rename and Delete; Add a value
+  enters one beforehand. **Delete is confirmed**: "Tasty is taken off 34 products. Their Roaster is left empty"; of a field of several values, "The other values stay". One
+  that nobody has is deleted at once. Decided 2027-01-02, was: Delete only for one that nobody has. A number shows the least and the greatest instead of values. **Take off this category** says that the values are kept. While no product has a value there
   is **Delete** beside it, confirmed; so is a field in no category, beside Add in the window Add a field. Every
   change is saved at once, and Done closes the window
 - **Products**: the category's cards with their first three filled-in fields under the name; what is inside one piece and how much is in stock; a row opens the card. Hidden ones are not there

@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, catalog, categories, fields, online-shop]
 sources: []
 related: [_index.md, ../access/rights-and-roles.md, ../../web/design.md, ../schema.md, ../../first-feature.md, units.md, product.md, products.md, product-categories.md, ../_todo.md, ../../web/catalogue.md]
-updated: 2027-01-01
+updated: 2027-01-02
 stable: false
 ---
 
@@ -22,7 +22,10 @@ name, where they cannot be filtered by. A category says which fields its product
 - **A value is chosen from those already entered, or [a new one is added](../../web/design.md#choosing-from-a-list) while a card is filled in**, stored when the card is saved. It is stored once and products point to it: a mistake corrected in it is corrected in every product
 - **Different packs are different products**: 250 g and 1 kg of one coffee are two cards with fields of their own. There is nothing above them. Decided 2026-12-31
 - **A value renamed to one that exists becomes it**: the products of both have the one value, and the screen says beforehand how many change. So a word entered
-  twice is put right. A value no product has is deleted; one in use is not
+  twice is put right.
+- **A value is deleted whether products have it or not**: it is taken off all of them in the same write, hidden cards too, and the screen says beforehand from how many. Where it was the only
+  value, the field of that product is left empty; of several values the others stay. Nothing else of the product changes. It cannot be brought back but by hand, product by
+  product. Recorded in the audit log with the products it was taken off. Decided 2027-01-02, was: only a value no product has
 - **A field is deleted while no product has a value of it**, with its unused values and from every category that has it, which the confirmation names; with values it is only
   taken off a category. Taken off all of them it stays among those offered, and is deleted there when it has no values
 - **A field taken off a category keeps the values** of its products, unseen; switched on again, they are back. A product moved to another category keeps

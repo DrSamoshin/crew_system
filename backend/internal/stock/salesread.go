@@ -49,15 +49,7 @@ func SaleOrders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pg
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the orders in progress: %w", err)
 	}
-	out := make([]SaleOrder, 0, len(ids))
-	for _, id := range ids {
-		o, err := readSaleOrder(ctx, q, pointID, id)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, o)
-	}
-	return out, nil
+	return readSaleOrders(ctx, q, pointID, ids)
 }
 
 // ReadSaleOrder answers a guest's order of the point on site or to go with everything it carries. It needs
@@ -71,15 +63,12 @@ func ReadSaleOrder(ctx context.Context, conn db.DBTX, s *access.Subject, pointID
 	return readSaleOrder(ctx, q, pointID, orderID)
 }
 
-// saleRefunds fills the order's refunds: its refund rows, what was given back of each line, how far it is
+// saleRefunds fills the order's refunds from its refund rows and, of a completed delivery, the status of its latest
+// shipment, empty when it has none: the rows, what was given back of each line, how far it is
 // refunded, whether anything is left to refund, and what it brings now — its total less what was given back.
 // The lines are netted, as every response nets refunds out: a line's quantity and total less what was given
 // back of it, a line given back whole left out; the stored total stays the original.
-func saleRefunds(ctx context.Context, q *db.Queries, out *SaleOrder) error {
-	rows, err := q.SaleOrderRefunds(ctx, out.ID)
-	if err != nil {
-		return fmt.Errorf("stock: read the refunds: %w", err)
-	}
+func saleRefunds(out *SaleOrder, rows []db.SaleOrderRefundsRow, shipment string) error {
 	back, sums := map[pgtype.UUID]decimal.Decimal{}, map[pgtype.UUID]decimal.Decimal{}
 	given := decimal.Zero
 	out.Refunds = make([]SaleRefund, 0, len(rows))
@@ -138,13 +127,7 @@ func saleRefunds(ctx context.Context, q *db.Queries, out *SaleOrder) error {
 	// A delivery is refunded once its shipment has ended (#1134): not while it is ready or on the way. It is shipped
 	// again while its latest shipment was cancelled or not accepted and something is not refunded (#1155).
 	if out.Status == OrderCompleted && out.Type == OrderTypeShipment {
-		statuses, err := q.OrderShipmentStatuses(ctx, out.ID)
-		if err != nil {
-			return fmt.Errorf("stock: read the order's shipments: %w", err)
-		}
-		if len(statuses) > 0 {
-			out.ShipmentStatus = statuses[0]
-		}
+		out.ShipmentStatus = shipment
 		switch out.ShipmentStatus {
 		case ShipmentReady, ShipmentOnTheWay:
 			out.Refundable = false
@@ -155,6 +138,7 @@ func saleRefunds(ctx context.Context, q *db.Queries, out *SaleOrder) error {
 	}
 	total := decimal.Zero
 	if out.Total != "" {
+		var err error
 		if total, err = parseDec(out.Total); err != nil {
 			return err
 		}
@@ -229,13 +213,9 @@ func ReadSaleDay(ctx context.Context, conn db.DBTX, s *access.Subject, pointID p
 	if err != nil {
 		return SaleDay{}, fmt.Errorf("stock: read the day's orders: %w", err)
 	}
-	out := SaleDay{Day: day, Orders: make([]SaleOrder, 0, len(ids)), PointOrders: []Order{}}
-	for _, id := range ids {
-		o, err := readSaleOrder(ctx, q, pointID, id)
-		if err != nil {
-			return SaleDay{}, err
-		}
-		out.Orders = append(out.Orders, o)
+	out := SaleDay{Day: day, PointOrders: []Order{}}
+	if out.Orders, err = readSaleOrders(ctx, q, pointID, ids); err != nil {
+		return SaleDay{}, err
 	}
 	// Nobody pays for an order for another point and it has no tags, so either filter leaves them out (#1367).
 	if (f.Type == "" || f.Type == SaleTypePoint) && f.Payment == "" && !f.TagID.Valid {

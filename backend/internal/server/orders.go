@@ -471,7 +471,7 @@ func (s *Server) RefundOrder(w http.ResponseWriter, r *http.Request, orgID api.O
 	}
 	d.Delivery = body.Delivery != nil && *body.Delivery
 	d.Method, d.Reason = deref(body.Method), deref(body.Reason)
-	got, err := stock.RefundOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+	got, err := stock.RefundOrder(s.restockingContext(r), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: orderID, Valid: true}, d, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)

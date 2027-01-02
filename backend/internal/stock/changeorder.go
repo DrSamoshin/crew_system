@@ -88,7 +88,7 @@ func ChangeOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		if d.Type != o.Type {
 			return ErrOrderTypeFixed
 		}
-		before, err := q.OrderLines(ctx, orderID)
+		before, err := q.OrderLines(ctx, []pgtype.UUID{orderID})
 		if err != nil {
 			return fmt.Errorf("stock: read the lines: %w", err)
 		}

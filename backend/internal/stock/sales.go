@@ -367,7 +367,7 @@ func ChangeSaleOrderTags(ctx context.Context, conn audit.Beginner, s *access.Sub
 		if err := checkSaleComment(comment); err != nil {
 			return err
 		}
-		carried, err := q.OrderTagsOf(ctx, orderID)
+		carried, err := q.OrderTagsOf(ctx, []pgtype.UUID{orderID})
 		if err != nil {
 			return fmt.Errorf("stock: read the tags: %w", err)
 		}
@@ -693,15 +693,108 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 	return out, nil
 }
 
-// readSaleOrder answers a guest's order of the point on site or to go, with its lines.
+// readSaleOrder answers a guest's order of the point on site or to go, with its lines: a list of one.
 func readSaleOrder(ctx context.Context, q *db.Queries, pointID, orderID pgtype.UUID) (SaleOrder, error) {
-	o, err := q.GuestOrder(ctx, db.GuestOrderParams{ID: orderID, PointID: pointID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return SaleOrder{}, access.ErrNotFound
-	}
+	out, err := readSaleOrders(ctx, q, pointID, []pgtype.UUID{orderID})
 	if err != nil {
-		return SaleOrder{}, fmt.Errorf("stock: find the order: %w", err)
+		return SaleOrder{}, err
 	}
+	return out[0], nil
+}
+
+// readSaleOrders answers the guests' orders of the point given, in their order, each with its lines, tags and
+// refunds. The number of queries does not depend on how many there are (#1395). One that is not there is not found.
+func readSaleOrders(ctx context.Context, q *db.Queries, pointID pgtype.UUID, ids []pgtype.UUID) ([]SaleOrder, error) {
+	out := make([]SaleOrder, 0, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	heads, err := q.GuestOrders(ctx, db.GuestOrdersParams{Ids: ids, PointID: pointID})
+	if err != nil {
+		return nil, fmt.Errorf("stock: find the orders: %w", err)
+	}
+	byID := make(map[pgtype.UUID]db.GuestOrdersRow, len(heads))
+	var deliveries []pgtype.UUID
+	for _, o := range heads {
+		byID[o.ID] = o
+		if o.Status == OrderCompleted && o.Type == OrderTypeShipment {
+			deliveries = append(deliveries, o.ID)
+		}
+	}
+	for _, id := range ids {
+		if _, ok := byID[id]; !ok {
+			return nil, access.ErrNotFound
+		}
+	}
+	tagRows, err := q.OrderTagsOf(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the tags: %w", err)
+	}
+	tags := byOrder(tagRows, func(r db.OrderTagsOfRow) pgtype.UUID { return r.OrderID })
+	lineRows, err := q.GuestOrderLines(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the lines: %w", err)
+	}
+	lines := byOrder(lineRows, func(r db.GuestOrderLinesRow) pgtype.UUID { return r.OrderID })
+	refundRows, err := q.SaleOrderRefunds(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the refunds: %w", err)
+	}
+	refunds := byOrder(refundRows, func(r db.SaleOrderRefundsRow) pgtype.UUID { return r.OrderID })
+	shipments, err := latestShipments(ctx, q, deliveries)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		o := saleHead(byID[id], pointID)
+		for _, t := range tags[id] {
+			o.Tags = append(o.Tags, SaleTag{ID: t.ID, Name: t.Name})
+		}
+		for _, r := range lines[id] {
+			quantity, err := parseDec(r.Quantity)
+			if err != nil {
+				return nil, err
+			}
+			o.Lines = append(o.Lines, SaleLine{ID: r.ID, ProductID: r.ProductID, Name: r.Name,
+				CategoryName: r.CategoryName, BaseUnit: r.BaseUnit, Quantity: quantity.StringFixed(4),
+				UnitPrice: r.UnitPrice, Total: r.Total, DiscountID: r.DiscountID, DiscountName: r.DiscountName,
+				DiscountAmount: r.DiscountAmount, FromStock: r.FromStock, CardDeleted: r.CardDeleted})
+		}
+		if err := saleRefunds(&o, refunds[id], shipments[id].Status); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+// byOrder puts rows read for many orders apart by their order, each order's in the order they were read.
+func byOrder[R any](rows []R, order func(R) pgtype.UUID) map[pgtype.UUID][]R {
+	out := map[pgtype.UUID][]R{}
+	for _, r := range rows {
+		out[order(r)] = append(out[order(r)], r)
+	}
+	return out
+}
+
+// latestShipments answers the latest shipment of each order that has one.
+func latestShipments(ctx context.Context, q *db.Queries, ids []pgtype.UUID) (map[pgtype.UUID]db.ShipmentsOfOrdersRow, error) {
+	out := map[pgtype.UUID]db.ShipmentsOfOrdersRow{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := q.ShipmentsOfOrders(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the orders' shipments: %w", err)
+	}
+	for _, r := range rows {
+		out[r.OrderID] = r
+	}
+	return out, nil
+}
+
+// saleHead is a guest's order's head as GuestOrders reads it.
+func saleHead(o db.GuestOrdersRow, pointID pgtype.UUID) SaleOrder {
 	out := SaleOrder{ID: o.ID, PointID: pointID, Number: o.Number, Day: o.OccurredOn.Time, Type: o.Type,
 		Status: o.Status, PaymentMethod: o.PaymentMethod, PaidOn: o.PaidOn.Time, PaidAt: o.PaidAt.Time, Total: o.Total,
 		CreatedByName: o.CreatedByName, CreatedAt: o.CreatedAt.Time, Lines: []SaleLine{}, Tags: []SaleTag{},
@@ -726,31 +819,7 @@ func readSaleOrder(ctx context.Context, q *db.Queries, pointID, orderID pgtype.U
 		back := o.DeliveryRefundedOn.Time
 		out.DeliveryRefundedOn = &back
 	}
-	tags, err := q.OrderTagsOf(ctx, orderID)
-	if err != nil {
-		return SaleOrder{}, fmt.Errorf("stock: read the tags: %w", err)
-	}
-	for _, t := range tags {
-		out.Tags = append(out.Tags, SaleTag{ID: t.ID, Name: t.Name})
-	}
-	rows, err := q.GuestOrderLines(ctx, orderID)
-	if err != nil {
-		return SaleOrder{}, fmt.Errorf("stock: read the lines: %w", err)
-	}
-	for _, r := range rows {
-		quantity, err := parseDec(r.Quantity)
-		if err != nil {
-			return SaleOrder{}, err
-		}
-		out.Lines = append(out.Lines, SaleLine{ID: r.ID, ProductID: r.ProductID, Name: r.Name,
-			CategoryName: r.CategoryName, BaseUnit: r.BaseUnit, Quantity: quantity.StringFixed(4),
-			UnitPrice: r.UnitPrice, Total: r.Total, DiscountID: r.DiscountID, DiscountName: r.DiscountName,
-			DiscountAmount: r.DiscountAmount, FromStock: r.FromStock, CardDeleted: r.CardDeleted})
-	}
-	if err := saleRefunds(ctx, q, &out); err != nil {
-		return SaleOrder{}, err
-	}
-	return out, nil
+	return out
 }
 
 // saleWrite is a guest's order as it is written paid: its type, how it was paid, the day it is written and

@@ -221,7 +221,7 @@ func (o orderShare) of(quantity decimal.Decimal) decimal.Decimal {
 // orderSharesOf answers the lines of an order by product, refund rows left out, with what each really cost as it
 // left the sender's stock while the month_economics feature is on.
 func orderSharesOf(ctx context.Context, q *db.Queries, orderID pgtype.UUID) (map[pgtype.UUID]orderShare, error) {
-	lines, err := q.OrderLines(ctx, orderID)
+	lines, err := q.OrderLines(ctx, []pgtype.UUID{orderID})
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the order's lines: %w", err)
 	}

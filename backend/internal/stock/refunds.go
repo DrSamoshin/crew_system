@@ -104,19 +104,25 @@ type OrderRefund struct {
 // refundedOf answers what was given back of each line of an order, and its refund rows.
 func refundedOf(ctx context.Context, q *db.Queries, orderID pgtype.UUID) (map[pgtype.UUID]decimal.Decimal,
 	[]db.OrderRefundsRow, error) {
-	rows, err := q.OrderRefunds(ctx, orderID)
+	rows, err := q.OrderRefunds(ctx, []pgtype.UUID{orderID})
 	if err != nil {
 		return nil, nil, fmt.Errorf("stock: read the refunds: %w", err)
 	}
+	out, err := refundedBy(rows)
+	return out, rows, err
+}
+
+// refundedBy sums an order's refund rows by the line they give back.
+func refundedBy(rows []db.OrderRefundsRow) (map[pgtype.UUID]decimal.Decimal, error) {
 	out := map[pgtype.UUID]decimal.Decimal{}
 	for _, r := range rows {
 		quantity, err := parseDec(r.Quantity)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		out[r.OriginalLineID] = out[r.OriginalLineID].Add(quantity)
 	}
-	return out, rows, nil
+	return out, nil
 }
 
 // refundState says how far an order is refunded: whole when every line was given back in full, in part when
@@ -246,7 +252,7 @@ func shipAgain(ctx context.Context, q *db.Queries, s *access.Subject, change *au
 	if len(statuses) == 0 || statuses[0] != ShipmentCancelled && statuses[0] != ShipmentNotAccepted {
 		return ErrOrderNotShippedAgain
 	}
-	lines, err := q.OrderLines(ctx, orderID)
+	lines, err := q.OrderLines(ctx, []pgtype.UUID{orderID})
 	if err != nil {
 		return fmt.Errorf("stock: read the lines: %w", err)
 	}
@@ -304,6 +310,9 @@ func shipAgain(ctx context.Context, q *db.Queries, s *access.Subject, change *au
 // reason of up to 300 characters may be given, the same on every row. How a guest's money was given back is said, and
 // the refund, its lines and the delivery price together, is one transaction below zero by that method (#1364); without
 // the sales feature it is not asked, and the money goes back the way it came.
+//
+// With the restocking feature, once nothing is left of an order for another point, the restock lines its request was
+// made from wait again with the reason of that refund (#1409). See docs/operations/supply/restocking.md#deciding.
 func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	d RefundDraft, now time.Time) (Order, error) {
 	g, err := s.Can(shipEdit(ctx), access.PointResource{ID: pointID, OrgID: s.OrgID})
@@ -362,7 +371,7 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 				}
 			}
 		}
-		lines, err := q.OrderLines(ctx, orderID)
+		lines, err := q.OrderLines(ctx, []pgtype.UUID{orderID})
 		if err != nil {
 			return fmt.Errorf("stock: read the lines: %w", err)
 		}
@@ -475,6 +484,22 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		if o.Customer == CustomerGuest {
 			if err := writeRefund(ctx, q, s, change, pointID, orderID, sum, method, day, now); err != nil {
 				return err
+			}
+		}
+		// Nothing left of an order for another point, and nothing received: the restock lines its request was made
+		// from wait for another decision (#1409).
+		if o.Customer == CustomerPoint {
+			for _, g := range gives {
+				refunded[g.line.ID] = refunded[g.line.ID].Add(g.quantity)
+			}
+			state, err := refundState(lines, refunded, len(rows)+len(gives), false)
+			if err != nil {
+				return err
+			}
+			if state == RefundedWhole {
+				if err := giveBackRefundedLines(ctx, q, change, orderID, d.Reason, now); err != nil {
+					return err
+				}
 			}
 		}
 		out, err = readShipmentOrder(ctx, q, s, pointID, orderID, day)

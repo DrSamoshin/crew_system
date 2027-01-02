@@ -231,6 +231,8 @@ const sentences: Sentences = {
     "Цена или сумма — ноль или больше, до двух знаков после запятой.",
   supply_future: "Поступление датируется сегодняшним днём или раньше.",
   supply_cancelled: "Это поступление уже отменено.",
+  supply_card_deleted:
+    "Карточка этого поступления удалена, поэтому его нельзя отменить: её остаток больше не меняется.",
   supply_counted:
     "После этого поступления продукт пересчитали: количество задал пересчёт. Неверную цену меняют у партии.",
   stock_before_count: (p, say) =>
@@ -253,6 +255,12 @@ const sentences: Sentences = {
         .join("; "),
     )}. Переведите меньше или сначала внесите поставку или пересчитайте.`,
   conversion_cancelled: "Этот перевод уже отменён.",
+  conversion_card_deleted: (p, say) =>
+    `Удалены из каталога: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Перевод нельзя отменить: остаток удалённой карточки больше не меняется.`,
   conversion_counted: (p, say) =>
     `После перевода был пересчёт: ${say.listed(
       (Array.isArray(p.products) ? p.products : [])
@@ -363,6 +371,18 @@ const sentences: Sentences = {
   order_not_open: "Этот заказ уже не открыт.",
   order_product_twice:
     "Продукт стоит в заказе одной строкой: измените её количество.",
+  order_card_deleted: (p, say) =>
+    `Удалены из каталога: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Заказ нельзя отменить: остаток удалённой карточки больше не меняется.`,
+  order_refund_card_deleted: (p, say) =>
+    `Удалены из каталога: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Удалённая карточка на склад не возвращается: верните деньги и отметьте товар как потерянный.`,
   order_counted: (p, say) =>
     `После заказа пересчитаны: ${say.listed(
       (Array.isArray(p.products) ? p.products : [])
@@ -412,6 +432,8 @@ const sentences: Sentences = {
   product_category_name: "Название категории — от 1 до 100 символов.",
   product_category_name_taken:
     "В каталоге уже есть категория с таким названием.",
+  product_category_counted:
+    "Пересчёт этой категории открыт, поэтому её нельзя удалить. Сначала примените или удалите пересчёт.",
   product_category_has_products:
     "У этой категории есть карточки, поэтому её нельзя удалить. Скройте её.",
   product_field_name: "Название поля — от 1 до 100 символов.",
@@ -505,8 +527,7 @@ const sentences: Sentences = {
         .map((c) => say.text((c as Record<string, unknown>).name))
         .join("; "),
     )}. Сначала уберите его у них.`,
-  product_used:
-    "Эта карточка уже использовалась, поэтому её нельзя удалить. Скройте её.",
+  product_in_use: "Карточка сейчас используется, поэтому её нельзя удалить.",
   recipe_yield:
     "Укажите, на сколько рецепт: больше нуля, до четырёх знаков после запятой.",
   recipe_minutes: "Минуты — ноль или больше, до двух знаков после запятой.",

@@ -65,6 +65,10 @@ func ChangeBatchPrice(ctx context.Context, conn audit.Beginner, s *access.Subjec
 			return fmt.Errorf("stock: find the batch: %w", err)
 		}
 		p, err := q.StockProduct(ctx, db.StockProductParams{OrgID: s.OrgID, ID: found.ProductID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Its card is deleted (#1392).
+			return access.ErrNotFound
+		}
 		if err != nil {
 			return fmt.Errorf("stock: find the card: %w", err)
 		}

@@ -82,6 +82,9 @@ type OrderLine struct {
 	Missing   string
 	UnitPrice string
 	Total     string
+	// CardDeleted says the card of a line of an order to ship is deleted: nothing of it comes back into stock with a
+	// refund (#1392).
+	CardDeleted bool
 }
 
 // OrderIngredient is what leaves stock of an ingredient for the order: how much; for an open order
@@ -737,7 +740,7 @@ func readOrder(ctx context.Context, q *db.Queries, s *access.Subject, pointID, o
 		if err != nil {
 			return Order{}, fmt.Errorf("stock: read the order's movements: %w", err)
 		}
-		block := cancelBlock(ctx, q, s, pointID, o, rows)
+		block := cancelBlock(ctx, q, pointID, o, rows)
 		var named *OrderProductsError
 		if block != nil && !errors.As(block, &named) {
 			return Order{}, block
@@ -753,7 +756,7 @@ func readOrder(ctx context.Context, q *db.Queries, s *access.Subject, pointID, o
 		}
 	}
 	// A cancelled order answers what it made and took, and no cost.
-	return wroteOrder(ctx, q, s, out, lines, prices && o.Status == OrderCompleted)
+	return wroteOrder(ctx, q, out, lines, prices && o.Status == OrderCompleted)
 }
 
 // estimateOrder fills an open order: the made quantities sent, else the planned ones, worked through
@@ -882,7 +885,7 @@ func estimateOrder(ctx context.Context, q *db.Queries, out Order, lines []db.Ord
 
 // wroteOrder fills a completed or cancelled order from what its movements moved: the ingredients it
 // took and what its products came in at.
-func wroteOrder(ctx context.Context, q *db.Queries, s *access.Subject, out Order, lines []db.OrderLinesRow,
+func wroteOrder(ctx context.Context, q *db.Queries, out Order, lines []db.OrderLinesRow,
 	prices bool) (Order, error) {
 	moves, err := q.OrderMovements(ctx, out.ID)
 	if err != nil {
@@ -934,13 +937,13 @@ func wroteOrder(ctx context.Context, q *db.Queries, s *access.Subject, out Order
 		}
 		out.Lines = append(out.Lines, line)
 	}
-	for _, id := range usedIDs {
-		card, err := q.StockProduct(ctx, db.StockProductParams{OrgID: s.OrgID, ID: id})
-		if err != nil {
-			return Order{}, fmt.Errorf("stock: read the card: %w", err)
-		}
-		u := usedBy[id]
-		i := OrderIngredient{ProductID: id, Name: card.Name, BaseUnit: card.BaseUnit, Leaves: u.quantity.StringFixed(4)}
+	cards, err := q.CardsOfHistory(ctx, usedIDs)
+	if err != nil {
+		return Order{}, fmt.Errorf("stock: read the cards: %w", err)
+	}
+	for _, card := range cards {
+		u := usedBy[card.ID]
+		i := OrderIngredient{ProductID: card.ID, Name: card.Name, BaseUnit: card.BaseUnit, Leaves: u.quantity.StringFixed(4)}
 		if prices {
 			i.Cost = u.amount.Round(2).StringFixed(2)
 		}

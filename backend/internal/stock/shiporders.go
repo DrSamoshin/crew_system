@@ -487,7 +487,7 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 	for i, l := range lines {
 		quantity, _ := parseDec(l.Quantity)
 		line := &out.Lines[i]
-		line.Planned, line.Made = quantity.StringFixed(4), ""
+		line.Planned, line.Made, line.CardDeleted = quantity.StringFixed(4), "", l.CardDeleted
 		if o.Status == OrderOpen {
 			line.Missing = missing[l.ProductID].StringFixed(4)
 		}

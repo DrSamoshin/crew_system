@@ -340,65 +340,189 @@ test("a hidden card is shown again", async () => {
   );
 });
 
-test("a refusal to delete a card used elsewhere is shown in the question", async () => {
-  stub({
-    product: { ...ingredients[2], category_name: "Dairy" },
-    on_hand: "0.0000",
-    on_hand_points: 0,
-    goes_into: [],
-    sale: "not_sold",
-    points: [],
+const usesPath = "/v1/orgs/{org_id}/products/{product_id}/uses";
+
+/** The card with what the server says of its uses, read by someone with these rights. */
+function stubUses(
+  uses: unknown[],
+  rights: string[] = [],
+  points: { point_id: string; rights: string[] }[] = [],
+  card: unknown = croissant,
+) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: ["org.catalog.edit", "org.catalog.view", ...rights].map(
+        (right) => ({ right, via_platform_role: false }),
+      ),
+      points,
+    },
+    "/v1/orgs/{org_id}/products/{product_id}": card,
+    [usesPath]: uses,
+    "/v1/orgs/{org_id}/products": ingredients,
   });
-  vi.spyOn(client, "DELETE").mockImplementation((async () => ({
-    data: undefined,
-    error: { code: "product_used" },
-    response: new Response(null, { status: 409 }),
-  })) as never);
-  renderAt("/orgs/o1/catalogue/i3", { catalogue: true });
-  await screen.findByRole("heading", { name: "Milk 3.5%" });
-  const [remove] = screen.getAllByRole("button", { name: "Delete" });
+}
+
+/** Presses Delete of the card. */
+async function pressDelete() {
+  const [remove] = await screen.findAllByRole("button", { name: "Delete" });
   fireEvent.click(remove as HTMLElement);
-  const confirm = screen.getByRole("dialog", { name: "Delete Milk 3.5%?" });
-  fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
-  await within(confirm).findByText(
-    "This card has already been used, so it cannot be deleted. Hide it instead.",
+}
+
+test("Delete and Hide stand on every card, and Show again beside Delete on a hidden one", async () => {
+  stub();
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  // On a desktop and on a phone.
+  expect(await screen.findAllByRole("button", { name: "Delete" })).toHaveLength(
+    2,
   );
+  expect(screen.getAllByRole("button", { name: "Hide" })).toHaveLength(2);
+  cleanup();
+  stub({ ...croissant, product: { ...croissant.product, hidden: true } });
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  expect(
+    await screen.findAllByRole("button", { name: "Show again" }),
+  ).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
+  cleanup();
+  stub(croissant, ["org.catalog.view"]);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
 });
 
-test("a card used nowhere is deleted after asking, and the list opens", async () => {
-  stub({
-    product: { ...ingredients[2], category_name: "Dairy" },
-    on_hand: "0.0000",
-    on_hand_points: 0,
-    goes_into: [],
-    sale: "not_sold",
-    points: [],
-  });
+test("a used card that is in use nowhere is deleted after asking, and the catalogue opens", async () => {
+  stubUses([]);
   const del = vi.spyOn(client, "DELETE").mockImplementation((async () => ({
     data: undefined,
     error: undefined,
     response: new Response(null, { status: 204 }),
   })) as never);
-  const router = renderAt("/orgs/o1/catalogue/i3", { catalogue: true });
-  await screen.findByRole("heading", { name: "Milk 3.5%" });
-  screen.getAllByText("None");
-  screen.getAllByText("No recipe");
-  expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
-  const [remove] = screen.getAllByRole("button", { name: "Delete" });
-  fireEvent.click(remove as HTMLElement);
-  const confirm = screen.getByRole("dialog", { name: "Delete Milk 3.5%?" });
+  const router = renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  await pressDelete();
+  const confirm = screen.getByRole("dialog", { name: "Delete Croissant?" });
+  await within(confirm).findByText(
+    "Croissant is deleted for good. Old orders and the history stay as they are.",
+  );
+  expect(del).not.toHaveBeenCalled();
   fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
   await waitFor(() =>
     expect(del).toHaveBeenCalledWith(
       "/v1/orgs/{org_id}/products/{product_id}",
       {
-        params: { path: { org_id: "o1", product_id: "i3" } },
+        params: { path: { org_id: "o1", product_id: "p3" } },
       },
     ),
   );
   await waitFor(() =>
     expect(router.state.location.pathname).toBe("/orgs/o1/catalogue"),
   );
+});
+
+const everyUse = [
+  { kind: "stock", point_id: "m1", point_name: "Gedimino 12" },
+  { kind: "recipe", id: "p7", name: "Cappuccino" },
+  {
+    kind: "order",
+    point_id: "m1",
+    point_name: "Gedimino 12",
+    id: "o17",
+    number: 17,
+    day: "2027-01-02",
+    order_type: "takeaway",
+    customer: "guest",
+  },
+  { kind: "restock", point_id: "m2", point_name: "Pilies 4" },
+  {
+    kind: "count",
+    point_id: "m2",
+    point_name: "Pilies 4",
+    id: "c1",
+    day: "2027-01-01",
+  },
+  {
+    kind: "request",
+    point_id: "m1",
+    point_name: "Gedimino 12",
+    id: "r1",
+    day: "2027-01-03",
+    customer: "point",
+    other_point_id: "m2",
+    other_point_name: "Pilies 4",
+  },
+  {
+    kind: "unsettled",
+    point_id: "m1",
+    point_name: "Gedimino 12",
+    id: "o9",
+    number: 9,
+    day: "2026-12-30",
+    order_type: "shipment",
+    customer: "point",
+    other_point_id: "m2",
+    other_point_name: "Pilies 4",
+  },
+];
+
+test("a card in use is not offered to be deleted: every place is listed, a link only where the reader may open it", async () => {
+  stubUses(
+    everyUse,
+    [],
+    [{ point_id: "m1", rights: ["point.stock.view", "point.sales.view"] }],
+  );
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  await pressDelete();
+  const dialog = await screen.findByRole("dialog", {
+    name: "Croissant is in use",
+  });
+  expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull();
+  const list = within(dialog).getByRole("list");
+  await waitFor(() =>
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .map((a) => [a.textContent, a.getAttribute("href")]),
+    ).toEqual([
+      ["The stock of Gedimino 12", "/orgs/o1/points/m1/stock/p3"],
+      ["The recipe of Cappuccino", "/orgs/o1/catalogue/p7"],
+      ["Order 17", "/orgs/o1/points/m1/sales?order=o17"],
+      ["The request of Pilies 4", "/orgs/o1/points/m1/sales/requests"],
+      [
+        "Order 9: did not arrive and is not refunded whole",
+        "/orgs/o1/points/m1/sales/orders/o9",
+      ],
+    ]),
+  );
+  // Of Pilies 4 the reader opens nothing: plain text.
+  within(list).getByText("The restocking of Pilies 4");
+  within(list).getByText("The count of Pilies 4");
+  within(list).getByText("Gedimino 12 · 2 Jan 2027");
+});
+
+test("a card that came into use while the question stood open shows the same list", async () => {
+  stubUses([]);
+  vi.spyOn(client, "DELETE").mockImplementation((async () => ({
+    data: undefined,
+    error: {
+      code: "product_in_use",
+      params: { uses: [{ kind: "recipe", id: "p7", name: "Cappuccino" }] },
+    },
+    response: new Response(null, { status: 409 }),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  await pressDelete();
+  const confirm = screen.getByRole("dialog", { name: "Delete Croissant?" });
+  fireEvent.click(
+    await within(confirm).findByRole("button", { name: "Delete" }),
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "Croissant is in use",
+  });
+  within(dialog).getByRole("link", { name: "The recipe of Cappuccino" });
+  expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull();
 });
 
 test("no recipe: an empty state with Add a recipe, which opens the dialog", async () => {

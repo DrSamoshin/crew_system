@@ -94,7 +94,7 @@ func stockCard(ctx context.Context, q *db.Queries, s *access.Subject, id pgtype.
 // and what was taken comes back at what it was taken at, on the conversion's own day, with a converted_in
 // and a converted_out of the opposite sign naming the movements they cancel. What came in is then no
 // longer an arrival: the arrival before it holds the last price. It is refused, the reason named, when
-// either product was counted since, or when what came in is not all available any more; a conversion is
+// either product is deleted (#1392) or was counted since, or when what came in is not all available any more; a conversion is
 // cancelled once and stays in the history. It needs point.stock.edit at the point and is recorded.
 // See docs/operations/stock/conversion.md#a-mistake.
 func CancelConversion(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, conversionID pgtype.UUID,
@@ -136,6 +136,9 @@ func CancelConversion(ctx context.Context, conn audit.Beginner, s *access.Subjec
 		}
 		to, err := stockCard(ctx, q, s, r.ToProductID)
 		if err != nil {
+			return err
+		}
+		if err := notDeleted(ctx, q, []pgtype.UUID{r.FromProductID, r.ToProductID}, ErrConversionCardDeleted); err != nil {
 			return err
 		}
 		// Both products' batches stay locked until the cancellation is written, in the order of their ids.

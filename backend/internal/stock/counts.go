@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -78,7 +80,8 @@ type CountLine struct {
 }
 
 // Count is a count of a point: its day and scope, who started it, whether it is applied, and its lines
-// — every active ingredient of its scope, by name.
+// — every active ingredient of its scope, and of an applied one all it counted, by name. Of a deleted category it has
+// the name and no id (#1392).
 type Count struct {
 	ID            pgtype.UUID
 	PointID       pgtype.UUID
@@ -297,6 +300,12 @@ func SaveCountLine(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		if err != nil {
 			return err
 		}
+		// The card is not deleted until the line is written (#1392).
+		if _, err := q.StockProduct(ctx, db.StockProductParams{OrgID: s.OrgID, ID: productID}); errors.Is(err, pgx.ErrNoRows) {
+			return ErrCountOutOfScope
+		} else if err != nil {
+			return fmt.Errorf("stock: find the card: %w", err)
+		}
 		scope, err := q.CountScope(ctx, db.CountScopeParams{OrgID: s.OrgID, Consumables: consumablesOn(ctx),
 			CategoryID: c.CategoryID})
 		if err != nil {
@@ -513,6 +522,39 @@ func ReadCount(ctx context.Context, conn db.DBTX, s *access.Subject, pointID, co
 	return readCount(ctx, q, s, pointID, countID)
 }
 
+// cardsOfCount are the cards a count shows, by name: the active ingredients of its scope today, and for an applied one
+// also what it counted, whatever became of the card since — hidden, moved or deleted (#1392). Of a deleted category
+// only what was counted is left. See docs/operations/stock/inventories.md#inventories.
+func cardsOfCount(ctx context.Context, q *db.Queries, s *access.Subject, c db.LockCountRow) ([]db.CountScopeRow, error) {
+	var out []db.CountScopeRow
+	if !c.CategoryDeleted {
+		scope, err := q.CountScope(ctx, db.CountScopeParams{OrgID: s.OrgID, Consumables: consumablesOn(ctx),
+			CategoryID: c.CategoryID})
+		if err != nil {
+			return nil, fmt.Errorf("stock: read the count's ingredients: %w", err)
+		}
+		out = scope
+	}
+	if !c.AppliedAt.Valid {
+		return out, nil
+	}
+	counted, err := q.CountedCards(ctx, c.ID)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read what the count counted: %w", err)
+	}
+	listed := make(map[pgtype.UUID]bool, len(out))
+	for _, card := range out {
+		listed[card.ID] = true
+	}
+	for _, card := range counted {
+		if !listed[card.ID] {
+			out = append(out, db.CountScopeRow(card))
+		}
+	}
+	sort.SliceStable(out, func(a, b int) bool { return strings.ToLower(out[a].Name) < strings.ToLower(out[b].Name) })
+	return out, nil
+}
+
 // readCount reads a count with its lines. Inside a write the count is already locked; outside one the
 // lock ends with the statement.
 func readCount(ctx context.Context, q *db.Queries, s *access.Subject, pointID, countID pgtype.UUID) (Count, error) {
@@ -537,10 +579,9 @@ func readCount(ctx context.Context, q *db.Queries, s *access.Subject, pointID, c
 		at := c.AppliedAt.Time
 		out.AppliedAt = &at
 	}
-	scope, err := q.CountScope(ctx, db.CountScopeParams{OrgID: s.OrgID, Consumables: consumablesOn(ctx),
-		CategoryID: c.CategoryID})
+	scope, err := cardsOfCount(ctx, q, s, c)
 	if err != nil {
-		return Count{}, fmt.Errorf("stock: read the count's ingredients: %w", err)
+		return Count{}, err
 	}
 	lines, err := q.CountLines(ctx, countID)
 	if err != nil {
@@ -706,10 +747,13 @@ func Counts(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype
 	}
 	out := CountList{Counts: make([]CountSummary, 0, len(rows))}
 	for _, r := range rows {
-		of, err := q.ScopeSize(ctx, db.ScopeSizeParams{OrgID: s.OrgID, Consumables: consumablesOn(ctx),
-			CategoryID: r.CategoryID})
-		if err != nil {
-			return CountList{}, fmt.Errorf("stock: count the ingredients: %w", err)
+		// Nothing is left of the scope of a deleted category but what was counted (#1392).
+		of := r.Counted
+		if !r.CategoryDeleted {
+			if of, err = q.ScopeSize(ctx, db.ScopeSizeParams{OrgID: s.OrgID, Consumables: consumablesOn(ctx),
+				CategoryID: r.CategoryID}); err != nil {
+				return CountList{}, fmt.Errorf("stock: count the ingredients: %w", err)
+			}
 		}
 		c := CountSummary{ID: r.ID, CategoryID: r.CategoryID, CategoryName: r.CategoryName, CountedOn: r.CountedOn.Time,
 			CreatedByName: r.CreatedByName, Counted: r.Counted, Of: of}

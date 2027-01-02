@@ -76,9 +76,6 @@ var (
 	// four decimals in g or ml, one of the two given without the other, or given on a card not in pcs
 	// (#989). See docs/operations/catalog/products.md#rules.
 	ErrContents = errors.New("catalogue: what is inside one is a quantity above zero in g or ml, on a card in pcs")
-	// ErrUsed is returned for deleting a card that was used: nothing changes, and it can be hidden
-	// instead.
-	ErrUsed = errors.New("catalogue: the card was used")
 )
 
 // NamedCard is a card named in a refusal: its id and name.
@@ -625,39 +622,4 @@ func keepsStock(ctx context.Context, q *db.Queries, before db.LockProductRow, d 
 		}
 	}
 	return nil
-}
-
-// DeleteProduct deletes a card used nowhere; one used in a recipe, a price or stock is refused, to
-// be hidden instead. The values of its fields go with it (#1332). It needs org.catalog.edit and is recorded.
-// See docs/operations/catalog/product.md#changing-a-card.
-func DeleteProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID) error {
-	g, err := s.Can(access.OrgCatalogEdit, access.OrgResource{ID: s.OrgID})
-	if err != nil {
-		return err
-	}
-	op := audit.Operation{Action: ActionDeleteProduct, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
-		Request: map[string]any{"product_id": id}}
-	return audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
-		q := db.New(tx)
-		before, err := lockProduct(ctx, q, s, id)
-		if err != nil {
-			return err
-		}
-		if before.Used {
-			return ErrUsed
-		}
-		if err := dropFieldValues(ctx, q, change, id); err != nil {
-			return err
-		}
-		if err := q.DeleteProduct(ctx, id); err != nil {
-			return fmt.Errorf("catalogue: delete the card: %w", err)
-		}
-		after := fields(Draft{Name: before.Name, CategoryID: before.CategoryID, BaseUnit: before.BaseUnit,
-			Ingredient: before.IsStored, Sold: before.IsSold, Hidden: !before.IsActive,
-			Consumables: before.IsConsumable, Consumable: before.IsConsumable})
-		after["org_id"] = s.OrgID
-		change.Target("products", id)
-		change.Deleted("products", id, after)
-		return nil
-	})
 }

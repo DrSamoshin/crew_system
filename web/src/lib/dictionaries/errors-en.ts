@@ -229,6 +229,8 @@ const sentences: Sentences = {
   supply_price: "A price or a total is zero or more, with up to two decimals.",
   supply_future: "A supply is dated today or earlier.",
   supply_cancelled: "This supply is already cancelled.",
+  supply_card_deleted:
+    "The card of this supply is deleted, so the supply cannot be cancelled: its stock is not moved again.",
   supply_counted:
     "The product was counted since this supply: the count has set the quantity. A wrong price is changed on its batch.",
   stock_before_count: (p, say) =>
@@ -250,6 +252,12 @@ const sentences: Sentences = {
         .join("; "),
     )}. Convert less, or enter the supply or count it first.`,
   conversion_cancelled: "This conversion is already cancelled.",
+  conversion_card_deleted: (p, say) =>
+    `Deleted from the catalogue: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. The conversion cannot be cancelled: the stock of a deleted card is not moved again.`,
   conversion_counted: (p, say) =>
     `Counted since the conversion: ${say.listed(
       (Array.isArray(p.products) ? p.products : [])
@@ -358,6 +366,18 @@ const sentences: Sentences = {
   order_not_open: "This order is no longer open.",
   order_product_twice:
     "A product is on one line of an order: change its quantity instead.",
+  order_card_deleted: (p, say) =>
+    `Deleted from the catalogue: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. The order cannot be cancelled: the stock of a deleted card is not moved again.`,
+  order_refund_card_deleted: (p, say) =>
+    `Deleted from the catalogue: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Nothing of a deleted card comes back into stock: give the money back and mark the goods as lost.`,
   order_counted: (p, say) =>
     `Counted since the order: ${say.listed(
       (Array.isArray(p.products) ? p.products : [])
@@ -407,6 +427,8 @@ const sentences: Sentences = {
   product_category_name: "A category needs a name of 1 to 100 characters.",
   product_category_name_taken:
     "The catalogue already has a category with this name.",
+  product_category_counted:
+    "A count of this category is open, so it cannot be deleted. Apply or delete the count first.",
   product_category_has_products:
     "A card has this category, so it cannot be deleted. Hide it instead.",
   product_field_name: "A field needs a name of 1 to 100 characters.",
@@ -502,8 +524,7 @@ const sentences: Sentences = {
         .map((c) => say.text((c as Record<string, unknown>).name))
         .join("; "),
     )}. Take it off them first.`,
-  product_used:
-    "This card has already been used, so it cannot be deleted. Hide it instead.",
+  product_in_use: "This card is in use now, so it cannot be deleted.",
   recipe_yield:
     "Say how much the recipe makes: more than zero, with up to four decimals.",
   recipe_minutes: "Minutes are zero or more, with up to two decimals.",

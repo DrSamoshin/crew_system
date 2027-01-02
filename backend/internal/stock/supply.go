@@ -343,7 +343,7 @@ func EnterSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 
 // CancelSupply cancels a supply entered by mistake: the quantity leaves at the price it came in at, on
 // the supply's own day, with a supply_cancelled movement naming it. What was used stays used, so the
-// batch may go below zero. A supply is cancelled once, and not once the product was counted since. A
+// batch may go below zero. A supply is cancelled once, and not once the product was counted since or its card deleted (#1392). A
 // cancelled supply is no longer an arrival: the batch's last arrival becomes the one before it. It
 // needs point.stock.edit at the point and is recorded. See
 // docs/operations/supply/supply.md#a-mistake-in-a-supply.
@@ -383,6 +383,9 @@ func CancelSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 			}
 		}
 		p, err := q.StockProduct(ctx, db.StockProductParams{OrgID: s.OrgID, ID: r.ProductID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrSupplyCardDeleted
+		}
 		if err != nil {
 			return fmt.Errorf("stock: find the card: %w", err)
 		}

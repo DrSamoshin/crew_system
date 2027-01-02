@@ -53,10 +53,10 @@ func TestACardInARequestOrAShipment(t *testing.T) {
 			vilnius, london, c.status, owner, c.product.ID, i+1)
 	}
 
-	// Asked is used, so it is hidden and not deleted. (A received shipment is used by its movements.)
+	// Asked is in a request that waits for an answer, so it is hidden and not deleted.
 	for _, p := range []Product{asked} {
-		if err := DeleteProduct(ctx, pool, s, p.ID); !errors.Is(err, ErrUsed) {
-			t.Errorf("deleting %s, used: error %v, want %v", p.Name, err, ErrUsed)
+		if err := DeleteProduct(ctx, pool, s, p.ID, now); !errors.Is(err, ErrInUse) {
+			t.Errorf("deleting %s, in use: error %v, want %v", p.Name, err, ErrInUse)
 		}
 		d := draft(p)
 		d.Hidden = true

@@ -209,8 +209,8 @@ func TestARecipeChangeIsRecorded(t *testing.T) {
 		ActionSaveRecipe, orgID, key); n != 1 {
 		t.Errorf("the change is recorded %d times with its old and new values, want 1", n)
 	}
-	// A card in a recipe is used: it is hidden, not deleted, and keeps its unit.
-	if err := DeleteProduct(ctx, pool, s, cards["Milk"].ID); !errors.Is(err, ErrUsed) {
-		t.Errorf("deleting an input: error %v, want %v", err, ErrUsed)
+	// A card in the recipe of another is in use: it is hidden, not deleted, and keeps its unit.
+	if err := DeleteProduct(ctx, pool, s, cards["Milk"].ID, now); !errors.Is(err, ErrInUse) {
+		t.Errorf("deleting an input: error %v, want %v", err, ErrInUse)
 	}
 }

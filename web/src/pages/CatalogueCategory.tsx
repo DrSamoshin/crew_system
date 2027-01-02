@@ -25,6 +25,7 @@ import { useReorder } from "../lib/reorder";
 import { amountOf } from "./Catalogue";
 import { lineUnder } from "./findByFields";
 import { quantityOf } from "./CatalogueCard";
+import { DeleteCategoryDialog } from "./CatalogueDeleting";
 import {
   AddFieldDialog,
   FieldDialog,
@@ -210,7 +211,7 @@ export function CatalogueCategory({
   );
   const error = order.error ?? (editing ? null : change.error);
 
-  // Hide, or Delete while the category has no products, hidden ones among them.
+  // Hide, or Delete while the category has no products, hidden ones among them; deleted ones do not count.
   const hideButton = (phone: boolean) => {
     const wide = phone && { large: true, className: "flex-1" };
     if (category.hidden) {
@@ -225,7 +226,14 @@ export function CatalogueCategory({
       );
     }
     return category.products === 0 ? (
-      <Button {...wide} variant="danger" onClick={() => setDeleting(true)}>
+      <Button
+        {...wide}
+        variant="danger"
+        onClick={() => {
+          remove.reset();
+          setDeleting(true);
+        }}
+      >
         {t.catalogue.action.delete}
       </Button>
     ) : (
@@ -535,34 +543,14 @@ export function CatalogueCategory({
         />
       )}
       {deleting && (
-        <Modal
-          kind="confirm"
-          title={fill(t.catalogue.deleteTitle, { name: category.name })}
+        <DeleteCategoryDialog
+          orgId={orgId}
+          category={category}
+          error={remove.error}
+          pending={remove.isPending}
+          onDelete={() => remove.mutate()}
           onClose={() => setDeleting(false)}
-          footer={
-            <>
-              <Button onClick={() => setDeleting(false)}>
-                {t.catalogue.cancel}
-              </Button>
-              <Button
-                variant="danger"
-                disabled={remove.isPending}
-                onClick={() => remove.mutate()}
-              >
-                {t.catalogue.action.delete}
-              </Button>
-            </>
-          }
-        >
-          <div className="flex flex-col gap-3">
-            <p className="text-body text-text-secondary">
-              {t.catalogue.deleteText}
-            </p>
-            {remove.error !== null && (
-              <Banner tone="error">{message(remove.error)}</Banner>
-            )}
-          </div>
-        </Modal>
+        />
       )}
     </BlocksPage>
   );

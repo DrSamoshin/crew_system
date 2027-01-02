@@ -2663,8 +2663,12 @@ paths:
       operationId: deleteProductCategory
       summary: Deletes a product category with no cards
       description: >-
-        Needs org.catalog.edit. A category that a card has is refused and stays
-        as it is; it can be hidden instead. It is recorded in the audit log.
+        Needs org.catalog.edit. A category that a card has, a hidden one
+        included, is refused and stays as it is; it can be hidden instead.
+        Deleted cards do not count and are left without a category (#1392). One
+        with an open count at any point is refused too, the counts named; its
+        past counts keep its name. It is recorded in the audit log. See
+        docs/operations/catalog/product-categories.md.
       security:
         - bearer: []
       parameters:
@@ -2684,7 +2688,46 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: A card has the category. Code `product_category_has_products`
+          description: >-
+            `product_category_has_products` — a card has the category;
+            `product_category_counted` — a count of it is not applied, at the
+            points and on the days named in `counts`, each as
+            CategoryOpenCount
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/product-categories/{product_category_id}/open-counts:
+    get:
+      operationId: listCategoryOpenCounts
+      summary: The counts that stop deleting a category
+      description: >-
+        Needs org.catalog.edit. The counts of the category that are not applied,
+        at every point, by the point's name; while there is one the category is
+        not deleted. Asked before the question of deleting (#1392). See
+        docs/web/catalogue.md#a-category.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductCategoryId"
+      responses:
+        "200":
+          description: The open counts; none when none stops it
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CategoryOpenCount"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category in the organisation, no right, or the
+            feature is not released
           content:
             application/json:
               schema:
@@ -3453,11 +3496,16 @@ paths:
           $ref: "#/components/responses/Failure"
     delete:
       operationId: deleteProduct
-      summary: Deletes a card used nowhere
+      summary: Deletes a card for good
       description: >-
-        Needs org.catalog.edit. A card used in a recipe, as its output or an
-        input, in a price or in stock is refused and stays as it is; it can be
-        hidden instead. It is recorded in the audit log.
+        Needs org.catalog.edit and nothing more. A card is deleted whether it
+        was ever used or not, and cannot be brought back; one in use now is
+        refused, every place named at once. Its recipe, limits, values of fields
+        and what goes with it are deleted in the same write, and its prices in
+        force end from each point's today. The history stays as it was; the
+        card is found nowhere else, and its name is free (#1392). It is recorded
+        in the audit log. See
+        docs/operations/catalog/product.md#deleting-a-card.
       security:
         - bearer: []
       parameters:
@@ -3477,7 +3525,45 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: The card was used. Code `product_used`
+          description: >-
+            The card is in use now. Code `product_in_use`, the places in `uses`,
+            each as ProductUse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/products/{product_id}/uses:
+    get:
+      operationId: listProductUses
+      summary: Where a card is in use now
+      description: >-
+        Needs org.catalog.edit. Every place that stops deleting the card, at
+        once; none when it can be deleted. Asked before the question of deleting
+        (#1392). Places are named whatever the reader may open. See
+        docs/operations/catalog/product.md#deleting-a-card and
+        docs/web/catalogue.md#a-card.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductId"
+      responses:
+        "200":
+          description: The places; none when the card can be deleted
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductUse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such card in the organisation, no right, or the
+            feature is not released
           content:
             application/json:
               schema:
@@ -5489,7 +5575,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The order is already cancelled; or something of it was counted since, or what it made is not all available any more, the products named with their ids and names (`products`). Codes: `order_not_open`, `order_counted`, `order_made_gone`
+            The order is already cancelled; or a card of it is deleted, something of it was counted since, or what it made is not all available any more, the products named with their ids and names (`products`). Codes: `order_not_open`, `order_card_deleted`, `order_counted`, `order_made_gone`
           content:
             application/json:
               schema:
@@ -5619,9 +5705,11 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The order is not completed, its shipment is ready or on the way, or
-            another point received it. Codes: `order_not_completed`,
-            `order_shipment_open`, `order_received`
+            The order is not completed, its shipment is ready or on the way,
+            another point received it, or goods of a deleted card are to come
+            back into stock, the cards named (`products`). Codes:
+            `order_not_completed`, `order_shipment_open`, `order_received`,
+            `order_refund_card_deleted`
           content:
             application/json:
               schema:
@@ -6889,7 +6977,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: The order is not completed. Code `order_not_completed`
+          description: >-
+            `order_not_completed` — the order is not completed;
+            `order_refund_card_deleted` — goods of a deleted card are to come
+            back into stock, the cards named in `products`
           content:
             application/json:
               schema:
@@ -7502,10 +7593,11 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The conversion is already cancelled; either product was counted
-            since, named (`products`); or what came in is not all available any
-            more, named with what is available (`products`). Codes:
-            `conversion_cancelled`, `conversion_counted`, `conversion_gone`
+            The conversion is already cancelled; the card of either product is
+            deleted, or it was counted since, named (`products`); or what came
+            in is not all available any more, named with what is available
+            (`products`). Codes: `conversion_cancelled`,
+            `conversion_card_deleted`, `conversion_counted`, `conversion_gone`
           content:
             application/json:
               schema:
@@ -7554,8 +7646,9 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The supply is already cancelled, or the product was counted since.
-            Codes: `supply_cancelled`, `supply_counted`
+            The supply is already cancelled, its card is deleted, or the product
+            was counted since. Codes: `supply_cancelled`, `supply_card_deleted`,
+            `supply_counted`
           content:
             application/json:
               schema:
@@ -13499,6 +13592,86 @@ components:
           type: string
           enum: [g, kg, ml, l, pcs]
           description: The input's base unit, or kg for grams and l for millilitres
+    CategoryOpenCount:
+      type: object
+      description: A count of a category that is not applied
+      required: [id, point_id, point_name, day]
+      properties:
+        id:
+          type: string
+          format: uuid
+        point_id:
+          type: string
+          format: uuid
+        point_name:
+          type: string
+        day:
+          type: string
+          format: date
+          description: The day it is for
+    ProductUse:
+      type: object
+      description: >-
+        A place where a card is in use now, which stops deleting it: stock — a
+        balance at the point, above zero or below; recipe — the recipe of
+        another card, and goes_with — a product it goes with, by id and name;
+        order — an open order; restock — a restocking of the point that is not
+        finished; count — a count that is not applied; request — one that waits
+        for an answer; shipment — one that has not ended; unsettled — a
+        completed order whose shipment was cancelled or not accepted and that
+        still holds some of the card that was not refunded
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum:
+            - stock
+            - recipe
+            - goes_with
+            - order
+            - restock
+            - count
+            - request
+            - shipment
+            - unsettled
+        point_id:
+          type: string
+          format: uuid
+          description: >-
+            Of every kind but recipe and goes_with. Of a request the asked
+            point, of an order and a shipment the sending one
+        point_name:
+          type: string
+        id:
+          type: string
+          format: uuid
+          description: The card, order, count, request or shipment
+        name:
+          type: string
+          description: The card's name, of recipe and goes_with
+        number:
+          type: integer
+          description: The order's number on its day, of order, shipment and unsettled
+        day:
+          type: string
+          format: date
+          description: >-
+            The order's day, of order, shipment and unsettled; the day a count
+            is for; the day a request is needed
+        order_type:
+          type: string
+          enum: [on_site, takeaway, shipment, to_stock]
+          description: Of order, shipment and unsettled
+        customer:
+          type: string
+          enum: [guest, point]
+          description: Of order, request, shipment and unsettled
+        other_point_id:
+          type: string
+          format: uuid
+          description: The point that asked, or that the order or the shipment is for
+        other_point_name:
+          type: string
     EndingPrice:
       type: object
       required: [point_id, point_name, kind]
@@ -13740,10 +13913,10 @@ components:
           type: boolean
         not_cancellable:
           type: string
-          enum: [cancelled, counted, gone]
+          enum: [cancelled, card_deleted, counted, gone]
           description: >-
-            Why it cannot be cancelled now: already cancelled, either product
-            counted since, or what came in is not all available any more;
+            Why it cannot be cancelled now: already cancelled, the card of
+            either product deleted, either counted since, or what came in is not all available any more;
             absent when it can
     ProductStock:
       type: object
@@ -14184,9 +14357,12 @@ components:
         category_id:
           type: string
           format: uuid
-          description: Absent for the whole stock
+          description: Absent for the whole stock and for a deleted category
         category_name:
           type: string
+          description: >-
+            The category's name, of a deleted one the name it had; absent for
+            the whole stock
         counted_on:
           type: string
           format: date
@@ -14198,7 +14374,7 @@ components:
           description: Absent while it is open
         lines:
           type: array
-          description: Every active stored card of its scope, by name
+          description: Every active stored card of its scope, and of an applied one all it counted, by name
           items:
             $ref: "#/components/schemas/CountLine"
         not_counted:
@@ -14315,8 +14491,12 @@ components:
         category_id:
           type: string
           format: uuid
+          description: Absent for the whole stock and for a deleted category
         category_name:
           type: string
+          description: >-
+            The category's name, of a deleted one the name it had; absent for
+            the whole stock
         counted_on:
           type: string
           format: date
@@ -15159,6 +15339,11 @@ components:
             decimals: all of a product kept in stock; absent for any other. It does not
             shrink with refunds: goods come back into stock only up to it, less
             what refunds already brought back
+        card_deleted:
+          type: boolean
+          description: >-
+            Its card is deleted: nothing of the line comes back into stock with
+            a refund; absent when it is not (#1392)
     SaleDelivery:
       type: object
       description: The guest of a delivery, exactly with the type shipment
@@ -15678,6 +15863,11 @@ components:
         total:
           type: string
           description: Of an order to ship for a guest, the line's total, two decimals
+        card_deleted:
+          type: boolean
+          description: >-
+            Its card is deleted: nothing of the line comes back into stock with
+            a refund; absent when it is not (#1392)
     OrderIngredient:
       type: object
       required: [product_id, name, base_unit, leaves, short]
@@ -17848,7 +18038,8 @@ components:
         audit_limit, `costs` (each with id and name) for
         costs_after_closing, `equipment` (each with id and name) for
         equipment_after_closing, `products` (each with id and name) for
-        stock_after_closing, count_price_missing, order_counted, order_made_gone, conversion_counted and
+        stock_after_closing, count_price_missing, order_counted, order_card_deleted, order_refund_card_deleted,
+        order_made_gone, conversion_counted, conversion_card_deleted and
         product_consumable_goes_with, `recipes` (each with id and name) for product_consumable_in_recipes, `products` (each
         with id, name and available) for conversion_available and conversion_gone, `last_day` (YYYY-MM-DD, the day before the
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
@@ -17862,7 +18053,9 @@ components:
         `shipments` (each with id, status and other) for transfers_after_closing,
         `date` (YYYY-MM-DD, the day of the product's last count) for
         stock_before_count, `name` (the value that exists) and `products` (a
-        count) for product_field_option_exists.
+        count) for product_field_option_exists, `uses` (each as ProductUse) for
+        product_in_use, `counts` (each as CategoryOpenCount) for
+        product_category_counted.
       enum:
         - invalid_request
         - sign_in_again
@@ -17990,6 +18183,7 @@ components:
         - supply_future
         - supply_cancelled
         - supply_counted
+        - supply_card_deleted
         - stock_before_count
         - conversion_quantity
         - conversion_unit
@@ -17999,6 +18193,7 @@ components:
         - conversion_available
         - conversion_cancelled
         - conversion_counted
+        - conversion_card_deleted
         - conversion_gone
         - batch_price
         - stock_limits_both
@@ -18037,6 +18232,8 @@ components:
         - order_future
         - order_not_open
         - order_counted
+        - order_card_deleted
+        - order_refund_card_deleted
         - order_made_gone
         - request_no_lines
         - request_quantity
@@ -18081,6 +18278,7 @@ components:
         - product_category_name
         - product_category_name_taken
         - product_category_has_products
+        - product_category_counted
         - product_field_name
         - product_field_name_taken
         - product_field_kind
@@ -18108,7 +18306,7 @@ components:
         - product_consumable_shipped
         - product_consumable_in_recipes
         - product_consumable_goes_with
-        - product_used
+        - product_in_use
         - consumables_order_type
         - consumables_quantity
         - consumables_twice

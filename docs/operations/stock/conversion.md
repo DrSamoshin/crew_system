@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, stock, conversion, packs, coffee]
 sources: []
 related: [_index.md, movements.md, stock-movements.md, balances.md, inventory.md, ../catalog/product.md, ../catalog/products.md, ../catalog/units.md, ../catalog/recipes.md, ../catalog/pricing.md, ../supply/supply.md, ../economics/costs.md, ../access/rights-and-roles.md, ../_todo.md, ../../web/stock.md, ../../web/catalogue.md, ../supply/restocking.md]
-updated: 2026-12-29
+updated: 2027-01-02
 stable: false
 ---
 
@@ -39,8 +39,8 @@ Nothing here is about coffee only: any ingredient is converted into any other.
 - **One into one**: a point, what is taken and how much, what it becomes and how much, a **date — today by default**. Both
   cards are ingredients of the organisation, shown in the catalogue, and differ from each other
 - **How much comes out is filled in by the system** and can be corrected: for a pack from
-  [what is inside it](../catalog/units.md#what-is-inside-a-pack), for two cards with one unit the same quantity. Otherwise it is
-  typed
+  [what is inside it](../catalog/units.md#what-is-inside-a-pack), when that is said in the unit of what it becomes; else, for two cards with one unit, the same quantity. Otherwise it is
+  typed. So 2 boxes of 20 tea bags become 40 bags, and a box bought at 10.00 gives bags at 0.50. Decided 2027-01-02, was: always the same quantity for two cards in pieces
 - **The cost moves whole.** What is taken is priced by the [batches walked](balances.md#deduction-walks-batches-oldest-first), and what
   comes in takes that sum: a pack bought at 80 becomes 1000 g at 80. Coffee for drinks therefore costs what the beans
   poured into it did. An internal price is not carried over

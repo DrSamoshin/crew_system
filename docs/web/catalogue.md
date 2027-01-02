@@ -34,7 +34,7 @@ ingredients and consumables are there too, and Products is a filter in it. Decid
   [where a rate is entered](../operations/economics/point-economics.md#vat)
 - **Add a card**: one form for all of them — name, category, unit — grams, millilitres or pieces — and the marks. **Consumable
   excludes the other two**: choosing it takes them off, and choosing one of them takes it off. Decided 2026-12-30. The recipe and the prices are added on the card. With Pieces
-  chosen and the mark Ingredient it also asks [what is inside one](../operations/catalog/units.md#what-is-inside-a-pack), in grams or millilitres, which may be left
+  chosen and the mark Ingredient it also asks [what is inside one](../operations/catalog/units.md#what-is-inside-a-pack), in grams, millilitres or pieces, which may be left
   empty; it is changed there later, also when the unit is locked, and stands among the card's details, for an ingredient in pieces only:
   after Unit on a desktop, after In stock on a phone, with a dash when it was not said. A drink made for the guest has nothing to open, so
   neither its form nor its card has the field. Decided 2026-12-31

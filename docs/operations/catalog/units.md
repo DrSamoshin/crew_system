@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, catalog, units, precision]
 sources: []
 related: [product-fields.md, _index.md, product.md, recipes.md, pricing.md, ../_todo.md, recipe-lines.md, products.md, ../stock/balances.md, ../stock/stock-balances.md, ../../web/catalogue.md, ../stock/conversion.md]
-updated: 2026-12-30
+updated: 2027-01-02
 stable: false
 ---
 
@@ -29,9 +29,12 @@ member of staff sells one bag, not two hundred and fifty grams.
 
 ## What is inside a pack
 
-A card in pieces may say **what is inside one: 1000 g, 330 ml**. Decided 2026-12-29. It only fills in how much comes out of a
+A card in pieces may say **what is inside one: 1000 g, 330 ml, 20 pieces**. Decided 2026-12-29, pieces 2027-01-02. It only fills in how much comes out of a
 [conversion](../stock/conversion.md), where it can be corrected; stock, prices, recipes and sales stay in pieces. It may be left
 empty and changed at any time: conversions already made do not move.
+
+**Pieces inside a piece** are of another card: a box of tea holds 20 tea bags. The box and the bag are two cards in pieces, the box says 20 pieces, and recipes take the
+bag. Which card is inside is not said: it is chosen when the box is converted.
 
 ## Weight is not volume
 

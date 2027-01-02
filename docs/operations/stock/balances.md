@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, stock, batches, fifo, negative]
 sources: []
 related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md, ../selling/refunds.md, ../catalog/products.md, ../supply/_index.md, stock-balances.md, ../selling/order.md, ../transfers/shipment-and-receipt.md, ../transfers/requests.md, ../../web/stock.md, conversion.md, ../supply/restocking.md, ../economics/point-economics.md]
-updated: 2027-01-01
+updated: 2027-01-02
 stable: false
 ---
 
@@ -65,8 +65,8 @@ A product with [limits](../supply/restocking.md#limits) is low when what is avai
 A barista sells a cappuccino whose milk has not been entered yet. The sale goes through and the
 balance goes below zero: a till cannot turn a guest away over paperwork. The same holds for
 the ingredients of any order. Whoever completes it sees what is short, or taken from a reserve, and completes it all
-the same. Ready goods that are handed over have to be there — see [order](../selling/order.md#completing-an-order) — and so does what is
-[converted](conversion.md#no-more-than-is-available). Decided 2026-12-27.
+the same. So do goods handed over to a guest or [sent to another point](../selling/order.md#completing-an-order). Only what is
+[converted](conversion.md#no-more-than-is-available) has to be there. Decided 2026-12-27, for goods sent to a point 2027-01-02.
 
 Clearing it is a supply or a [count](inventory.md). Negative balances are shown first in the stock, and
 **a negative balance blocks the [month close](../economics/month-close.md)** once it exists.

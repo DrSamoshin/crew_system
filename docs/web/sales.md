@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, sales, orders, refunds, discounts]
 sources: []
 related: [_index.md, stock.md, catalogue.md, organisation.md, costs.md, design.md, languages.md, ../operations/selling/order.md, ../operations/selling/tags.md, ../operations/selling/refunds.md, ../operations/selling/statuses.md, ../operations/discounts/directory.md, ../operations/catalog/consumables.md, ../operations/access/rights-and-roles.md, ../operations/transfers/requests.md, ../operations/points/capabilities.md, ../first-feature.md, design/screens/sales/_index.md, ../operations/transfers/shipment-and-receipt.md, ../operations/selling/order-transactions.md]
-updated: 2027-01-01
+updated: 2027-01-02
 stable: false
 ---
 
@@ -104,8 +104,8 @@ be corrected. Decided 2027-01-01, was: Accept wrote the order at once and it was
 - **Cards, those of a guest and of a point together**: the number, since when, the type — for a point its name — what is in it with quantities, the tags
   and the comment. What has a day shows it. First those without a day and those for today or before, the oldest first; then the later days. A card of an
   earlier day says its date
-- **Complete** on the card, at once and with no question. A delivery and an order for a point then stand in [Shipments](#shipments). For a point it is disabled, with
-  the reason, while [something is missing](../operations/selling/order.md#completing-an-order)
+- **Complete** on the card, at once and with no question. A delivery and an order for a point then stand in [Shipments](#shipments). For a point a product without a recipe
+  that is not all there is named over the button in red, "Missing: peanut paste"; it is a warning, and the button [works all the same](../operations/selling/order.md#completing-an-order). Decided 2027-01-02, was: disabled
 - **The type** is changed on the card between On site and Takeaway; tags and the comment by opening the order
 - **A card for a point opens [the order](#an-order-for-a-point)**, which may still be changed
 
@@ -116,7 +116,7 @@ be corrected. Decided 2027-01-01, was: Accept wrote the order at once and it was
 - **For whom and for which day** at the top, both changed while it is open. Each line: what was asked when it came from a request, and the quantity; a product is added and taken away
 - **Nothing says what is taken from stock and what is made.** Only a product without a recipe that is not all there says so, in red: "4 missing, to buy"
 - **With `prices.view`, what it brings**: the sum at internal prices. What it cost is seen once it is completed
-- **Complete the order** asks nothing more. **Cancel the order** is confirmed; its request then stands among the new again
+- **Complete the order** asks nothing more, and works while something is missing too. **Cancel the order** is confirmed; its request then stands among the new again
 
 ## Shipments
 

@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, selling, order, numbering, payment]
 sources: []
 related: [_index.md, statuses.md, refunds.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../discounts/directory.md, ../customers/identification.md, ../economics/month-close.md, ../_todo.md, ../points/points.md, ../access/authentication.md, orders.md, ../catalog/product-point-prices.md, ../economics/costs.md, ../stock/stock-movements.md, ../transfers/requests.md, ../transfers/shipment-and-receipt.md, ../points/capabilities.md, ../catalog/recipes.md, ../stock/balances.md, ../supply/supply.md, ../transfers/_index.md, ../stock/_index.md, ../../web/stock.md, tags.md, ../catalog/consumables.md, ../../web/sales.md, order-transactions.md]
-updated: 2027-01-01
+updated: 2027-01-02
 stable: false
 ---
 
@@ -56,7 +56,7 @@ A coffee shop asks for 30 croissants and 2 cheesecakes; the workshop has 10 croi
   cancelled — see [a guest pays first](#a-guest-pays-first)
 - **A product without a recipe is never made.** An order to ship may hold more of it than is available: the rest is
   **missing** and has to be bought, and the order is opened all the same. Six bottles of syrup are available and ten were
-  asked for: six are reserved, four are missing. Once they are bought, nothing is missing any more; or the order is changed to
+  asked for: six are reserved, four are missing. It is said as a warning and [blocks nothing](#completing-an-order). Once they are bought, nothing is missing any more; or the order is changed to
   six. Decided 2026-12-28
 
 ## Completing an order
@@ -81,10 +81,13 @@ One act, on one day, the point's day of the act:
 - **It is never completed by itself**, even with everything in stock: until then somebody may still change it
 - **Made fewer than hoped**: the order is changed to what there is, then completed. **Made more**: the rest is an order to
   stock of its own, and the next order takes it from there
-- **An order for another point is not completed while a product without a recipe is [missing](#an-open-order)**: goods that do not exist cannot be sent
-- **A guest's order is completed whatever the stock says**, and the balance goes [below zero](../stock/balances.md): the guest has
-  paid, and the croissant in their hand exists even when its supply was not entered. The till says nothing about it. Decided
-  2026-12-30
+- **An order is completed whatever the stock says**, a guest's and one for another point alike, and the balance goes [below zero](../stock/balances.md#a-shortage-warns-and-never-blocks-making-or-selling):
+  what is in the hand exists even when its supply was not entered. Decided 2026-12-30 for guests, 2027-01-02 for points, was: an order
+  for a point waited while a product without a recipe was missing
+- **For another point a product without a recipe leaves whole**, the [missing](#an-open-order) part too: 1 kg of peanut paste with none in stock leaves −1 kg, at a price of zero if
+  the point never had it, until [the first supply gives it its price](../stock/balances.md#cost-is-zero-only-before-the-first-arrival). The shipment holds the full quantity, and a point
+  that gets less [accepts less](../transfers/shipment-and-receipt.md)
+- **The till says nothing about a shortage; an order for a point names what is missing**, as a warning beside Complete
 - **Lines are worked through in their order**, so dough made in the first line can go into croissants of the second
 - **What leaves stock is shown at the price of each ingredient**: of its supply, or the internal price of what the point
   prepared itself — see [pricing](../catalog/pricing.md#what-an-ingredient-costs-in-a-calculation)

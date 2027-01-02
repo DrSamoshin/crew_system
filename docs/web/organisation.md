@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, points, settings, roles]
 sources: []
 related: [../operations/staff/pay-taxes.md, ../operations/economics/costs.md, costs.md, _index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md, ../operations/points/capabilities.md, sales.md, ../operations/discounts/directory.md, ../operations/selling/tags.md, economics.md]
-updated: 2026-12-31
+updated: 2027-01-02
 stable: false
 ---
 
@@ -84,6 +84,8 @@ Deactivating an organisation is not here: the platform does it — see [platform
     offered: an organisation role gets organisation and point features — a `point.*` right in it
     reaches every point — and a point role gets point features only. A right the editor does not hold is shown disabled with a note: a role is assembled only
     from rights its author holds
+  - **Under the name of every right stands what it is about**, in a role of either level — see [the texts](#what-a-right-says-of-itself). Decided 2027-01-02, was:
+    only in a role of a point
   - **Default pay** — a choice of Salary, Hourly rate, Rate per shift or No pay, one of them (rate per shift added 2026-12-20); No pay is for a role that only gives access, such as Owner or an outside accountant, and its shifts cost nothing — with a note that it is the default
     for new assignments and changes nobody's current pay
   - **Changing rights warns** how many employees hold the role and that the new rights apply to them
@@ -93,6 +95,41 @@ Deactivating an organisation is not here: the platform does it — see [platform
   - **A role with a history is archived**: it is no longer offered when roles are given, and the
     assignments it has run on to their end. It cannot be deleted, because past assignments and payroll
     refer to it. The list shows archived roles alone with [Show only archived](design.md#patterns)
+
+### What a right says of itself
+
+The text says what the right is about; what None, View and Edit mean is clear from their names. Rights of a point have the same text in a role of a point and in
+a role of the organisation. The mock-ups of a role of the organisation were drawn before it and show none. A new right comes with its name and its text in both languages. Decided 2027-01-02.
+
+**Rights of the organisation**
+
+| Right | Name | Text | In Russian |
+|---|---|---|---|
+| `org.points` | Points | The list of points, their addresses and hours | **Точки** — Список точек, их адреса и часы работы |
+| `org.settings` | Settings | The name and settings of the organisation, taxes and the vacation norm | **Настройки** — Название и настройки организации, налоги и норма отпуска |
+| `org.roles` | Roles | Roles, their rights and default pay | **Роли** — Роли, их права и оплата по умолчанию |
+| `org.staff` | Employees | All employees, their roles and invitations, without amounts | **Сотрудники** — Все сотрудники, их роли и приглашения, без сумм |
+| `org.absences` | Absences | Vacations and sick leaves of employees, without amounts | **Отсутствия** — Отпуска и больничные сотрудников, без сумм |
+| `org.events` | Events | Events and their participants | **События** — События и их участники |
+| `org.payroll` | Payroll | Pay and rates of all employees | **Зарплата** — Зарплата и ставки всех сотрудников |
+| `org.costs` | Costs | Shared costs, categories and equipment of the organisation | **Расходы** — Общие расходы, категории и оборудование организации |
+| `org.claude` | Claude | Claude reads what the role sees in the organisation | **Claude** — Claude читает то, что роль видит в организации |
+| `org.catalog` | Catalogue | Products, categories and recipes | **Каталог** — Товары, категории и рецепты |
+
+**Rights of a point**
+
+| Right | Name | Text | In Russian |
+|---|---|---|---|
+| `point.staff` | Employees | Employees and their roles at the point | **Сотрудники** — Сотрудники и их роли на точке |
+| `point.shifts` | Shifts | The point's schedule | **Смены** — Расписание точки |
+| `point.payroll` | Payroll | Pay and labour of the point | **Зарплата** — Зарплата и оплата труда точки |
+| `point.costs` | Costs | Costs and equipment of the point | **Расходы** — Расходы и оборудование точки |
+| `point.claude` | Claude | Claude reads what the role sees at the point | **Claude** — Claude читает то, что роль видит на точке |
+| `point.stock` | Stock | Balances, supplies, orders to stock and receiving | **Склад** — Остатки, поставки, заказы на склад и приёмка |
+| `point.sales` | Sales | Requests to the point, orders, payment, shipments and refunds | **Продажи** — Заявки к точке, заказы, оплата, отгрузки и возвраты |
+| `point.purchasing` | Purchasing | Restock requests of the point, deciding them and setting limits | **Закупки** — Заявки точки на пополнение, решения по ним и лимиты |
+| `point.inventory` | Counts | Counting the stock of the point and applying the count | **Пересчёты** — Пересчёт склада точки и его применение |
+| `point.prices` | Prices | Costs, internal and external prices of the point | **Цены** — Себестоимость, внутренние и внешние цены точки |
 
 ## Mock-ups
 

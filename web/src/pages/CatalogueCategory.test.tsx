@@ -69,7 +69,14 @@ const card = {
         { field_id: "f2", values: [], number: "1900.0000", unit: "m" },
       ],
     },
-    { id: "p2", name: "Espresso", base_unit: "pcs", fields: [] },
+    {
+      id: "p2",
+      name: "Espresso",
+      base_unit: "pcs",
+      content_quantity: "20.0000",
+      content_unit: "pcs",
+      fields: [],
+    },
   ],
 };
 
@@ -206,7 +213,7 @@ test("the card: the fields in their order and the products with the first of the
   ]);
   expect(cells(products)).toEqual([
     ["BlendBrazil, Kenya · 1900 m", "250 g", "21 pcs", ""],
-    ["EspressoBeans", "—", "—", ""],
+    ["EspressoBeans", "20 pcs", "—", ""],
   ]);
   await scrollsInBlock(fields);
   await scrollsInBlock(products);

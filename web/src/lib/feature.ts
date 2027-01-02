@@ -232,7 +232,7 @@ export const SHIPMENTS = true;
 // Replaced by Profit (month_economics) in #1317; nothing reads the flag since.
 export const INGREDIENTS_REPORT = true;
 
-// pack_contents: a card in pieces may say what is inside one piece — 1000 g, 330 ml — or leave it
+// pack_contents: a card in pieces may say what is inside one piece — 1000 g, 330 ml, 20 pieces — or leave it
 // empty; it is set when the card is added and changed on the card at any time, also when its unit
 // is locked, and only fills in how much comes out of a conversion. Story #985.
 // Declared false 2026-12-29 (#987); released 2026-12-29 (#991).

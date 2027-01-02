@@ -63,7 +63,7 @@ func TestAConversionIsPreviewed(t *testing.T) {
 	if got := preview(s, PreviewDraft{FromProductID: coffee, FromQuantity: "0.5", FromUnit: "kg", ToProductID: flour}); got.ComesOut != "500.0000" {
 		t.Errorf("one unit = %+v", got)
 	}
-	// A pack into a card in pieces has one unit: the same quantity. Grams into pieces: nothing is suggested.
+	// A pack that says grams into a card in pieces has one unit: the same quantity. Grams into pieces: nothing is suggested.
 	if got := preview(s, PreviewDraft{FromProductID: pack, FromQuantity: "2", FromUnit: "pcs", ToProductID: croissant}); got.ComesOut != "2.0000" {
 		t.Errorf("pieces into pieces = %+v", got)
 	}
@@ -97,5 +97,74 @@ func TestAConversionIsPreviewed(t *testing.T) {
 	// Nothing was written.
 	if n := countRows(t, pool, `SELECT count(*) FROM stock_movements WHERE type IN ('converted_out', 'converted_in')`); n != 0 {
 		t.Errorf("%d conversion movements were written", n)
+	}
+}
+
+// A box that says pieces gives them when it is converted into a card in pieces (#1402): 2 boxes of 20 tea
+// bags are 40 bags, and the cost moves whole. A box that says nothing, or says millilitres, gives the
+// same quantity.
+func TestABoxOfPiecesIsPreviewedAndConverted(t *testing.T) {
+	pool := fixture(t)
+	coffeeCards(t, pool)
+	ctx := context.Background()
+	point := uuid(t, mira)
+	box, bag, coffee := productID(t, pool, "Kenya pack"), productID(t, pool, "Croissant"), productID(t, pool, "Coffee main")
+	r := roaster(t, pool)
+	says := func(quantity, unit any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE products SET content_quantity = $2::text::numeric, content_unit = $3
+			WHERE id = $1`, box, quantity, unit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := EnterSupply(ctx, pool, r, point, SupplyDraft{ProductID: box, Quantity: "3", Unit: "pcs", Price: "10"},
+		now); err != nil {
+		t.Fatal(err)
+	}
+	preview := func(d PreviewDraft) ConversionPreview {
+		t.Helper()
+		got, err := PreviewConversion(ctx, pool, r, point, d, now.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	two := PreviewDraft{FromProductID: box, FromQuantity: "2", FromUnit: "pcs", ToProductID: bag}
+	says(nil, nil)
+	if got := preview(two); got.ComesOut != "2.0000" {
+		t.Errorf("a box that says nothing = %+v", got)
+	}
+	says("330", "ml")
+	if got := preview(two); got.ComesOut != "2.0000" {
+		t.Errorf("a box that says millilitres = %+v", got)
+	}
+	says("20", "pcs")
+	if got := preview(two); got.ComesOut != "40.0000" || got.Amount != "20.0000" || got.Price != "0.5000" {
+		t.Errorf("2 boxes of 20 = %+v", got)
+	}
+	// Corrected by hand: one bag was torn.
+	corrected := two
+	corrected.ToQuantity, corrected.ToUnit = "39", "pcs"
+	if got := preview(corrected); got.ComesOut != "40.0000" || got.Price != "0.5128" {
+		t.Errorf("corrected = %+v", got)
+	}
+	// Into grams nothing fits: it is typed.
+	if got := preview(PreviewDraft{FromProductID: box, FromQuantity: "2", FromUnit: "pcs", ToProductID: coffee}); got.ComesOut != "" {
+		t.Errorf("pieces inside into grams = %+v", got)
+	}
+	// A box at 10.00 gives 20 bags at 0.50, and they stay so when what is inside is changed.
+	if _, err := Convert(ctx, pool, r, point, ConversionDraft{FromProductID: box, FromQuantity: "1", FromUnit: "pcs",
+		ToProductID: bag, ToQuantity: "20", ToUnit: "pcs"}, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for _, inside := range []string{"20", "25"} {
+		says(inside, "pcs")
+		if got := stockOf(t, pool, point, bag); got != "0.500000×20.0000" {
+			t.Errorf("with %s inside the bags = %s, want 20 at 0.50", inside, got)
+		}
+		if n := countRows(t, pool, `SELECT count(*) FROM stock_movements WHERE type = 'converted_in' AND quantity = 20
+			AND amount = 10`); n != 1 {
+			t.Errorf("with %s inside %d arrivals of 20 bags at 10.00, want 1", inside, n)
+		}
 	}
 }

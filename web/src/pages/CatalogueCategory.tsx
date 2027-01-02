@@ -22,7 +22,6 @@ import { fill, useLocale, useT } from "../lib/language";
 import { backToList } from "../lib/listView";
 import { useAccess } from "../lib/queries";
 import { useReorder } from "../lib/reorder";
-import { amountOf } from "./Catalogue";
 import { lineUnder } from "./findByFields";
 import { quantityOf } from "./CatalogueCard";
 import {
@@ -275,7 +274,7 @@ export function CatalogueCategory({
   const inside = (p: CategoryProduct) =>
     p.content_quantity === undefined || p.content_unit === undefined
       ? "—"
-      : amountOf(p.content_quantity, p.content_unit, t, locale);
+      : quantityOf(p.content_quantity, p.content_unit, t, locale);
   const inStock = (p: CategoryProduct) =>
     p.on_hand === undefined
       ? "—"

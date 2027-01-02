@@ -248,6 +248,14 @@ FROM stock_balances b
 WHERE b.point_id = @point_id AND b.product_id = @product_id
 ORDER BY created_at, id;
 
+-- name: BatchPricesOf :many
+-- The batches of each of the products at a point, oldest first: the quantity and its prices.
+SELECT product_id, unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price,
+       quantity::text AS quantity
+FROM stock_balances
+WHERE point_id = @point_id AND product_id = ANY(@ids::uuid[])
+ORDER BY product_id, created_at, id;
+
 -- name: ProductMovements :many
 -- A product's movements at a point, newest first in the order they were entered, with who made each,
 -- its document, and the cancellation of a supply.

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -295,5 +296,182 @@ func TestOrdersForPointsAreReadTogether(t *testing.T) {
 		if c.byName[name] != 0 {
 			t.Errorf("%s was asked %d times for open orders", name, c.byName[name])
 		}
+	}
+}
+
+// The orders of Stock are read together too (#1398): those to stock and those to ship, in every status, with and
+// without prices. See docs/web/stock.md#orders.
+func TestTheOrdersOfAPointAreReadTogether(t *testing.T) {
+	pool := fixture(t)
+	plain := context.Background()
+	ctx := WithOrderReserve(plain)
+	dough, bun, sugar := bakery(t, pool)
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit", "point.prices.view")
+	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.stock.view")
+	point, other := uuid(t, mira), uuid(t, soho)
+	flour, croissant := productID(t, pool, "flour"), productID(t, pool, "Croissant")
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(plain, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`UPDATE points SET orders_shipment = true WHERE id = $1`, mira)
+	exec(`INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), p.id, $1, 'external', 2.60, '2026-01-01', now(), now()
+		FROM products p WHERE p.name IN ('Croissant', 'Bun')`, mira)
+	for product, quantity := range map[pgtype.UUID]string{flour: "50000", dough: "50000", sugar: "50000",
+		croissant: "40", bun: "40"} {
+		if _, err := Put(plain, db.New(pool), Move{PointID: point, ProductID: product, Type: MoveSupply,
+			Day: day("2026-12-26")}, dec(quantity), dec("0.002"), nil, now.Add(-time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	must := func(o Order, err error) Order {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	// Of a product one order of each kind: to stock completed, cancelled after that, cancelled while open and open;
+	// to ship completed and refunded in part, cancelled, for a guest, and for a point one from a request that takes
+	// more than is there.
+	type set struct{ made, undone, sent, asked pgtype.UUID }
+	write := func(product pgtype.UUID) set {
+		t.Helper()
+		ten := []OrderLineDraft{{ProductID: product, Quantity: "10", Unit: "pcs"},
+			{ProductID: dough, Quantity: "1", Unit: "kg"}}
+		ship := func(quantity string, complete bool) Order {
+			t.Helper()
+			return must(OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: other,
+				NeededOn: day("2026-12-29"), Complete: complete,
+				Lines: []ShipLineDraft{{ProductID: product, Quantity: quantity, Unit: "pcs"}}}, now))
+		}
+		var out set
+		out.undone = must(OpenCompletedOrder(ctx, pool, s, point, ten, ten, nil, now)).ID
+		must(CancelOrder(ctx, pool, s, point, out.undone, true, now))
+		out.made = must(OpenCompletedOrder(ctx, pool, s, point, ten, ten, nil, now)).ID
+		must(CancelOrder(ctx, pool, s, point, must(OpenOrder(ctx, pool, s, point, ten, nil, now)).ID, true, now))
+		must(OpenOrder(ctx, pool, s, point, ten, nil, now))
+
+		sent := ship("20", true)
+		out.sent = sent.ID
+		if _, err := CancelShipment(ctx, pool, s, point, sent.ShipmentID, now); err != nil {
+			t.Fatal(err)
+		}
+		must(RefundOrder(ctx, pool, s, point, sent.ID, RefundDraft{Lines: []RefundLineDraft{{ProductID: product,
+			Quantity: "5", Unit: "pcs"}}}, now))
+		must(CancelOrder(ctx, pool, s, point, ship("1", false).ID, true, now))
+		must(OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{Guest: &Guest{Name: "Ana", Phone: "+370600",
+			Address: "Mira 1", DeliveryPrice: "3.50"}, NeededOn: day("2026-12-29"),
+			Lines: []ShipLineDraft{{ProductID: product, Quantity: "2", Unit: "pcs"}}}, now))
+		out.asked = must(OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: other,
+			NeededOn: day("2026-12-29"), Lines: []ShipLineDraft{{ProductID: product, Quantity: "60", Unit: "pcs"},
+				{ProductID: flour, Quantity: "1", Unit: "kg"}}}, now)).ID
+		exec(`WITH r AS (INSERT INTO requests (id, point_id, customer, customer_point_id, needed_on,
+				status, created_by, created_at, updated_at)
+				VALUES (gen_random_uuid(), $1, 'point', $2, '2026-12-29', 'accepted', $3, now(), now()) RETURNING id),
+			l AS (INSERT INTO request_lines (id, request_id, product_id, quantity, created_at, updated_at)
+				SELECT gen_random_uuid(), r.id, $4, 70, now(), now() FROM r)
+			UPDATE orders SET request_id = r.id FROM r WHERE orders.id = $5`, point, other, keeper, product, out.asked)
+		return out
+	}
+
+	type filter struct{ status, kind string }
+	filters := []filter{{}, {status: OrderOpen}, {status: OrderCompleted}, {status: OrderCancelled},
+		{kind: OrderTypeToStock}, {kind: OrderTypeShipment}}
+	subjects := map[string]*access.Subject{"with prices": s, "without prices": reader}
+	read := func(who *access.Subject, f filter) ([]OrderSummary, int) {
+		t.Helper()
+		c := &countedDB{DBTX: pool, byName: map[string]int{}}
+		list, err := Orders(ctx, c, who, point, f.status, f.kind, true, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list, c.total
+	}
+	type asked struct {
+		who string
+		filter
+	}
+	first := write(croissant)
+	few, length := map[asked]int{}, map[asked]int{}
+	for who, subject := range subjects {
+		for _, f := range filters {
+			list, n := read(subject, f)
+			few[asked{who, f}], length[asked{who, f}] = n, len(list)
+		}
+	}
+	second := write(bun)
+	for who, subject := range subjects {
+		for _, f := range filters {
+			list, many := read(subject, f)
+			k := asked{who, f}
+			if length[k] == 0 || len(list) != 2*length[k] {
+				t.Errorf("%s %+v: %d orders, then %d", who, f, length[k], len(list))
+			}
+			if many != few[k] {
+				t.Errorf("%s %+v: %d queries for %d orders, %d for %d", who, f, few[k], length[k], many, len(list))
+			}
+		}
+	}
+
+	// Each says what it says when it is read alone.
+	byID := map[string]map[pgtype.UUID]OrderSummary{}
+	for who, subject := range subjects {
+		byID[who] = map[pgtype.UUID]OrderSummary{}
+		list, _ := read(subject, filter{})
+		for _, o := range list {
+			byID[who][o.ID] = o
+			alone := must(ReadOrder(ctx, pool, subject, point, o.ID, nil, true, now))
+			cost := ""
+			if o.Status == OrderCompleted {
+				cost = alone.Cost
+			}
+			if o.Number != alone.Number || o.Status != alone.Status || o.Type != alone.Type || o.Customer != alone.Customer ||
+				o.CreatedByName != alone.CreatedByName || o.CancelledByName != alone.CancelledByName ||
+				o.MaterialCost != cost || o.Brings != alone.Brings || o.Refunded != alone.Refunded {
+				t.Errorf("%s: in the list %+v, alone %+v", who, o, alone)
+			}
+			if o.Type == OrderTypeToStock && !reflect.DeepEqual(o.CancelledAt, alone.CancelledAt) {
+				t.Errorf("%s: cancelled at %v, alone %v", who, o.CancelledAt, alone.CancelledAt)
+			}
+			if len(o.Lines) == 0 || len(o.Lines) != len(alone.Lines) {
+				t.Fatalf("%s: lines %+v, alone %+v", who, o.Lines, alone.Lines)
+			}
+			for i, got := range o.Lines {
+				want := alone.Lines[i]
+				if got.ProductID != want.ProductID || got.Name != want.Name || got.Planned != want.Planned ||
+					got.Made != want.Made || got.Asked != want.Asked {
+					t.Errorf("%s: the line %+v, alone %+v", who, got, want)
+				}
+			}
+		}
+	}
+	for _, of := range []set{first, second} {
+		priced, unpriced := byID["with prices"], byID["without prices"]
+		if got := priced[of.made]; got.MaterialCost == "" || got.MaterialCost == "0.00" || len(got.Lines) != 2 ||
+			got.Lines[0].Made != "10.0000" || got.Lines[1].Made != "1000.0000" {
+			t.Errorf("the completed one = %+v", got)
+		}
+		if got := priced[of.undone]; got.CancelledByName != "Tomas" || got.CancelledAt == nil || got.MaterialCost != "" {
+			t.Errorf("the cancelled one = %+v", got)
+		}
+		if got := priced[of.sent]; got.Refunded != RefundedPartly || got.Lines[0].Planned != "15.0000" || got.MaterialCost == "" {
+			t.Errorf("the one sent = %+v", got)
+		}
+		if got := priced[of.asked]; got.Brings == "" || got.Lines[0].Asked != "70.0000" {
+			t.Errorf("the one asked for = %+v", got)
+		}
+		for _, id := range []pgtype.UUID{of.made, of.sent, of.asked} {
+			if got := unpriced[id]; got.MaterialCost != "" || got.Brings != "" {
+				t.Errorf("without prices = %+v", got)
+			}
+		}
+	}
+	// Ten croissants took a kilogram of flour at 0.002 a gram, a kilogram of dough another.
+	if got := byID["with prices"][first.made].MaterialCost; got != "4.00" {
+		t.Errorf("ten croissants and the dough came in at %s, want 4.00", got)
 	}
 }

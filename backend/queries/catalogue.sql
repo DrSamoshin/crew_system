@@ -412,11 +412,11 @@ GROUP BY p.id, p.name, c.name, p.is_active
 ORDER BY LOWER(p.name), p.id;
 
 -- name: RecipeTree :many
--- Every line of the card's recipe and of the recipes of its inputs, at any depth: the output with how
+-- Every line of the cards' recipes and of the recipes of their inputs, at any depth: the output with how
 -- much its recipe makes and the minutes it takes, the input with its name and unit, and the quantity
 -- for the whole yield.
 WITH RECURSIVE tree (product_id) AS (
-    SELECT @product_id::uuid
+    SELECT unnest(@ids::uuid[])
     UNION
     SELECT l.input_product_id FROM recipe_lines l JOIN tree t ON l.product_id = t.product_id
 )

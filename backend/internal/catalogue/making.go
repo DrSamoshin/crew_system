@@ -29,15 +29,9 @@ type MakingLine struct {
 // point on its day.
 func MakingAt(ctx context.Context, q *db.Queries, cards []pgtype.UUID, pointID pgtype.UUID,
 	day pgtype.Date) (*Making, error) {
-	recipes := map[pgtype.UUID]*node{}
-	for _, id := range cards {
-		tree, err := loadRecipes(ctx, q, id)
-		if err != nil {
-			return nil, err
-		}
-		for k, v := range tree {
-			recipes[k] = v
-		}
+	recipes, err := loadRecipes(ctx, q, cards)
+	if err != nil {
+		return nil, err
 	}
 	c, err := pricesOf(ctx, q, recipes, cards, pointID, day)
 	if err != nil {

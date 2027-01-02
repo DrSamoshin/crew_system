@@ -374,9 +374,9 @@ func parse(s string) (decimal.Decimal, error) {
 	return d, nil
 }
 
-// loadRecipes reads the recipes reachable from a card.
-func loadRecipes(ctx context.Context, q *db.Queries, id pgtype.UUID) (map[pgtype.UUID]*node, error) {
-	rows, err := q.RecipeTree(ctx, id)
+// loadRecipes reads the recipes reachable from the cards, in one query.
+func loadRecipes(ctx context.Context, q *db.Queries, ids []pgtype.UUID) (map[pgtype.UUID]*node, error) {
+	rows, err := q.RecipeTree(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("catalogue: read the recipes: %w", err)
 	}
@@ -627,7 +627,7 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 		}
 	}
 
-	recipes, err := loadRecipes(ctx, q, id)
+	recipes, err := loadRecipes(ctx, q, []pgtype.UUID{id})
 	if err != nil {
 		return Card{}, err
 	}

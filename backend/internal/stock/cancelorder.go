@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
 
@@ -364,15 +363,25 @@ func cancelCompleted(ctx context.Context, q *db.Queries, s *access.Subject, chan
 	return change.Updated("orders", o.ID, audit.Fields{"status": OrderCompleted}, audit.Fields{"status": OrderCancelled})
 }
 
-// cancellation reads when a completed order was cancelled and by whom; ok is false for one cancelled
-// while open, which moved nothing.
-func cancellation(ctx context.Context, q *db.Queries, orderID pgtype.UUID) (time.Time, string, bool, error) {
-	c, err := q.OrderCancellation(ctx, orderID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return time.Time{}, "", false, nil
+// cancellation is when a completed order was cancelled and by whom.
+type cancellation struct {
+	at time.Time
+	by string
+}
+
+// cancellationsOf reads when each of the orders was cancelled and by whom; one cancelled while open, which
+// moved nothing, is not among them.
+func cancellationsOf(ctx context.Context, q *db.Queries, ids []pgtype.UUID) (map[pgtype.UUID]cancellation, error) {
+	out := map[pgtype.UUID]cancellation{}
+	if len(ids) == 0 {
+		return out, nil
 	}
+	rows, err := q.OrderCancellations(ctx, ids)
 	if err != nil {
-		return time.Time{}, "", false, fmt.Errorf("stock: read the cancellation: %w", err)
+		return nil, fmt.Errorf("stock: read the cancellations: %w", err)
 	}
-	return c.CreatedAt.Time, c.CancelledByName, true, nil
+	for _, r := range rows {
+		out[r.OrderID] = cancellation{at: r.CreatedAt.Time, by: r.CancelledByName}
+	}
+	return out, nil
 }

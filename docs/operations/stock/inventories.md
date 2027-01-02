@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, stock, inventory]
 sources: []
 related: [_index.md, inventory.md, stock-movements.md, ../catalog/product-categories.md, ../points/points.md, ../schema.md]
-updated: 2026-12-27
+updated: 2027-01-02
 stable: false
 ---
 
@@ -18,7 +18,8 @@ A count of a point's stock. See [inventory](inventory.md).
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |
 | `point_id` | `UUID NOT NULL REFERENCES points(id)` | |
-| `category_id` | `UUID REFERENCES product_categories(id)` | Null — the whole stock |
+| `category_id` | `UUID REFERENCES product_categories(id)` | Null — the whole stock, or a deleted category when `category_name` is set |
+| `category_name` | `VARCHAR(100)` | Null while the category exists; the name it had when it was [deleted](../catalog/product-categories.md) |
 | `counted_on` | `DATE NOT NULL` | The point's day the count is for |
 | `created_by` | `UUID NOT NULL REFERENCES users(id)` | |
 | `applied_by` | `UUID REFERENCES users(id)` | |
@@ -26,6 +27,8 @@ A count of a point's stock. See [inventory](inventory.md).
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
+- **A deleted category leaves its name on its counts**: `category_name` is written and `category_id` emptied in the write that deletes it, so a count of it is never
+  read as one of the whole stock. `CHECK (category_id IS NULL OR category_name IS NULL)`, and an open count has no `category_name`. Decided 2027-01-02
 - One open count per point: `UNIQUE (point_id) WHERE applied_at IS NULL`
 - `counted_on` is not later than the point's today, and not before the last applied count of a product in
   it

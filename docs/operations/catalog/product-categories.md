@@ -28,3 +28,5 @@ A flat list per organisation — milk, coffee, cups. See
   name is shown as entered, one with cards is hidden and not deleted, an empty one is deleted
 - **[Deleted cards](product.md#deleting-a-card) do not count.** With the category deleted, they are left without one, in the same write; a
   guest's order holds the name of the category of its own, and what reads the category from such a card shows none. Decided 2027-01-02
+- **Its past counts keep its name** — see [inventories](../stock/inventories.md#inventories). While a count of it is open at any point it is not deleted, and the refusal names the
+  count: the point and the day. Decided 2027-01-02

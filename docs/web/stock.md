@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, stock, supply, requests, orders, shipments, delivery]
 sources: []
 related: [_index.md, catalogue.md, costs.md, design.md, languages.md, ../operations/stock/_index.md, ../operations/stock/balances.md, ../operations/stock/inventory.md, ../operations/supply/supply.md, ../operations/selling/order.md, ../operations/transfers/_index.md, ../operations/transfers/requests.md, ../operations/transfers/shipment-and-receipt.md, ../operations/access/rights-and-roles.md, design/screens/stock/_index.md, ../first-feature.md, ../operations/stock/conversion.md, ../operations/supply/restocking.md, sales.md]
-updated: 2027-01-01
+updated: 2027-01-02
 stable: false
 ---
 
@@ -151,7 +151,7 @@ All points where the reader holds `purchasing`, without the choice of a point; a
 
 `/orgs/{org_id}/points/{point_id}/counts`
 
-The list: day, the whole stock or a category, who, how many products were counted, the sum of the difference or
+The list: day, the whole stock or a category — a deleted one by the name it had — who, how many products were counted, the sum of the difference or
 "Opening stock" of an applied one, open or applied. An open one shows no sum in the list: half a count says nothing. A count says when the point was last counted. **"Of how many" is shown only
 while a count is open**, "9 of 10": an applied one says how many were counted and nothing else, since the catalogue has
 changed since. Decided 2026-12-27.

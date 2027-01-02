@@ -123,7 +123,7 @@ One look here and in [Balances](stock.md#balances); the rules are in [product-fi
 `/orgs/{org_id}/catalogue/categories/{category_id}`, opened from the tab Categories, and the link over the title leads back there. What the fields are is in
 [product-fields](../operations/catalog/product-fields.md).
 
-- **The title** with Rename in Edit, and Hide; Delete in place of Hide while it has no products
+- **The title** with Rename in Edit, and Hide; Delete in place of Hide while it has no products. While [a count of it is open](../operations/catalog/product-categories.md) the dialog says where and has no Delete
 - **Fields**: name, kind, the values entered so far, in how many of the category's products it is filled in, and the other categories that have it. Rows are dragged into
   another order. **Add a field** opens a window: above, the fields of the organisation that this category has not, each with
   its kind, the categories that have it and Add; below, a new one: name, kind, and the unit for a number

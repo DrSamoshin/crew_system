@@ -411,7 +411,8 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
       {phone && edit && <PinnedAction>{newOrder}</PinnedAction>}
       {edit && params.has("new") && (
         <SalesNewOrder
-          key={point.id}
+          // A key of its own: the tab under the window is its sibling and has the point's (#1384).
+          key={`new ${point.id}`}
           orgId={orgId}
           point={point}
           onClose={closeNew}

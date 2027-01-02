@@ -246,6 +246,11 @@ test("the day and the point are changed at the top; a product is added and anoth
   );
   // Complete waits until the change is saved.
   screen.getByText("Save the changes first");
+  for (const b of screen.getAllByRole("button", {
+    name: "Complete the order",
+  })) {
+    expect(b.hasAttribute("disabled")).toBe(true);
+  }
   await waitFor(() =>
     expect(
       screen
@@ -271,7 +276,7 @@ test("the day and the point are changed at the top; a product is added and anoth
   );
 });
 
-test("what is missing is said in red and Complete waits for it", async () => {
+test("what is missing is said in red beside the button, and Complete works all the same", async () => {
   stub({
     ...open,
     lines: [
@@ -284,16 +289,25 @@ test("what is missing is said in red and Complete waits for it", async () => {
       },
     ],
   });
+  const post = vi.spyOn(client, "POST").mockResolvedValue(ok());
   renderAt(page, { sales: true });
-  await screen.findByText("Missing: Box");
+  // Beside the button of a desktop and over the pinned one of a phone.
+  expect(await screen.findAllByText("Missing: Box")).toHaveLength(2);
   expect(screen.getAllByText("4 pcs missing, to buy").length).toBeGreaterThan(
     0,
   );
-  for (const b of screen.getAllByRole("button", {
-    name: "Complete the order",
-  })) {
-    expect(b.hasAttribute("disabled")).toBe(true);
+  const buttons = screen.getAllByRole("button", { name: "Complete the order" });
+  for (const b of buttons) {
+    expect(b.hasAttribute("disabled")).toBe(false);
   }
+  fireEvent.click(buttons[0] as HTMLElement);
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/complete",
+      { params: { path }, body: {} },
+    ),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test("Complete the order asks nothing more and goes back to In progress", async () => {

@@ -208,20 +208,30 @@ func TestAnOrderForAPointOpenedAndCompleted(t *testing.T) {
 	}
 	d := ShipOrderDraft{CustomerPointID: uuid(t, soho), NeededOn: day("2026-12-27"), Complete: true,
 		Lines: []ShipLineDraft{{ProductID: flour, Quantity: "1", Unit: "kg"}}}
-	// Flour has no recipe and there is none: it is missing, and no order is left behind.
-	if _, err := OpenShipmentOrder(ctx, pool, seller, point, d, now); !errors.Is(err, ErrOrderMissing) {
-		t.Errorf("completed while missing: %v", err)
+	// A count later than the point's today refuses completing, and no order is left behind.
+	if _, err := pool.Exec(plain, `WITH i AS (INSERT INTO inventories (id, point_id, counted_on, created_by, applied_by,
+			applied_at, created_at, updated_at) VALUES (gen_random_uuid(), $1, '2026-12-28', $3, $3, now(), now(), now())
+			RETURNING id)
+		INSERT INTO inventory_lines (id, inventory_id, product_id, counted, counted_at, created_at, updated_at)
+		SELECT gen_random_uuid(), i.id, $2, 0, now(), now(), now() FROM i`, point, flour, keeper); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenShipmentOrder(ctx, pool, seller, point, d, now); !errors.Is(err, ErrBeforeCount) {
+		t.Errorf("completed before the count: %v", err)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM orders`); n != 0 {
 		t.Errorf("%d orders left behind", n)
 	}
-	if _, err := Put(plain, db.New(pool), Move{PointID: point, ProductID: flour, Type: MoveSupply, Day: day("2026-12-26")},
-		dec("1000"), dec("0.002"), nil, now.Add(-time.Hour)); err != nil {
+	if _, err := pool.Exec(plain, `UPDATE inventories SET counted_on = '2026-12-26'`); err != nil {
 		t.Fatal(err)
 	}
+	// Flour has no recipe and there is none: it is missing, and the order is completed all the same (#1387).
 	o, err := OpenShipmentOrder(ctx, pool, seller, point, d, now)
 	if err != nil || o.Status != OrderCompleted || o.ShipmentStatus != ShipmentReady {
 		t.Fatalf("opened and completed = %+v %v", o, err)
+	}
+	if got := stockOf(t, pool, point, flour); got != "0.000000×-1000.0000" {
+		t.Errorf("flour = %s", got)
 	}
 	var after string
 	if err := pool.QueryRow(plain, `SELECT (payload->'after'->('orders/' || $1::uuid::text)->>'status') || ':' ||

@@ -416,7 +416,7 @@ test("an order for a point is a card among them: its name and its day; the tab c
   );
 });
 
-test("Complete for a point asks nothing; while something is missing it is disabled with the reason", async () => {
+test("Complete for a point asks nothing; what is missing is named and it works all the same", async () => {
   stub(gedimino, [
     forPoint({}),
     forPoint({
@@ -441,17 +441,15 @@ test("Complete for a point asks nothing; while something is missing it is disabl
   renderAt("/orgs/o1/points/m1/sales", { sales: true });
   await screen.findByRole("button", { name: "Open order 18" });
   within(card(18)).getByText("Missing: Syrup");
-  expect(
-    within(card(18))
-      .getByRole("button", { name: "Complete" })
-      .hasAttribute("disabled"),
-  ).toBe(true);
-  fireEvent.click(within(card(17)).getByRole("button", { name: "Complete" }));
+  expect(within(card(17)).queryByText(/^Missing/)).toBeNull();
+  // A guest's card says nothing about a shortage.
+  expect(within(card(7)).queryByText(/^Missing/)).toBeNull();
+  fireEvent.click(within(card(18)).getByRole("button", { name: "Complete" }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
       "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/complete",
       {
-        params: { path: { org_id: "o1", point_id: "m1", order_id: "k17" } },
+        params: { path: { org_id: "o1", point_id: "m1", order_id: "k18" } },
         body: {},
       },
     ),

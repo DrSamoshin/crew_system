@@ -5160,7 +5160,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. For an order to ship: the point does not have the order type Shipment, a product is not a shown one kept in stock, or has no external price at the point for a guest; of a product without a recipe the rest is missing and does not refuse it (#954). Codes: `order_not_shipment`, `request_product`, `request_no_price`. With the sales feature an order to ship is for another point only: a delivery is written in Sales (#1124). Code: `order_guest_in_sales`. Opened and completed in one act, a product without a recipe is missing, each named (`products`): `order_missing`
+            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. For an order to ship: the point does not have the order type Shipment, a product is not a shown one kept in stock, or has no external price at the point for a guest; of a product without a recipe the rest is missing and does not refuse it (#954). Codes: `order_not_shipment`, `request_product`, `request_no_price`. With the sales feature an order to ship is for another point only: a delivery is written in Sales (#1124). Code: `order_guest_in_sales`.
           content:
             application/json:
               schema:
@@ -5388,9 +5388,10 @@ paths:
         delivery price; for a point no method is taken, each line's total is
         the internal price of the batches it took (their cost where there is
         none) and the order's total their sum. It creates the order's
-        shipment, ready, with exactly its lines. Refused, each line named,
-        while a product without a recipe is missing; an ingredient short
-        only warns. With the sales feature an order to ship needs
+        shipment, ready, with exactly its lines. Whatever the stock says it is
+        completed: a product without a recipe leaves whole, what is missing of
+        it too, and its balance goes below zero, as an ingredient's (#1387).
+        With the sales feature an order to ship needs
         point.sales.edit instead of point.stock.edit (#1367). See
         docs/operations/selling/order.md#completing-an-order.
       security:
@@ -5436,7 +5437,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The order is not open, the point no longer works to stock, a product is not on the order or is given twice, or a product or ingredient of it was counted after its day, named with that day (`date`). Codes: `order_not_open`, `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. An order to ship with a product without a recipe that is not all there, each named with what is missing (`products`): `order_missing`
+            The order is not open, the point no longer works to stock, a product is not on the order or is given twice, or a product or ingredient of it was counted after its day, named with that day (`date`). Codes: `order_not_open`, `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`.
           content:
             application/json:
               schema:
@@ -15671,8 +15672,8 @@ components:
           type: string
           description: >-
             Of an open order to ship, how much there is not enough of a product
-            without a recipe: it has to be bought, and the order is not
-            completed while it is above zero; four decimals (#954)
+            without a recipe: it has to be bought. A warning: the order is
+            completed all the same (#1387); four decimals (#954)
         unit_price:
           type: string
           description: >-
@@ -17853,8 +17854,7 @@ components:
         equipment_after_closing, `products` (each with id and name) for
         stock_after_closing, count_price_missing, order_counted, order_made_gone, conversion_counted and
         product_consumable_goes_with, `recipes` (each with id and name) for product_consumable_in_recipes, `products` (each
-        with id, name and available) for conversion_available and conversion_gone, `products` (each
-        with id, name and missing) for order_missing, `last_day` (YYYY-MM-DD, the day before the
+        with id, name and available) for conversion_available and conversion_gone, `last_day` (YYYY-MM-DD, the day before the
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
         date the request meets) for equipment_move_date,
         equipment_out_of_use_date and equipment_dates, `date` (YYYY-MM-DD,
@@ -18027,7 +18027,6 @@ components:
         - order_not_shipment
         - order_customer
         - order_type_fixed
-        - order_missing
         - to_make_point
         - order_not_shipped_again
         - order_refunded_whole

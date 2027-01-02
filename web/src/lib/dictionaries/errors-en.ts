@@ -320,15 +320,6 @@ const sentences: Sentences = {
     "What another point received is not refunded: it comes back by an order the other way.",
   order_refund:
     "Give back lines of the order, each once and never more than is left, or a guest's delivery price once.",
-  order_missing: (p, say) =>
-    `A product without a recipe is missing: ${say.listed(
-      (Array.isArray(p.products) ? p.products : [])
-        .map((c) => {
-          const r = c as Record<string, unknown>;
-          return `${say.text(r.name)} (${say.text(r.missing)})`;
-        })
-        .join("; "),
-    )}. Buy it, or order less.`,
   order_type_fixed:
     "An order for another point is not made one to stock, nor the other way. Cancel it and write a new one.",
   order_product:

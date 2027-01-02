@@ -324,15 +324,6 @@ const sentences: Sentences = {
     "То, что получила другая точка, не возвращают: товар возвращается заказом в обратную сторону.",
   order_refund:
     "Верните строки заказа, каждую один раз и не больше остатка, или стоимость доставки гостя один раз.",
-  order_missing: (p, say) =>
-    `Продукта без рецепта не хватает: ${say.listed(
-      (Array.isArray(p.products) ? p.products : [])
-        .map((c) => {
-          const r = c as Record<string, unknown>;
-          return `${say.text(r.name)} (${say.text(r.missing)})`;
-        })
-        .join("; "),
-    )}. Купите его или закажите меньше.`,
   order_type_fixed:
     "Заказ для другой точки не превращают в заказ на склад и наоборот. Отмените его и создайте новый.",
   order_product:

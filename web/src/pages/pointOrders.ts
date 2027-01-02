@@ -62,7 +62,7 @@ export async function completePointOrder(
   return data ?? refused(response, error);
 }
 
-/** The products without a recipe that are not all there, by name: the order is not completed while there are any. */
+/** The products without a recipe that are not all there, by name: a warning, the order is completed all the same. */
 export function missingOf(order: Order): string[] {
   return order.lines
     .filter((l) => Number(l.missing ?? "0") > 0)

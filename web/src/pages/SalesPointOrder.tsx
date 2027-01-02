@@ -43,8 +43,8 @@ import { entryOf, entryUnit } from "./StockCounts";
 // An order for another point in Sales (#1367), from the mock-ups "sales an order for a point": a page of its own while
 // it is open — for whom and for which day at the top, both changed there; each line what was asked when it came from a
 // request and the quantity; a product is added and taken away. Nothing says what is taken from stock and what is made;
-// only a product without a recipe that is not all there says so, in red, and Complete waits for it. What is short of
-// ingredients is a warning. With prices.view it says the sum at internal prices. Cancel is confirmed. Writing needs
+// only a product without a recipe that is not all there says so, in red, and is named beside Complete, which works all
+// the same (#1387). What is short of ingredients is a warning. With prices.view it says the sum at internal prices. Cancel is confirmed. Writing needs
 // sales.edit at the point. Once it is not open it stands in Shipments until its shipment ends (#1368), then in
 // Completed (SalesPointEnded.tsx).
 // See docs/web/sales.md#an-order-for-a-point.
@@ -243,12 +243,14 @@ function OpenOrder({
   const valid =
     lines.length > 0 &&
     lines.every((d) => Number(decimalOf(d.quantity, 4) ?? 0) > 0);
-  const reason =
-    missing.length > 0
-      ? fill(f.missing, { names: missing.join(", ") })
-      : drafts !== undefined
-        ? f.saveFirst
-        : undefined;
+  const unsaved = drafts !== undefined;
+  // What is missing is a warning beside the button, which works all the same.
+  const warning = (className: string) =>
+    missing.length > 0 && (
+      <p className={`text-small text-status-missed-text ${className}`}>
+        {fill(f.missing, { names: missing.join(", ") })}
+      </p>
+    );
   const set = (i: number, v: string) =>
     setDrafts(lines.map((d, j) => (j === i ? { ...d, quantity: v } : d)));
   const remove = (i: number) => setDrafts(lines.filter((_, j) => j !== i));
@@ -287,7 +289,7 @@ function OpenOrder({
       variant="primary"
       large={large}
       className={large ? "w-full" : "max-md:hidden"}
-      disabled={reason !== undefined || busy}
+      disabled={unsaved || busy}
       onClick={() => complete.mutate()}
     >
       {f.complete}
@@ -305,7 +307,9 @@ function OpenOrder({
   );
 
   return (
-    <BlocksPage className={`flex flex-col gap-6 ${edit ? "max-md:pb-36" : ""}`}>
+    <BlocksPage
+      className={`flex flex-col gap-6 ${!edit ? "" : missing.length > 0 ? "max-md:pb-48" : "max-md:pb-36"}`}
+    >
       <div className="flex items-start justify-between gap-4 max-md:flex-col">
         <div className="flex flex-col gap-1">
           <Link
@@ -376,8 +380,9 @@ function OpenOrder({
           </div>
         )}
       </div>
-      {edit && reason !== undefined && (
-        <p className="text-small text-status-missed-text">{reason}</p>
+      {edit && warning("text-right max-md:hidden")}
+      {edit && unsaved && (
+        <p className="text-small text-status-missed-text">{f.saveFirst}</p>
       )}
       {[change.error, complete.error].map(
         (e, i) =>
@@ -550,6 +555,8 @@ function OpenOrder({
       {edit && (
         <PinnedAction>
           <div className="flex flex-col gap-3">
+            {/* Two lines at most, as the page keeps room for them; each line says it too. */}
+            {warning("line-clamp-2")}
             {completeButton(true)}
             {cancelButton(true)}
           </div>

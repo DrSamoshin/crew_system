@@ -152,14 +152,14 @@ FROM stock_movements
 WHERE order_id = $1 AND cancels_id IS NULL
 ORDER BY created_at, id;
 
--- name: OrderCancellation :one
--- When a completed order was cancelled and by whom: its first cancelling movement.
-SELECT m.created_at, COALESCE(u.display_name, '')::text AS cancelled_by_name
+-- name: OrderCancellations :many
+-- When completed orders were cancelled and by whom: the first cancelling movement of each; none for an order
+-- cancelled while open.
+SELECT DISTINCT ON (m.order_id) m.order_id, m.created_at, COALESCE(u.display_name, '')::text AS cancelled_by_name
 FROM stock_movements m
 LEFT JOIN users u ON u.id = m.user_id
-WHERE m.order_id = $1 AND m.cancels_id IS NOT NULL
-ORDER BY m.created_at, m.id
-LIMIT 1;
+WHERE m.order_id = ANY(@ids::uuid[]) AND m.cancels_id IS NOT NULL
+ORDER BY m.order_id, m.created_at, m.id;
 
 -- name: ReturnToBatch :exec
 -- Goods put back into a batch without making them an arrival: what a cancelled order took.
@@ -231,6 +231,12 @@ RETURNING id;
 -- most one open (#927).
 SELECT DISTINCT ON (order_id) order_id, id, status FROM shipments WHERE order_id = ANY(@ids::uuid[])
 ORDER BY order_id, created_at DESC, (status IN ('ready', 'on_the_way')) DESC, id DESC;
+
+-- name: OrdersCameIn :many
+-- What the products of completed orders to stock came in at, by order; none for an order that made nothing.
+SELECT order_id, sum(amount)::text AS amount FROM stock_movements
+WHERE order_id = ANY(@ids::uuid[]) AND type = 'made' AND cancels_id IS NULL
+GROUP BY order_id;
 
 -- name: OrdersLeftStock :many
 -- What the goods of completed orders cost as they left stock: their transfer_out and sale movements (#926); none for

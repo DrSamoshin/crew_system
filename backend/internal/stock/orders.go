@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -123,7 +124,7 @@ type Order struct {
 	CancelledAt     *time.Time
 	CancelledByName string
 	// Type is to_stock or shipment, Customer point or guest (#938); an order to ship says for whom, the
-	// day needed, the comment, the request it came from and what it brings (see brings).
+	// day needed, the comment, the request it came from and what it brings (see guestBrings and pointBrings).
 	Type              string
 	Customer          string
 	CustomerPointID   pgtype.UUID
@@ -535,7 +536,8 @@ func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 // shipments (the shipments feature, #938) orders to ship too, with for whom, the day needed, per line what
 // was asked, and what it brings; without it orders to stock only. With the sales feature the list holds what the point
 // makes for its own stock, and orders to ship only when asked for by their type, those for other points, with
-// point.sales.view instead of point.stock.view (#1367). See docs/web/stock.md#orders.
+// point.sales.view instead of point.stock.view (#1367). What the orders are put together from is read for all of
+// them at once (#1398). See docs/web/stock.md#orders.
 func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, status, kind string,
 	shipments bool, now time.Time) ([]OrderSummary, error) {
 	views, err := orderViews(ctx, s, pointID)
@@ -569,30 +571,20 @@ func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the orders: %w", err)
 	}
-	out := make([]OrderSummary, 0, len(rows))
-	// What open orders for other points take ready, read once for all of them.
-	var shares map[shareKey]decimal.Decimal
-	for _, r := range rows {
-		if r.Type == OrderTypeShipment && r.Status == OrderOpen && prices {
-			if _, shares, err = orderReservations(ctx, q, pointID, pgtype.UUID{}); err != nil {
-				return nil, err
-			}
-			break
-		}
-	}
-	for _, r := range rows {
+	if salesOn(ctx) {
 		// With sales Stock's orders leave guests' orders out: they are in Sales (#1124).
-		if salesOn(ctx) && r.Customer == CustomerGuest {
-			continue
-		}
+		rows = slices.DeleteFunc(rows, func(r db.PointOrdersRow) bool { return r.Customer == CustomerGuest })
+	}
+	read, err := readListedOrders(ctx, q, pointID, rows, today, prices)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]OrderSummary, 0, len(rows))
+	for _, r := range rows {
 		o := OrderSummary{ID: r.ID, Number: r.Number, Day: r.OccurredOn.Time, Status: r.Status,
 			CreatedByName: r.CreatedByName, Lines: []OrderLine{}}
-		lines, err := q.OrderLines(ctx, []pgtype.UUID{r.ID})
-		if err != nil {
-			return nil, fmt.Errorf("stock: read the lines: %w", err)
-		}
 		if r.Type == OrderTypeShipment {
-			if o, err = shipmentSummary(ctx, q, o, r, lines, readyIn(shares, r.ID), pointID, today, prices); err != nil {
+			if o, err = shipmentSummary(o, r, read); err != nil {
 				return nil, err
 			}
 			out = append(out, o)
@@ -601,7 +593,7 @@ func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype
 		if shipments {
 			o.Type, o.Customer = r.Type, r.Customer
 		}
-		for _, l := range lines {
+		for _, l := range read.lines[r.ID] {
 			planned, err := parseDec(l.Quantity)
 			if err != nil {
 				return nil, err
@@ -616,33 +608,104 @@ func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype
 			}
 			o.Lines = append(o.Lines, line)
 		}
-		if r.Status == OrderCancelled {
-			at, by, ok, err := cancellation(ctx, q, r.ID)
-			if err != nil {
-				return nil, err
-			}
-			if ok {
-				o.CancelledAt, o.CancelledByName = &at, by
-			}
+		if c, ok := read.cancelled[r.ID]; ok {
+			o.CancelledAt, o.CancelledByName = &c.at, c.by
 		}
 		if prices && r.Status == OrderCompleted {
-			moves, err := q.OrderMovements(ctx, r.ID)
-			if err != nil {
-				return nil, fmt.Errorf("stock: read the order's movements: %w", err)
-			}
-			total := decimal.Zero
-			for _, m := range moves {
-				if m.Type == MoveMade {
-					a, err := parseDec(m.Amount)
-					if err != nil {
-						return nil, err
-					}
-					total = total.Add(a)
-				}
-			}
-			o.MaterialCost = total.Round(2).StringFixed(2)
+			o.MaterialCost = read.costs[r.ID]
 		}
 		out = append(out, o)
+	}
+	return out, nil
+}
+
+// listedOrders is what the orders of a list are put together from, read for all of them at once (#1398): by order its
+// lines, its cancellation, its refund rows and what its goods cost; by request what was asked; and for what open orders
+// for other points bring, what they take ready and the prices. prices says whether the subject holds point.prices.view.
+type listedOrders struct {
+	prices    bool
+	lines     map[pgtype.UUID][]db.OrderLinesRow
+	cancelled map[pgtype.UUID]cancellation
+	refunds   map[pgtype.UUID][]db.OrderRefundsRow
+	costs     map[pgtype.UUID]string
+	asked     map[pgtype.UUID]map[pgtype.UUID]decimal.Decimal
+	shares    map[shareKey]decimal.Decimal
+	worth     worthRead
+}
+
+func readListedOrders(ctx context.Context, q *db.Queries, pointID pgtype.UUID, rows []db.PointOrdersRow,
+	day time.Time, prices bool) (listedOrders, error) {
+	out := listedOrders{prices: prices}
+	if len(rows) == 0 {
+		return out, nil
+	}
+	ids := make([]pgtype.UUID, 0, len(rows))
+	var made, cancelled, sent, requests, forPoints []pgtype.UUID
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+		if r.Type == OrderTypeShipment {
+			requests = append(requests, r.RequestID)
+		}
+		switch {
+		case r.Type == OrderTypeShipment && r.Status == OrderCompleted:
+			sent = append(sent, r.ID)
+		case r.Type == OrderTypeShipment && r.Status == OrderOpen && r.Customer != CustomerGuest:
+			forPoints = append(forPoints, r.ID)
+		case r.Type != OrderTypeShipment && r.Status == OrderCompleted:
+			made = append(made, r.ID)
+		case r.Type != OrderTypeShipment && r.Status == OrderCancelled:
+			cancelled = append(cancelled, r.ID)
+		}
+	}
+	lines, err := q.OrderLines(ctx, ids)
+	if err != nil {
+		return listedOrders{}, fmt.Errorf("stock: read the lines: %w", err)
+	}
+	out.lines = byOrder(lines, func(r db.OrderLinesRow) pgtype.UUID { return r.OrderID })
+	if out.cancelled, err = cancellationsOf(ctx, q, cancelled); err != nil {
+		return listedOrders{}, err
+	}
+	if out.asked, err = askedOf(ctx, q, requests); err != nil {
+		return listedOrders{}, err
+	}
+	if len(sent) > 0 {
+		refunds, err := q.OrderRefunds(ctx, sent)
+		if err != nil {
+			return listedOrders{}, fmt.Errorf("stock: read the refunds: %w", err)
+		}
+		out.refunds = byOrder(refunds, func(r db.OrderRefundsRow) pgtype.UUID { return r.OrderID })
+	}
+	if !prices {
+		return out, nil
+	}
+	if out.costs, err = leftStockOf(ctx, q, sent); err != nil {
+		return listedOrders{}, err
+	}
+	if len(made) > 0 {
+		for _, id := range made {
+			out.costs[id] = "0.00"
+		}
+		came, err := q.OrdersCameIn(ctx, made)
+		if err != nil {
+			return listedOrders{}, fmt.Errorf("stock: read what the orders' products came in at: %w", err)
+		}
+		for _, r := range came {
+			out.costs[r.OrderID] = fixed2(r.Amount)
+		}
+	}
+	if len(forPoints) > 0 {
+		if _, out.shares, err = orderReservations(ctx, q, pointID, pgtype.UUID{}); err != nil {
+			return listedOrders{}, err
+		}
+		var products []pgtype.UUID
+		for _, id := range forPoints {
+			for _, l := range out.lines[id] {
+				products = append(products, l.ProductID)
+			}
+		}
+		if out.worth, err = worthAt(ctx, q, pointID, products, day); err != nil {
+			return listedOrders{}, err
+		}
 	}
 	return out, nil
 }
@@ -744,12 +807,12 @@ func readOrder(ctx context.Context, q *db.Queries, s *access.Subject, pointID, o
 		}
 		out.Cancellable = block == nil
 	case OrderCancelled:
-		at, by, ok, err := cancellation(ctx, q, orderID)
+		cancelled, err := cancellationsOf(ctx, q, []pgtype.UUID{orderID})
 		if err != nil {
 			return Order{}, err
 		}
-		if ok {
-			out.CancelledAt, out.CancelledByName = &at, by
+		if c, ok := cancelled[orderID]; ok {
+			out.CancelledAt, out.CancelledByName = &c.at, c.by
 		}
 	}
 	// A cancelled order answers what it made and took, and no cost.

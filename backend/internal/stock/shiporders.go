@@ -673,8 +673,23 @@ func shipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, pointI
 		}
 		return out, nil
 	}
-	if err := brings(ctx, q, &out, lines, ready, pointID, day, prices); err != nil {
-		return Order{}, err
+	if o.Customer == CustomerGuest {
+		var err error
+		out.Brings, err = guestBrings(out.DeliveryPrice, lines)
+		return out, err
+	}
+	if prices {
+		ids := make([]pgtype.UUID, 0, len(lines))
+		for _, l := range lines {
+			ids = append(ids, l.ProductID)
+		}
+		at, err := worthAt(ctx, q, pointID, ids, day)
+		if err != nil {
+			return Order{}, err
+		}
+		if out.Brings, err = pointBrings(lines, ready, at); err != nil {
+			return Order{}, err
+		}
 	}
 	return out, nil
 }
@@ -733,68 +748,82 @@ func askedOf(ctx context.Context, q *db.Queries, requests []pgtype.UUID) (map[pg
 	return out, nil
 }
 
-// brings fills what an order to ship brings: for a guest the sum to pay, its stored total; for a point,
-// with point.prices.view, each line at the internal price in force at the point on day, or at its
-// material cost when it has none, empty while one has neither. ready is how much of each product is ready goods.
-func brings(ctx context.Context, q *db.Queries, out *Order, lines []db.OrderLinesRow,
-	ready map[pgtype.UUID]decimal.Decimal, pointID pgtype.UUID, day time.Time, prices bool) error {
-	if out.Customer == CustomerGuest {
-		total := decimal.Zero
-		if out.DeliveryPrice != "" {
-			d, err := parseDec(out.DeliveryPrice)
-			if err != nil {
-				return err
-			}
-			total = d
-		}
-		for _, l := range lines {
-			if l.Total == "" {
-				continue
-			}
-			t, err := parseDec(l.Total)
-			if err != nil {
-				return err
-			}
-			total = total.Add(t)
-		}
-		out.Brings = total.StringFixed(2)
-		return nil
-	}
-	if !prices || len(lines) == 0 {
-		return nil
-	}
-	ids := make([]pgtype.UUID, 0, len(lines))
-	for _, l := range lines {
-		ids = append(ids, l.ProductID)
-	}
-	rows, err := q.InternalPricesInForce(ctx, db.InternalPricesInForceParams{PointID: pointID, Ids: ids,
-		Day: pgtype.Date{Time: day, Valid: true}})
+// worthRead is what products are worth between points, at a point on a day: the internal prices in force, what making
+// them costs, and the batches of each, oldest first.
+type worthRead struct {
+	internal map[pgtype.UUID]decimal.Decimal
+	making   *catalogue.Making
+	batches  map[pgtype.UUID][]db.BatchPricesOfRow
+}
+
+// worthAt reads what the products are worth at the point on day, for all of them at once (#1398).
+func worthAt(ctx context.Context, q *db.Queries, pointID pgtype.UUID, products []pgtype.UUID, day time.Time) (worthRead, error) {
+	on := pgtype.Date{Time: day, Valid: true}
+	rows, err := q.InternalPricesInForce(ctx, db.InternalPricesInForceParams{PointID: pointID, Ids: products, Day: on})
 	if err != nil {
-		return fmt.Errorf("stock: read the internal prices: %w", err)
+		return worthRead{}, fmt.Errorf("stock: read the internal prices: %w", err)
 	}
-	internal := map[pgtype.UUID]decimal.Decimal{}
+	out := worthRead{internal: map[pgtype.UUID]decimal.Decimal{}, batches: map[pgtype.UUID][]db.BatchPricesOfRow{}}
 	for _, r := range rows {
 		if r.Price == "" {
 			continue
 		}
-		if internal[r.ProductID], err = parseDec(r.Price); err != nil {
-			return err
+		if out.internal[r.ProductID], err = parseDec(r.Price); err != nil {
+			return worthRead{}, err
 		}
 	}
-	making, err := catalogue.MakingAt(ctx, q, ids, pointID, pgtype.Date{Time: day, Valid: true})
+	if out.making, err = catalogue.MakingAt(ctx, q, products, pointID, on); err != nil {
+		return worthRead{}, err
+	}
+	batches, err := q.BatchPricesOf(ctx, db.BatchPricesOfParams{PointID: pointID, Ids: products})
 	if err != nil {
-		return err
+		return worthRead{}, fmt.Errorf("stock: read the batches: %w", err)
+	}
+	for _, b := range batches {
+		out.batches[b.ProductID] = append(out.batches[b.ProductID], b)
+	}
+	return out, nil
+}
+
+// guestBrings is what an order to ship for a guest brings: the sum to pay, its lines and the delivery price.
+func guestBrings(deliveryPrice string, lines []db.OrderLinesRow) (string, error) {
+	total := decimal.Zero
+	if deliveryPrice != "" {
+		d, err := parseDec(deliveryPrice)
+		if err != nil {
+			return "", err
+		}
+		total = d
+	}
+	for _, l := range lines {
+		if l.Total == "" {
+			continue
+		}
+		t, err := parseDec(l.Total)
+		if err != nil {
+			return "", err
+		}
+		total = total.Add(t)
+	}
+	return total.StringFixed(2), nil
+}
+
+// pointBrings is what an open order for another point brings: each line at the internal price in force, or at its
+// material cost when it has none, empty while one has neither. ready is how much of each product is ready goods.
+func pointBrings(lines []db.OrderLinesRow, ready map[pgtype.UUID]decimal.Decimal, at worthRead) (string, error) {
+	if len(lines) == 0 {
+		return "", nil
 	}
 	total := decimal.Zero
 	for _, l := range lines {
 		quantity, err := parseDec(l.Quantity)
 		if err != nil {
-			return err
+			return "", err
 		}
 		// Ready goods go at the internal price their batches carry, or at their cost.
-		taken, err := batchWorth(ctx, q, pointID, l.ProductID, ready[l.ProductID])
+		taken, err := batchWorth(at.batches[l.ProductID], ready[l.ProductID])
 		if err != nil {
-			return err
+			return "", err
 		}
 		total = total.Add(taken)
 		// What is made comes in at the internal price of the moment, or at its material cost.
@@ -802,33 +831,28 @@ func brings(ctx context.Context, q *db.Queries, out *Order, lines []db.OrderLine
 		if !toMake.IsPositive() {
 			continue
 		}
-		if price, ok := internal[l.ProductID]; ok {
+		if price, ok := at.internal[l.ProductID]; ok {
 			total = total.Add(price.Mul(toMake).Div(perPriceUnit(l.BaseUnit)))
 			continue
 		}
-		unit, missing := making.Material(l.ProductID)
-		if _, hasRecipe := making.Recipe(l.ProductID); !hasRecipe || len(missing) > 0 {
-			return nil
+		unit, missing := at.making.Material(l.ProductID)
+		if _, hasRecipe := at.making.Recipe(l.ProductID); !hasRecipe || len(missing) > 0 {
+			return "", nil
 		}
 		total = total.Add(unit.Mul(toMake))
 	}
-	out.Brings = total.Round(2).StringFixed(2)
-	return nil
+	return total.Round(2).StringFixed(2), nil
 }
 
 // batchWorth is what a quantity taken from a product's stock at the point is worth between points: its
 // batches oldest first, each at the internal price it carries or else at its cost, the last batch's price
 // for what they do not cover. See docs/operations/catalog/pricing.md#the-internal-price-travels-with-the-goods.
-func batchWorth(ctx context.Context, q *db.Queries, pointID, productID pgtype.UUID, quantity decimal.Decimal) (decimal.Decimal, error) {
+func batchWorth(batches []db.BatchPricesOfRow, quantity decimal.Decimal) (decimal.Decimal, error) {
 	if !quantity.IsPositive() {
 		return decimal.Zero, nil
 	}
-	rows, err := q.ProductBatches(ctx, db.ProductBatchesParams{PointID: pointID, ProductID: productID})
-	if err != nil {
-		return decimal.Zero, fmt.Errorf("stock: read the batches: %w", err)
-	}
 	worth, left, last := decimal.Zero, quantity, decimal.Zero
-	for _, b := range rows {
+	for _, b := range batches {
 		price := b.UnitPrice
 		if b.InternalPrice != "" {
 			price = b.InternalPrice
@@ -864,9 +888,9 @@ func fixed2(v string) string {
 }
 
 // shipmentSummary fills an order to ship as the list shows it: for whom, the day needed, per line what was
-// asked, the quantity, and what it brings, as readShipmentOrder answers them. ready is as brings takes it.
-func shipmentSummary(ctx context.Context, q *db.Queries, o OrderSummary, r db.PointOrdersRow,
-	lines []db.OrderLinesRow, ready map[pgtype.UUID]decimal.Decimal, pointID pgtype.UUID, day time.Time, prices bool) (OrderSummary, error) {
+// asked, the quantity, and what it brings, as readShipmentOrder answers them.
+func shipmentSummary(o OrderSummary, r db.PointOrdersRow, read listedOrders) (OrderSummary, error) {
+	lines, prices := read.lines[r.ID], read.prices
 	o.Type, o.Customer, o.CustomerPointID, o.CustomerPointName = r.Type, r.Customer, r.CustomerPointID,
 		r.CustomerPointName
 	o.GuestName, o.RequestID = r.GuestName, r.RequestID
@@ -874,11 +898,7 @@ func shipmentSummary(ctx context.Context, q *db.Queries, o OrderSummary, r db.Po
 		d := r.NeededOn.Time
 		o.NeededOn = &d
 	}
-	requested, err := askedOf(ctx, q, []pgtype.UUID{r.RequestID})
-	if err != nil {
-		return OrderSummary{}, err
-	}
-	asked := requested[r.RequestID]
+	asked := read.asked[r.RequestID]
 	for _, l := range lines {
 		quantity, err := parseDec(l.Quantity)
 		if err != nil {
@@ -893,7 +913,6 @@ func shipmentSummary(ctx context.Context, q *db.Queries, o OrderSummary, r db.Po
 		}
 		o.Lines = append(o.Lines, line)
 	}
-	head := Order{Customer: r.Customer}
 	if r.Status != OrderOpen {
 		// Completed (#926): what it brought is stored; between points seen with prices.view.
 		if r.Total != "" && (r.Customer == CustomerGuest || prices) {
@@ -901,15 +920,12 @@ func shipmentSummary(ctx context.Context, q *db.Queries, o OrderSummary, r db.Po
 		}
 		// With prices.view the material cost of a completed one: what its goods cost as they left.
 		if prices && r.Status == OrderCompleted {
-			costs, err := leftStockOf(ctx, q, []pgtype.UUID{r.ID})
-			if err != nil {
-				return OrderSummary{}, err
-			}
-			o.MaterialCost = costs[r.ID]
+			o.MaterialCost = read.costs[r.ID]
 		}
 		// How far it is refunded, read from its refund rows (#927).
 		if r.Status == OrderCompleted {
-			refunded, rows, err := refundedOf(ctx, q, r.ID)
+			rows := read.refunds[r.ID]
+			refunded, err := refundedBy(rows)
 			if err != nil {
 				return OrderSummary{}, err
 			}
@@ -929,9 +945,11 @@ func shipmentSummary(ctx context.Context, q *db.Queries, o OrderSummary, r db.Po
 		}
 		return o, nil
 	}
-	if err := brings(ctx, q, &head, lines, ready, pointID, day, prices); err != nil {
-		return OrderSummary{}, err
+	if prices {
+		var err error
+		if o.Brings, err = pointBrings(lines, readyIn(read.shares, r.ID), read.worth); err != nil {
+			return OrderSummary{}, err
+		}
 	}
-	o.Brings = head.Brings
 	return o, nil
 }

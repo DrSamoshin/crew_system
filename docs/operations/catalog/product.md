@@ -74,10 +74,13 @@ offered anywhere, and its name is free for a new card. It cannot be brought back
 - **Refused while the thing is in use now**, and the refusal names each place:
   - a balance at a point, above zero or below
   - a recipe of another card, or what [goes with](consumables.md#what-goes-with-a-product-is-said-on-its-card) a product
-  - an open order, a new request, a restocking or a count that is not finished, a shipment that has not ended
+  - an open order, a restocking or a count that is not finished, a shipment that has not ended
+  - a request that waits for an answer: a new one, and an accepted one whose order was [cancelled](../transfers/requests.md#statuses), until it gets a new order or is declined
+  - a completed order whose shipment was [cancelled or not accepted](../transfers/shipment-and-receipt.md#statuses), until it is shipped again and received, or refunded whole: the goods still exist
 - **Old orders do not stop it.** A guest's order holds the name, the category and the price of its own
 - **The history does not change**: orders, movements, past prices, closed months. Movements and orders between points take the name from the card, so the
   row of a used card stays in the table, marked as deleted and seen only through the history. The row of a card used nowhere is removed
+- **Its category is not held by it**: a category whose cards are all deleted is empty and [can be deleted](product-categories.md)
 - **What was the card's own goes with it**: its recipe, its limits, its values of fields, what goes with it. Its prices in force end that day
 - **Its stock is not moved again.** A refund of an old order gives the money back and returns nothing to stock; a supply, a conversion or an order to stock that holds it is not cancelled
 - It needs `catalog.edit`, as hiding does, and is recorded in the audit log

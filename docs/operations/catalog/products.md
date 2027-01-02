@@ -17,7 +17,7 @@ One table for everything a business handles — flour, milk, a cup, a croissant,
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |
 | `org_id` | `UUID NOT NULL REFERENCES organisations(id)` | |
-| `category_id` | `UUID NOT NULL REFERENCES product_categories(id)` | Same organisation |
+| `category_id` | `UUID REFERENCES product_categories(id)` | Same organisation. Null only on a deleted card whose category was deleted after it |
 | `name` | `VARCHAR(100) NOT NULL` | Unique on `(org_id, LOWER(name))` among the cards not deleted |
 | `base_unit` | `VARCHAR(8) NOT NULL` | `g`, `ml`, `pcs` |
 | `is_stored` | `BOOLEAN NOT NULL DEFAULT false` | "Ingredient": has a balance, may be an input or shipped |
@@ -39,6 +39,7 @@ One table for everything a business handles — flour, milk, a cup, a croissant,
   `pcs` — see [units](units.md#what-is-inside-a-pack)
 - `recipe_minutes` only with a recipe; what it is for is in [pricing](pricing.md#the-production-price-goes-by-the-time-of-making)
 - `recipe_yield` is set exactly when the product has [recipe lines](recipe-lines.md)
+- `CHECK (category_id IS NOT NULL OR deleted_at IS NOT NULL)`
 - **A deleted card is read only by the history**: no list, search, choice or count of cards sees it — see [product](product.md#deleting-a-card)
 - A consumable has no recipe and stands in no [recipe line](recipe-lines.md)
 - A balance exists only for `is_stored` or `is_consumable` — see [balances](../stock/balances.md)

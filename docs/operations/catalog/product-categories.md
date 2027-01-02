@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, catalog, categories]
 sources: []
 related: [_index.md, product-fields.md, product.md, products.md, ../organisation/organisations.md, ../schema.md, ../economics/costs.md, ../stock/inventories.md]
-updated: 2026-12-27
+updated: 2027-01-02
 stable: false
 ---
 
@@ -26,3 +26,5 @@ A flat list per organisation — milk, coffee, cups. See
 - **Flat.** No parent, no tree. A category is a filter, and a filter with levels is a structure
 - **As categories of [costs](../economics/costs.md#categories) work**: a new organisation has none, a
   name is shown as entered, one with cards is hidden and not deleted, an empty one is deleted
+- **[Deleted cards](product.md#deleting-a-card) do not count.** With the category deleted, they are left without one, in the same write; a
+  guest's order holds the name of the category of its own, and what reads the category from such a card shows none. Decided 2027-01-02

@@ -369,15 +369,10 @@ func TestOrdersToShipOverHTTP(t *testing.T) {
 		strings.Contains(rec.Body.String(), "from_stock") || strings.Contains(rec.Body.String(), "to_make") {
 		t.Fatalf("an order to ship: %d %s", rec.Code, rec.Body)
 	}
-	// Opened and completed in one act (#1367): not for an order to stock, and refused whole while something is missing.
+	// Opened and completed in one act (#1367): not for an order to stock.
 	if rec := do(on, http.MethodPost, "/orders", `{"complete":true,"lines":[{"product_id":"`+flour+
 		`","quantity":"1","unit":"kg"}]}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("complete of an order to stock: %d %s", rec.Code, rec.Body)
-	}
-	if rec := do(on, http.MethodPost, "/orders", strings.Replace(strings.Replace(body, `"0.4"`, `"9"`, 1),
-		`"type":`, `"complete":true,"type":`, 1)); rec.Code != http.StatusConflict ||
-		!strings.Contains(rec.Body.String(), `"code":"order_missing"`) || !strings.Contains(rec.Body.String(), `"Flour"`) {
-		t.Errorf("opened and completed while missing: %d %s", rec.Code, rec.Body)
 	}
 	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, other, point, 1)); rec.Code !=
 		http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"code":"order_customer"`) {
@@ -467,16 +462,22 @@ func TestOrdersToShipOverHTTP(t *testing.T) {
 		!strings.Contains(rec.Body.String(), `"status":"completed"`) {
 		t.Errorf("completed: %d %s", rec.Code, rec.Body)
 	}
-	// Flour has no recipe: asked above what is left, the rest is missing (#954), and it is not completed.
+	// Flour has no recipe: asked above what is left, the rest is missing (#954), and it is completed all the same (#1387).
 	rec = do(on, http.MethodPost, "/orders", strings.Replace(body, `"0.4"`, `"0.7"`, 1))
 	var short api.Order
 	if err := json.Unmarshal(rec.Body.Bytes(), &short); err != nil || rec.Code != http.StatusCreated ||
 		!strings.Contains(rec.Body.String(), `"missing":"100.0000"`) {
 		t.Fatalf("an order with flour missing: %d %s", rec.Code, rec.Body)
 	}
-	if rec := do(on, http.MethodPost, "/orders/"+short.Id.String()+"/complete", `{}`); rec.Code != http.StatusConflict ||
-		!strings.Contains(rec.Body.String(), `"code":"order_missing"`) ||
-		!strings.Contains(rec.Body.String(), `"missing":"100.0000"`) {
+	if rec := do(on, http.MethodPost, "/orders/"+short.Id.String()+"/complete", `{}`); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"status":"completed"`) ||
+		!strings.Contains(rec.Body.String(), `"shipment_status":"ready"`) {
 		t.Errorf("completed while missing: %d %s", rec.Code, rec.Body)
+	}
+	// So is one opened and completed in one act (#1367).
+	if rec := do(on, http.MethodPost, "/orders", strings.Replace(strings.Replace(body, `"0.4"`, `"9"`, 1),
+		`"type":`, `"complete":true,"type":`, 1)); rec.Code != http.StatusCreated ||
+		!strings.Contains(rec.Body.String(), `"status":"completed"`) {
+		t.Errorf("opened and completed while missing: %d %s", rec.Code, rec.Body)
 	}
 }

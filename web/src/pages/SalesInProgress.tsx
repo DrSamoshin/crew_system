@@ -36,9 +36,9 @@ import { entryOf } from "./StockCounts";
 // Complete stands on the card, at once and with no question; the type changes there between On site and
 // Takeaway; the order opens from the card (the `order` parameter of the address, which the order's view reads,
 // #1134). Writing needs sales.edit at the point. Times, and which day is earlier, are on the point's clock (#1210).
-// An order for another point is a card among them (#1367): it says the point's name, opens its page, and its Complete is
-// disabled with the reason while a product without a recipe is missing. First stand those without a day and those for
-// today or before, the oldest first, then the later days; what has a day shows it. Above the cards, while anything is
+// An order for another point is a card among them (#1367): it says the point's name, opens its page, and a product
+// without a recipe that is not all there is named in red over its Complete, which works all the same (#1387). First
+// stand those without a day and those for today or before, the oldest first, then the later days; what has a day shows it. Above the cards, while anything is
 // ordered for a day, Ordered: for a chosen day each product, how much and for whom, each order opening. See
 // docs/web/sales.md#in-progress.
 
@@ -318,7 +318,7 @@ function PointOrderCard({
           <Button
             variant="primary"
             className="w-full"
-            disabled={missing.length > 0 || complete.isPending}
+            disabled={complete.isPending}
             onClick={() => complete.mutate()}
           >
             {f.complete}

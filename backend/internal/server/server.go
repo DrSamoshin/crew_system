@@ -184,7 +184,7 @@ func (s *Server) GetVersion(w http.ResponseWriter, _ *http.Request) {
 }
 
 // Handler routes /v1 to the API, /health to the probes and everything else to web. Every answer
-// forbids being shown inside another site (noFraming).
+// forbids being shown inside another site (noFraming), and every answer under /v1 is logged (requestLog).
 func Handler(s *Server, web http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	api.HandlerWithOptions(s, api.StdHTTPServerOptions{
@@ -197,7 +197,7 @@ func Handler(s *Server, web http.Handler) http.Handler {
 	mux.HandleFunc("/v1/", notFound)
 	s.claudeRoutes(mux)
 	mux.Handle("/", web)
-	var h http.Handler = mux
+	h := requestLog(mux)
 	if s.shipments {
 		h = orderReserve(h)
 	}

@@ -32,7 +32,7 @@ FOR UPDATE OF o;
 -- name: OrderLines :many
 -- The lines of orders, of each in their order, with each product's name and unit; refund rows left out. Of an
 -- order to ship for a guest the price and total (#938), and as from_stock what it takes of the product itself,
--- as GuestOrderLines says.
+-- as GuestOrderLines says; whether the card is deleted, so nothing of it comes back into stock (#1392).
 SELECT l.order_id, l.id, l.position, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.made_quantity::text, '')::text AS made_quantity,
        (l.quantity * (CASE WHEN o.status = 'completed'
@@ -40,7 +40,8 @@ SELECT l.order_id, l.id, l.position, l.product_id, p.name, p.base_unit, l.quanti
                 WHERE m.order_id = o.id AND m.product_id = l.product_id AND m.type = 'sale')
             ELSE p.is_stored END)::int)::text AS from_stock,
        COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total,
-       COALESCE(l.discount_amount::text, '')::text AS discount_amount
+       COALESCE(l.discount_amount::text, '')::text AS discount_amount,
+       (p.deleted_at IS NOT NULL)::boolean AS card_deleted
 FROM order_lines l
 JOIN orders o ON o.id = l.order_id
 JOIN products p ON p.id = l.product_id
@@ -121,7 +122,8 @@ GROUP BY product_id, type;
 SELECT p.id, p.name, p.base_unit, p.is_stored, p.is_active, p.is_consumable,
        (p.recipe_yield IS NOT NULL AND EXISTS (SELECT 1 FROM recipe_lines l WHERE l.product_id = p.id))::boolean
            AS has_recipe
-FROM products p WHERE p.org_id = @org_id AND p.id = @id;
+FROM products p WHERE p.org_id = @org_id AND p.id = @id AND p.deleted_at IS NULL
+FOR KEY SHARE OF p;
 
 -- name: OnHandOf :many
 -- What is on hand of each of the cards at the point: the sum of its batches.
@@ -308,7 +310,7 @@ JOIN LATERAL (
     WHERE pp.product_id = p.id AND pp.point_id = @point_id AND pp.kind = 'external' AND pp.starts_on <= @day
     ORDER BY pp.starts_on DESC LIMIT 1
 ) x ON x.price IS NOT NULL
-WHERE p.org_id = @org_id AND p.is_sold AND p.is_active
+WHERE p.org_id = @org_id AND p.is_sold AND p.is_active AND p.deleted_at IS NULL
 ORDER BY LOWER(c.name), c.id, LOWER(p.name), p.id;
 
 -- name: SaleProduct :one
@@ -317,7 +319,8 @@ ORDER BY LOWER(c.name), c.id, LOWER(p.name), p.id;
 SELECT p.id, p.name, p.base_unit, p.is_sold, p.is_active, p.is_stored, p.vat_rate, c.name AS category_name
 FROM products p
 JOIN product_categories c ON c.id = p.category_id
-WHERE p.org_id = @org_id AND p.id = @id;
+WHERE p.org_id = @org_id AND p.id = @id AND p.deleted_at IS NULL
+FOR KEY SHARE OF p;
 
 -- name: InsertGuestOrder :one
 -- A guest's order on site or to go, written paid and open, its number taken inside the insert as InsertOrder
@@ -362,6 +365,7 @@ WHERE o.id = ANY(@ids::uuid[]) AND o.point_id = @point_id AND o.customer = 'gues
 -- The lines of guests' orders, of each in their order, as they were snapshotted; refund rows left out (#1117).
 -- from_stock is what the line takes of the product itself: all of it when the product is kept in stock, else
 -- nothing; of a completed order what really left, by its sale movements. No column keeps it (#1370).
+-- card_deleted is as in OrderLines.
 SELECT l.order_id, l.id, l.position, l.product_id, COALESCE(l.name, '')::text AS name,
        COALESCE(l.category_name, '')::text AS category_name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total,
@@ -370,7 +374,8 @@ SELECT l.order_id, l.id, l.position, l.product_id, COALESCE(l.name, '')::text AS
        (l.quantity * (CASE WHEN o.status = 'completed'
             THEN EXISTS (SELECT 1 FROM stock_movements m
                 WHERE m.order_id = o.id AND m.product_id = l.product_id AND m.type = 'sale')
-            ELSE p.is_stored END)::int)::text AS from_stock
+            ELSE p.is_stored END)::int)::text AS from_stock,
+       (p.deleted_at IS NOT NULL)::boolean AS card_deleted
 FROM order_lines l
 JOIN orders o ON o.id = l.order_id
 JOIN products p ON p.id = l.product_id

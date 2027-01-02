@@ -205,8 +205,18 @@ func TestCatalogueOverHTTP(t *testing.T) {
 		`"per_one":"250.0000"`) {
 		t.Errorf("read the recipe: %d %s", rec.Code, rec.Body)
 	}
-	if rec := do(http.MethodDelete, "/products/"+id, ""); rec.Code != http.StatusConflict || code(rec) != "product_used" {
+	if rec := do(http.MethodDelete, "/products/"+id, ""); rec.Code != http.StatusConflict || code(rec) != "product_in_use" ||
+		!strings.Contains(rec.Body.String(), `"uses":[{"kind":"recipe"`) || !strings.Contains(rec.Body.String(), `"name":"Latte"`) {
 		t.Errorf("delete a card in a recipe: %d %s", rec.Code, rec.Body)
+	}
+	// The same is said before deleting is asked (#1392).
+	if rec := do(http.MethodGet, "/products/"+id+"/uses", ""); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `[{"kind":"recipe"`) {
+		t.Errorf("where a card is in use: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodGet, "/product-categories/"+dairy.ID+"/open-counts", ""); rec.Code != http.StatusOK ||
+		strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Errorf("the open counts of a category: %d %s", rec.Code, rec.Body)
 	}
 	// Prices of the latte at a point.
 	const pointID = "00000000-0000-0000-0000-0000000000f7"
@@ -247,9 +257,9 @@ func TestCatalogueOverHTTP(t *testing.T) {
 		`"kind":"external"`) {
 		t.Errorf("read the prices: %d %s", rec.Code, rec.Body)
 	}
-	if rec := do(http.MethodDelete, "/products/"+latte["id"].(string), ""); rec.Code != http.StatusConflict ||
-		code(rec) != "product_used" {
-		t.Errorf("delete a card with a price: %d %s", rec.Code, rec.Body)
+	if rec := do(http.MethodGet, "/products/"+latte["id"].(string)+"/uses", ""); rec.Code != http.StatusOK ||
+		strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Errorf("a card with a price of the past is in use: %d %s", rec.Code, rec.Body)
 	}
 	// The latte opened as a card (#770): its details and its recipe, with the points as a list.
 	rec = do(http.MethodGet, "/products/"+latte["id"].(string), "")

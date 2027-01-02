@@ -451,6 +451,9 @@ func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 			s := d.StringFixed(4)
 			line.FromStock = &s
 		}
+		if l.CardDeleted {
+			line.CardDeleted = &l.CardDeleted
+		}
 		if l.DiscountID.Valid {
 			id := openapi_types.UUID(l.DiscountID.Bytes)
 			line.DiscountId, line.DiscountName, line.DiscountAmount = &id, opt(l.DiscountName), opt(l.DiscountAmount)

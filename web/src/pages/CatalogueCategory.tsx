@@ -24,6 +24,7 @@ import { useAccess } from "../lib/queries";
 import { useReorder } from "../lib/reorder";
 import { lineUnder } from "./findByFields";
 import { quantityOf } from "./CatalogueCard";
+import { DeleteCategoryDialog } from "./CatalogueDeleting";
 import {
   AddFieldDialog,
   FieldDialog,
@@ -209,32 +210,39 @@ export function CatalogueCategory({
   );
   const error = order.error ?? (editing ? null : change.error);
 
-  // Hide, or Delete while the category has no products, hidden ones among them.
+  // Hide, or Delete in its place while the category has no products, hidden ones among them; deleted ones do not
+  // count. A hidden category has Show again, and Delete beside it while it has no products.
   const hideButton = (phone: boolean) => {
     const wide = phone && { large: true, className: "flex-1" };
-    if (category.hidden) {
-      return (
-        <Button
-          {...wide}
-          disabled={change.isPending}
-          onClick={() => change.mutate({ name: category.name, hidden: false })}
-        >
-          {t.catalogue.action.show}
-        </Button>
-      );
-    }
-    return category.products === 0 ? (
-      <Button {...wide} variant="danger" onClick={() => setDeleting(true)}>
-        {t.catalogue.action.delete}
-      </Button>
-    ) : (
-      <Button
-        {...wide}
-        disabled={change.isPending}
-        onClick={() => change.mutate({ name: category.name, hidden: true })}
-      >
-        {t.catalogue.action.hide}
-      </Button>
+    const empty = category.products === 0;
+    return (
+      <>
+        {empty && (
+          <Button
+            {...wide}
+            variant="danger-outline"
+            onClick={() => {
+              remove.reset();
+              setDeleting(true);
+            }}
+          >
+            {t.catalogue.action.delete}
+          </Button>
+        )}
+        {(category.hidden || !empty) && (
+          <Button
+            {...wide}
+            disabled={change.isPending}
+            onClick={() =>
+              change.mutate({ name: category.name, hidden: !category.hidden })
+            }
+          >
+            {category.hidden
+              ? t.catalogue.action.show
+              : t.catalogue.action.hide}
+          </Button>
+        )}
+      </>
     );
   };
   const edit = () => {
@@ -534,34 +542,14 @@ export function CatalogueCategory({
         />
       )}
       {deleting && (
-        <Modal
-          kind="confirm"
-          title={fill(t.catalogue.deleteTitle, { name: category.name })}
+        <DeleteCategoryDialog
+          orgId={orgId}
+          category={category}
+          error={remove.error}
+          pending={remove.isPending}
+          onDelete={() => remove.mutate()}
           onClose={() => setDeleting(false)}
-          footer={
-            <>
-              <Button onClick={() => setDeleting(false)}>
-                {t.catalogue.cancel}
-              </Button>
-              <Button
-                variant="danger"
-                disabled={remove.isPending}
-                onClick={() => remove.mutate()}
-              >
-                {t.catalogue.action.delete}
-              </Button>
-            </>
-          }
-        >
-          <div className="flex flex-col gap-3">
-            <p className="text-body text-text-secondary">
-              {t.catalogue.deleteText}
-            </p>
-            {remove.error !== null && (
-              <Banner tone="error">{message(remove.error)}</Banner>
-            )}
-          </div>
-        </Modal>
+        />
       )}
     </BlocksPage>
   );

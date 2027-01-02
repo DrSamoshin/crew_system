@@ -90,11 +90,14 @@ function RefundForm({
     return q === undefined || q <= 0 ? [] : [{ l, i }];
   });
   // What may still come back into stock: what the line took from stock less what came back already.
+  // Nothing of a deleted card does (#1392).
   const room = (l: SaleLine) =>
-    Number(l.from_stock ?? "0") -
-    o.refunds
-      .filter((f) => f.line_id === l.id && f.back_in_stock)
-      .reduce((sum, f) => sum + Number(f.quantity), 0);
+    l.card_deleted === true
+      ? 0
+      : Number(l.from_stock ?? "0") -
+        o.refunds
+          .filter((f) => f.line_id === l.id && f.back_in_stock)
+          .reduce((sum, f) => sum + Number(f.quantity), 0);
   const kept = (l: SaleLine) => room(l) > 0;
   // The first line given more than is left of it, or more back in stock than may come back.
   const over = lines.find((l, i) => {

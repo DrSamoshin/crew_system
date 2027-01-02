@@ -303,7 +303,7 @@ func shipAgain(ctx context.Context, q *db.Queries, s *access.Subject, change *au
 
 // RefundOrder refunds a completed order to ship whose shipment has ended, and that no other point received: the
 // lines given back, each a refund row at its share of the line's sum dated the point's day, back in stock at
-// the last price or lost; for a guest the delivery price, whole and once. It needs point.stock.edit, or
+// the last price or lost — lost when its card is deleted (#1392); for a guest the delivery price, whole and once. It needs point.stock.edit, or
 // with the sales feature point.sales.edit instead, and is recorded.
 //
 // With the sales feature (#1123, #1367) an order is refunded with point.sales.edit, not point.stock.edit, and a
@@ -439,6 +439,15 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		}
 		if len(gives) == 0 && !d.Delivery {
 			return ErrRefund
+		}
+		var into []pgtype.UUID
+		for _, g := range gives {
+			if g.back {
+				into = append(into, g.line.ProductID)
+			}
+		}
+		if err := notDeleted(ctx, q, into, ErrRefundCardDeleted); err != nil {
+			return err
 		}
 		change.Target("orders", orderID)
 		sum := decimal.Zero

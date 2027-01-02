@@ -59,7 +59,7 @@ const list = {
     {
       id: "c2",
       counted_on: "2026-10-14",
-      category_id: "k1",
+      // Of a category deleted since: the name it had, and no id (#1392).
       category_name: "Dairy",
       created_by_name: "Lukas",
       counted: 2,

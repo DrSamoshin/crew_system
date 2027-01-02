@@ -51,6 +51,9 @@ func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 		}
 		products = append(products, l.ProductID)
 	}
+	if err := holdRecipes(ctx, q, products); err != nil {
+		return nil, err
+	}
 	making, err := catalogue.MakingAt(ctx, q, products, pointID, o.OccurredOn)
 	if err != nil {
 		return nil, err

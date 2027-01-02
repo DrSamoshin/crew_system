@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, supply, limits, restocking]
 sources: []
 related: [_index.md, restocking.md, ../stock/stock-movements.md, ../transfers/shipments.md, ../catalog/products.md, ../points/points.md, ../schema.md]
-updated: 2026-12-30
+updated: 2027-01-02
 stable: false
 ---
 
@@ -62,6 +62,7 @@ What a point asked for at once.
 - `CHECK (quantity > 0)`, `CHECK (decided_quantity > 0)`
 - Asking adds no second waiting line of a product at a point: it changes the one there, the latest when there are two. Checked by the
   API under the lock of the point's requests. Two appear only when a line comes back from a request that was
-  [declined or cancelled](restocking.md#deciding)
+  [declined or cancelled](restocking.md#deciding), or whose order was refunded whole without having been received: then `request_id` and
+  `decided_quantity` are emptied and `reason` says it
 - **How much came by an ordered line** is read from the supplies that carry its id — see
   [stock_movements](../stock/stock-movements.md) — less the cancelled ones

@@ -68,6 +68,9 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 		ordered = append(ordered, orderLine{product: l.ProductID, baseUnit: l.BaseUnit, quantity: quantity})
 	}
 	on := pgtype.Date{Time: day, Valid: true}
+	if err := holdRecipes(ctx, q, products); err != nil {
+		return nil, err
+	}
 	making, err := catalogue.MakingAt(ctx, q, products, pointID, on)
 	if err != nil {
 		return nil, err

@@ -39,10 +39,13 @@ func TestCatalogueTablesAsDocumented(t *testing.T) {
 		},
 		"products": {
 			"base_unit character varying(8) NOT NULL",
-			"category_id uuid NOT NULL",
+			// Null since #1392, on a deleted card only.
+			"category_id uuid NULL",
 			"content_quantity numeric(14,4) NULL",
 			"content_unit character varying(8) NULL",
 			"created_at timestamp with time zone NOT NULL",
+			// Added by #1392 with deleted cards.
+			"deleted_at timestamp with time zone NULL",
 			"id uuid NOT NULL",
 			"is_active boolean NOT NULL",
 			// Added by #1103 with consumables.

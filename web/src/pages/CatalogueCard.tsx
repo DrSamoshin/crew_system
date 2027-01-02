@@ -9,7 +9,6 @@ import { Badge } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
 import { BlocksPage } from "../components/ui/BlocksPage";
 import { Button } from "../components/ui/Button";
-import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PinnedAction } from "../components/ui/PinnedAction";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
@@ -27,6 +26,7 @@ import { useAccess } from "../lib/queries";
 import { amountOf, CardDialog } from "./Catalogue";
 import { CardConsumables } from "./CatalogueConsumables";
 import { CardFields } from "./CatalogueCardFields";
+import { DeleteCardDialog } from "./CatalogueDeleting";
 import { CardLimits } from "./CatalogueLimits";
 import { CardPrices } from "./CataloguePrices";
 import { RecipeDialog } from "./CatalogueRecipe";
@@ -36,8 +36,8 @@ import { message, refused } from "../lib/errors";
 import { backToList } from "../lib/listView";
 
 // A card of the catalogue (the catalogue feature), built from the mock-ups: its details, its recipe
-// in quantities only, the recipe dialog (CatalogueRecipe), and Hide, or Delete while it was used
-// nowhere, with org.catalog.edit. The figures are the server's (GET /products/{id}); the screen lays
+// in quantities only, the recipe dialog (CatalogueRecipe), and Hide and Delete (CatalogueDeleting) with
+// org.catalog.edit. The figures are the server's (GET /products/{id}); the screen lays
 // them out. The Prices part is CataloguePrices, the Limits part CatalogueLimits, and with the category_fields
 // feature the fields of its category CatalogueCardFields; Create a similar one opens New card filled in from it.
 // See docs/web/catalogue.md#a-card.
@@ -78,8 +78,8 @@ function inStock(
 }
 
 /**
- * Whether a card looks used nowhere, so Delete is offered in place of Hide: no recipe, in no recipe,
- * nothing in stock and no price in force. The server decides and refuses one used elsewhere.
+ * Whether a card looks used nowhere, so its unit is not locked: no recipe, in no recipe, nothing in
+ * stock and no price in force. The server decides and refuses a unit of one used elsewhere.
  */
 function looksUnused(card: ProductCard): boolean {
   return (
@@ -209,6 +209,7 @@ export function CatalogueCard({
             ingredient: p.ingredient,
             product: p.product,
             hidden,
+            ...(p.consumable === true && { consumable: true }),
             // A change replaces the card: what is inside one piece stays as it is.
             ...(p.content_quantity !== undefined && p.content_unit !== undefined
               ? {
@@ -240,6 +241,12 @@ export function CatalogueCard({
       const list = backToList(`/orgs/${orgId}/catalogue`);
       navigate(list.to, { state: list.state });
       await reload();
+      // Its category counts one card less, and no list of the stock or the till has it.
+      for (const part of ["product-categories", "stock", "sales"]) {
+        await queryClient.invalidateQueries({
+          queryKey: ["orgs", orgId, part],
+        });
+      }
     },
   });
 
@@ -283,37 +290,33 @@ export function CatalogueCard({
         : "—"
       : undefined;
   const recipe = data.recipe;
-  const error = hide.error ?? remove.error;
+  const error = hide.error;
 
-  const hideButton = (wide: boolean, width = "w-full") =>
-    !edits ? null : p.hidden ? (
-      <Button
-        large={wide}
-        className={wide ? width : undefined}
-        disabled={hide.isPending}
-        onClick={() => hide.mutate(false)}
-      >
-        {t.catalogue.card.showAgain}
-      </Button>
-    ) : unused ? (
-      <Button
-        variant="danger"
-        large={wide}
-        className={wide ? width : undefined}
-        onClick={() => setDeleting(true)}
-      >
-        {t.catalogue.card.delete}
-      </Button>
-    ) : (
-      <Button
-        large={wide}
-        className={wide ? width : undefined}
-        disabled={hide.isPending}
-        onClick={() => hide.mutate(true)}
-      >
-        {t.catalogue.card.hide}
-      </Button>
+  // Delete and Hide on every card; a hidden one has Show again in the place of Hide.
+  const putAway = (wide: boolean) => {
+    const size = wide ? { large: true, className: "flex-1" } : {};
+    return !edits ? null : (
+      <>
+        <Button
+          variant="danger-outline"
+          {...size}
+          onClick={() => {
+            remove.reset();
+            setDeleting(true);
+          }}
+        >
+          {t.catalogue.card.delete}
+        </Button>
+        <Button
+          {...size}
+          disabled={hide.isPending}
+          onClick={() => hide.mutate(!p.hidden)}
+        >
+          {p.hidden ? t.catalogue.card.showAgain : t.catalogue.card.hide}
+        </Button>
+      </>
     );
+  };
 
   const marks = (
     <span className="flex flex-wrap items-center gap-2">
@@ -488,7 +491,9 @@ export function CatalogueCard({
                 {t.catalogue.card.similar}
               </Button>
             )}
-            <span className="max-md:hidden">{hideButton(false)}</span>
+            <span className="flex items-center gap-3 max-md:hidden">
+              {putAway(false)}
+            </span>
             {edits && (
               <Button
                 variant="primary"
@@ -667,11 +672,11 @@ export function CatalogueCard({
           )}
           <PinnedAction>
             <div className="flex gap-3">
-              {hideButton(true, "flex-1")}
+              {putAway(true)}
               <Button
                 variant="primary"
                 large
-                className="flex-2"
+                className="flex-1"
                 onClick={() => setChanging(true)}
               >
                 {t.catalogue.edit}
@@ -719,34 +724,14 @@ export function CatalogueCard({
         />
       )}
       {deleting && (
-        <Modal
-          kind="confirm"
-          title={fill(t.catalogue.card.deleteTitle, { name: p.name })}
+        <DeleteCardDialog
+          orgId={orgId}
+          product={p}
+          error={remove.error}
+          pending={remove.isPending}
+          onDelete={() => remove.mutate()}
           onClose={() => setDeleting(false)}
-          footer={
-            <>
-              <Button onClick={() => setDeleting(false)}>
-                {t.catalogue.cancel}
-              </Button>
-              <Button
-                variant="danger"
-                disabled={remove.isPending}
-                onClick={() => remove.mutate()}
-              >
-                {t.catalogue.card.delete}
-              </Button>
-            </>
-          }
-        >
-          <div className="flex flex-col gap-3">
-            <p className="text-body text-text-secondary">
-              {t.catalogue.card.deleteText}
-            </p>
-            {remove.error !== null && (
-              <Banner tone="error">{message(remove.error)}</Banner>
-            )}
-          </div>
-        </Modal>
+        />
       )}
     </BlocksPage>
   );

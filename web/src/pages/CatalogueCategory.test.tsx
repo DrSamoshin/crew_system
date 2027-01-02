@@ -258,6 +258,79 @@ test("Edit renames the category, and Hide hides it", async () => {
   expect(bodyOf(put, 1)).toEqual({ name: "Beans", hidden: true });
 });
 
+const openCounts =
+  "/v1/orgs/{org_id}/product-categories/{product_category_id}/open-counts";
+
+test("a category being counted is not offered to be deleted: the dialog says where and on which day", async () => {
+  await open({
+    "/v1/orgs/{org_id}/product-categories/{product_category_id}": {
+      category: { ...beans, products: 0 },
+      fields: [],
+      products: [],
+    },
+    [openCounts]: [
+      {
+        id: "c1",
+        point_id: "m1",
+        point_name: "Gedimino 12",
+        day: "2027-01-02",
+      },
+    ],
+  });
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Delete" })[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "Beans is being counted",
+  });
+  within(dialog).getByText("The count of Gedimino 12");
+  within(dialog).getByText("2 Jan 2027");
+  expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull();
+});
+
+test("a hidden category with no products offers Delete beside Show again, and a count opened meanwhile is listed", async () => {
+  await open({
+    "/v1/orgs/{org_id}/product-categories/{product_category_id}": {
+      category: { ...beans, hidden: true, products: 0 },
+      fields: [],
+      products: [],
+    },
+    [openCounts]: [],
+  });
+  expect(screen.getAllByRole("button", { name: "Show again" })).toHaveLength(2);
+  writes("DELETE", [
+    {
+      status: 409,
+      error: {
+        code: "product_category_counted",
+        params: {
+          counts: [
+            {
+              id: "c1",
+              point_id: "m1",
+              point_name: "Gedimino 12",
+              day: "2027-01-02",
+            },
+          ],
+        },
+      },
+    },
+  ]);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Delete" })[0] as HTMLElement,
+  );
+  fireEvent.click(
+    await within(screen.getByRole("dialog")).findByRole("button", {
+      name: "Delete",
+    }),
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "Beans is being counted",
+  });
+  within(dialog).getByText("The count of Gedimino 12");
+  expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull();
+});
+
 test("a category with no products is deleted, once it is confirmed", async () => {
   const router = await open({
     "/v1/orgs/{org_id}/product-categories/{product_category_id}": {
@@ -265,6 +338,7 @@ test("a category with no products is deleted, once it is confirmed", async () =>
       fields: [],
       products: [],
     },
+    [openCounts]: [],
   });
   screen.getByText("No fields yet");
   screen.getByText("No products in this category");
@@ -275,7 +349,9 @@ test("a category with no products is deleted, once it is confirmed", async () =>
   );
   expect(del).not.toHaveBeenCalled();
   fireEvent.click(
-    within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }),
+    await within(screen.getByRole("dialog")).findByRole("button", {
+      name: "Delete",
+    }),
   );
   await waitFor(() =>
     expect(router.state.location.pathname).toBe(

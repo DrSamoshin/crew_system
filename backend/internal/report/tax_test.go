@@ -152,7 +152,8 @@ func TestTheTaxAndTheCardFeeInTheProfit(t *testing.T) {
 		SELECT gen_random_uuid(), s.id, e.id, er.role_id, '2026-11-10 08:00+02', '2026-11-10 18:00+02', 'scheduled',
 			e.user_id, now(), now()
 		FROM s, employees e JOIN employee_roles er ON er.employee_id = e.id WHERE e.user_id = $2`, pointB, owner)
-	hour, ok, err := Hour(ctx, pool, uuid(t, orgID), uuid(t, pointB), 2026, time.November, false)
+	hours, err := Hours(ctx, pool, uuid(t, orgID), 2026, time.November, false)
+	hour, ok := hours[uuid(t, pointB)]
 	if err != nil || !ok || hour.StringFixed(2) != "13.17" {
 		t.Errorf("the hour of B = %s %v %v, want 13.17", hour, ok, err)
 	}

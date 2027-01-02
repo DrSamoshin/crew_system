@@ -57,10 +57,12 @@ SELECT id, name, opens_on, closes_on FROM points WHERE org_id = $1 ORDER BY crea
 -- name: PayrollRoleNames :many
 SELECT id, name FROM roles WHERE org_id = $1;
 
--- name: PointSecondsWorked :one
--- The seconds worked in the shifts of a point dated in [@first, @last]: actual or planned times,
--- nothing for a missed assignment (#770).
-SELECT COALESCE(sum(EXTRACT(EPOCH FROM (COALESCE(a.actual_to, a.planned_to) - COALESCE(a.actual_from, a.planned_from)))), 0)::bigint AS seconds
+-- name: PointsSecondsWorked :many
+-- The seconds worked in the shifts of each point of the organisation dated in [@first, @last]: actual or
+-- planned times, nothing for a missed assignment (#770). A point without such shifts has no row.
+SELECT s.point_id, COALESCE(sum(EXTRACT(EPOCH FROM (COALESCE(a.actual_to, a.planned_to) - COALESCE(a.actual_from, a.planned_from)))), 0)::bigint AS seconds
 FROM shift_assignments a
 JOIN shifts s ON s.id = a.shift_id
-WHERE s.point_id = @point_id AND a.status <> 'missed' AND s.date BETWEEN @first AND @last;
+JOIN points p ON p.id = s.point_id
+WHERE p.org_id = @org_id AND a.status <> 'missed' AND s.date BETWEEN @first AND @last
+GROUP BY s.point_id;

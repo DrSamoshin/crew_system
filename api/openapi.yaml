@@ -3145,9 +3145,12 @@ paths:
           $ref: "#/components/responses/Failure"
     delete:
       operationId: deleteProductFieldOption
-      summary: Deletes a value no card has
+      summary: Deletes a value and takes it off the cards that have it
       description: >-
-        Needs org.catalog.edit. It is recorded in the audit log.
+        Needs org.catalog.edit. The value is taken off every card that has it in
+        the same write, hidden cards and values not seen among them; the other
+        values of a card stay. It is recorded in the audit log with the cards it
+        was taken off.
       security:
         - bearer: []
       parameters:
@@ -3168,13 +3171,6 @@ paths:
           description: >-
             Not found — no such field or value in the organisation, no right, or
             the feature is not released
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "409":
-          description: >-
-            A card has the value. Code `product_field_option_used`
           content:
             application/json:
               schema:
@@ -18093,7 +18089,6 @@ components:
         - product_field_number
         - product_field_option_name
         - product_field_option_exists
-        - product_field_option_used
         - category_fields_order
         - product_field_value
         - product_fields_changed

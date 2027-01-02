@@ -424,8 +424,6 @@ const sentences: Sentences = {
   product_field_option_name: "Значение — от 1 до 100 символов.",
   product_field_option_exists: (p, say) =>
     `У поля уже есть значение «${say.text(p.name)}».`,
-  product_field_option_used:
-    "Это значение есть у продукта, поэтому его нельзя удалить.",
   category_fields_order:
     "Поля категории изменились. Посмотрите на них и расставьте снова.",
   product_field_value:

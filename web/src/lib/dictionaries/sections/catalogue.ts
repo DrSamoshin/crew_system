@@ -372,7 +372,22 @@ export const catalogueEn = {
       "The field goes from every category that has it: {categories}. Its values, which no product has, go with it.",
     deleteNowhere:
       "The field is in no category. Its values, which no product has, go with it.",
-    deleteValueText: "No product has this value. It is deleted for good.",
+    // Of a field of one value, and of several.
+    deleteValueText: {
+      one: {
+        one: "{name} is taken off {count} product. Its {field} is left empty.",
+        few: "{name} is taken off {count} products. Their {field} is left empty.",
+        many: "{name} is taken off {count} products. Their {field} is left empty.",
+        other:
+          "{name} is taken off {count} products. Their {field} is left empty.",
+      },
+      many: {
+        one: "{name} is taken off {count} product. The other values stay.",
+        few: "{name} is taken off {count} products. The other values stay.",
+        many: "{name} is taken off {count} products. The other values stay.",
+        other: "{name} is taken off {count} products. The other values stay.",
+      },
+    },
   },
   // The limits of a card kept in stock, a row for each point (#1234).
   limits: {
@@ -757,8 +772,22 @@ export const catalogueRu: typeof catalogueEn = {
       "Поле исчезнет из всех категорий, где оно есть: {categories}. Вместе с ним удалятся его значения, которых нет ни у одного продукта.",
     deleteNowhere:
       "Поля нет ни в одной категории. Вместе с ним удалятся его значения, которых нет ни у одного продукта.",
-    deleteValueText:
-      "Этого значения нет ни у одного продукта. Оно удаляется насовсем.",
+    deleteValueText: {
+      one: {
+        one: "«{name}» убирается у {count} продукта. Поле «{field}» останется пустым.",
+        few: "«{name}» убирается у {count} продуктов. Поле «{field}» останется пустым.",
+        many: "«{name}» убирается у {count} продуктов. Поле «{field}» останется пустым.",
+        other:
+          "«{name}» убирается у {count} продукта. Поле «{field}» останется пустым.",
+      },
+      many: {
+        one: "«{name}» убирается у {count} продукта. Остальные значения сохранятся.",
+        few: "«{name}» убирается у {count} продуктов. Остальные значения сохранятся.",
+        many: "«{name}» убирается у {count} продуктов. Остальные значения сохранятся.",
+        other:
+          "«{name}» убирается у {count} продукта. Остальные значения сохранятся.",
+      },
+    },
   },
   limits: {
     title: "Лимиты",

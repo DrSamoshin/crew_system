@@ -404,7 +404,7 @@ func (s *Server) UpdateProductFieldOption(w http.ResponseWriter, r *http.Request
 	answerField(w, r, http.StatusOK, f, err)
 }
 
-// DeleteProductFieldOption deletes a value no card has.
+// DeleteProductFieldOption deletes a value and takes it off the cards that have it.
 func (s *Server) DeleteProductFieldOption(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
 	fieldID api.ProductFieldId, optionID api.ProductFieldOptionId) {
 	subject := s.fieldsSubject(w, r, orgID)

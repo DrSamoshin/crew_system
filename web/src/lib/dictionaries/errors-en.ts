@@ -421,8 +421,6 @@ const sentences: Sentences = {
   product_field_option_name: "A value needs 1 to 100 characters.",
   product_field_option_exists: (p, say) =>
     `The field already has the value “${say.text(p.name)}”.`,
-  product_field_option_used:
-    "A product has this value, so it cannot be deleted.",
   category_fields_order:
     "The fields of the category have changed. Look at them and put them in order again.",
   product_field_value:

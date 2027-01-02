@@ -452,15 +452,16 @@ export function FieldDialog({
   // What is typed now: a new name of the "field", a "new" value, or a new name of a value by its id.
   const [typing, setTyping] = useState<string | null>(null);
   const path = { org_id: orgId, product_field_id: fieldId };
+  const read = async () => {
+    const { data, error, response } = await client.GET(
+      "/v1/orgs/{org_id}/product-fields/{product_field_id}",
+      { params: { path } },
+    );
+    return data ?? refused(response, error);
+  };
   const field = useQuery({
     queryKey: ["orgs", orgId, "product-fields", fieldId],
-    queryFn: async () => {
-      const { data, error, response } = await client.GET(
-        "/v1/orgs/{org_id}/product-fields/{product_field_id}",
-        { params: { path } },
-      );
-      return data ?? refused(response, error);
-    },
+    queryFn: read,
   });
   // What takes the field from the category closes the window: there is nothing left to read.
   const leave = useMutation({
@@ -534,6 +535,17 @@ export function FieldDialog({
       { params: { path: { ...path, product_field_option_id: option.id } } },
     );
     return saved(response, error);
+  };
+  // How many products have the value is read anew: one given to a product while the window is open is asked
+  // about, and one that nobody has is deleted at once. One already gone needs nothing.
+  const askToRemove = async (id: string): Promise<Asking | undefined> => {
+    const option = (await read()).options.find((o) => o.id === id);
+    if (option === undefined) {
+      return undefined;
+    }
+    return option.products === 0
+      ? removeOption(option)
+      : { what: "deleteValue", option };
   };
   const takeOff = async () => {
     const { error, response } = await client.DELETE(
@@ -633,7 +645,7 @@ export function FieldDialog({
                   />
                 ) : (
                   <span className="flex items-center gap-3">
-                    <span className="w-26 min-w-0 shrink-0 text-body break-words text-text-primary">
+                    <span className="w-26 min-w-0 text-body break-words text-text-primary">
                       {option.name}
                     </span>
                     <span className="flex-1 text-caption text-text-muted">
@@ -641,14 +653,14 @@ export function FieldDialog({
                         ? f.nobody
                         : pluralText(language, option.products, f.have)}
                     </span>
-                    {edits && option.products === 0 && (
+                    {edits && (
                       <button
                         type="button"
                         aria-label={fill(f.deleteValue, { name: option.name })}
                         className={danger}
                         disabled={busy}
                         onClick={() =>
-                          setAsking({ what: "deleteValue", option })
+                          change.mutate(() => askToRemove(option.id))
                         }
                       >
                         {f.delete}
@@ -773,7 +785,7 @@ export function FieldDialog({
           onClose={cancelAsking}
         />
       )}
-      {asking?.what === "deleteValue" && (
+      {asking?.what === "deleteValue" && data !== undefined && (
         <Confirm
           title={fill(f.deleteTitle, { name: asking.option.name })}
           confirm={f.delete}
@@ -781,7 +793,14 @@ export function FieldDialog({
           onConfirm={() => change.mutate(() => removeOption(asking.option))}
           onClose={cancelAsking}
         >
-          {f.deleteValueText}
+          {fill(
+            pluralText(
+              language,
+              asking.option.products,
+              f.deleteValueText[data.field.kind === "many" ? "many" : "one"],
+            ),
+            { name: asking.option.name, field: data.field.name },
+          )}
         </Confirm>
       )}
       {asking?.what === "becomes" && (

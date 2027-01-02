@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, catalog, product, flags, categories]
 sources: []
 related: [product-fields.md, _index.md, recipes.md, units.md, pricing.md, ../organisation/tenancy.md, ../points/capabilities.md, ../_todo.md, ../selling/order.md, product-categories.md, products.md, ../transfers/shipment-and-receipt.md, ../stock/balances.md, ../stock/_index.md, ../../web/catalogue.md, ../stock/conversion.md, consumables.md]
-updated: 2026-12-30
+updated: 2027-01-02
 stable: false
 ---
 
@@ -66,10 +66,27 @@ As one, nothing converts: it moves from one point's stock to another's and keeps
 serves the stock and what is sold — see [product_categories](product-categories.md). A category may give its products
 [fields of their own](product-fields.md). Added 2026-12-31.
 
+## Deleting a card
+
+**A card that is needed no more is deleted, whether it was ever used or not.** It is then nowhere: not in the catalogue, not among the hidden, not
+offered anywhere, and its name is free for a new card. It cannot be brought back. Decided 2027-01-02, was: a used card could only be hidden.
+
+- **Refused while the thing is in use now**, and the refusal names each place:
+  - a balance at a point, above zero or below
+  - a recipe of another card, or what [goes with](consumables.md#what-goes-with-a-product-is-said-on-its-card) a product
+  - an open order, a new request, a restocking or a count that is not finished, a shipment that has not ended
+- **Old orders do not stop it.** A guest's order holds the name, the category and the price of its own
+- **The history does not change**: orders, movements, past prices, closed months. Movements and orders between points take the name from the card, so the
+  row of a used card stays in the table, marked as deleted and seen only through the history. The row of a card used nowhere is removed
+- **What was the card's own goes with it**: its recipe, its limits, its values of fields, what goes with it. Its prices in force end that day
+- **Its stock is not moved again.** A refund of an old order gives the money back and returns nothing to stock; a supply, a conversion or an order to stock that holds it is not cancelled
+- It needs `catalog.edit`, as hiding does, and is recorded in the audit log
+
+Croissant with almonds stands only in orders of last year: it is deleted at once. Milk is in the recipe of a cappuccino: it is refused, and the cappuccino is named.
+
 ## Changing a card
 
-- **Hidden, not deleted, once it was used** — in a recipe, a movement, a price, a request or an order.
-  A card used nowhere is deleted
+- **Hidden for a while, or [deleted](#deleting-a-card) for good.** A hidden card is not offered and can be shown again
 - **The unit is fixed once the card was used**: a balance in grams cannot be read as pieces
 - **The Ingredient mark stays while any point holds a balance** of it or a shipment carries it, and so does Consumable
 - **An ingredient may be switched to a consumable, and back**, whatever its balance, on a card that is not a product and stands in no

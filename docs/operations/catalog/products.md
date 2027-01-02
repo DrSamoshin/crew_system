@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, catalog, products, units]
 sources: []
 related: [product-fields.md, _index.md, product.md, units.md, product-categories.md, recipe-lines.md, product-point-prices.md, ../stock/balances.md, ../schema.md, ../_todo.md, ../stock/stock-balances.md, ../transfers/shipments.md, ../stock/conversion.md, consumables.md]
-updated: 2026-12-30
+updated: 2027-01-02
 stable: false
 ---
 
@@ -18,7 +18,7 @@ One table for everything a business handles — flour, milk, a cup, a croissant,
 | `id` | `UUID PRIMARY KEY` | |
 | `org_id` | `UUID NOT NULL REFERENCES organisations(id)` | |
 | `category_id` | `UUID NOT NULL REFERENCES product_categories(id)` | Same organisation |
-| `name` | `VARCHAR(100) NOT NULL` | Unique on `(org_id, LOWER(name))` |
+| `name` | `VARCHAR(100) NOT NULL` | Unique on `(org_id, LOWER(name))` among the cards not deleted |
 | `base_unit` | `VARCHAR(8) NOT NULL` | `g`, `ml`, `pcs` |
 | `is_stored` | `BOOLEAN NOT NULL DEFAULT false` | "Ingredient": has a balance, may be an input or shipped |
 | `is_sold` | `BOOLEAN NOT NULL DEFAULT false` | "Product": may have an external price and be sold |
@@ -28,6 +28,7 @@ One table for everything a business handles — flour, milk, a cup, a croissant,
 | `content_quantity` | `NUMERIC(14,4)` | What is inside one piece, in `content_unit`; null — not said |
 | `content_unit` | `VARCHAR(8)` | `g` or `ml`; set exactly when `content_quantity` is |
 | `is_active` | `BOOLEAN NOT NULL DEFAULT true` | False — hidden |
+| `deleted_at` | `TIMESTAMPTZ` | Null while the card exists; set on a used card that was [deleted](product.md#deleting-a-card) |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
@@ -38,7 +39,7 @@ One table for everything a business handles — flour, milk, a cup, a croissant,
   `pcs` — see [units](units.md#what-is-inside-a-pack)
 - `recipe_minutes` only with a recipe; what it is for is in [pricing](pricing.md#the-production-price-goes-by-the-time-of-making)
 - `recipe_yield` is set exactly when the product has [recipe lines](recipe-lines.md)
-- **Hidden, never deleted, once used** — see [product](product.md#changing-a-card)
+- **A deleted card is read only by the history**: no list, search, choice or count of cards sees it — see [product](product.md#deleting-a-card)
 - A consumable has no recipe and stands in no [recipe line](recipe-lines.md)
 - A balance exists only for `is_stored` or `is_consumable` — see [balances](../stock/balances.md)
 

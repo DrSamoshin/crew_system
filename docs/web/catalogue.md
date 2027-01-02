@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, catalogue, recipes, prices]
 sources: []
 related: [../operations/catalog/product-fields.md, _index.md, stock.md, costs.md, design.md, languages.md, ../operations/catalog/product.md, ../operations/catalog/recipes.md, ../operations/catalog/pricing.md, ../operations/catalog/units.md, ../operations/access/rights-and-roles.md, design/screens/catalogue/_index.md, ../first-feature.md, ../operations/stock/conversion.md, sales.md, ../operations/catalog/consumables.md, schedule.md]
-updated: 2027-01-01
+updated: 2027-01-02
 stable: false
 ---
 
@@ -81,7 +81,10 @@ ingredients and consumables are there too, and Products is a filter in it. Decid
 - **Taking off a mark while a price needs it** asks first: which prices end today and at which points — see
   [changing a card](../operations/catalog/product.md#changing-a-card). Without `prices.view` at a point its price is
   named without the figure
-- **Hide**, or Delete while it was used nowhere
+- **Hide and Delete**, two buttons, on every card. Hide acts at once; a hidden card has Show again in its place
+- **Delete is confirmed**: "Croissant is deleted for good. Old orders and the history stay as they are." **While it is [in use](../operations/catalog/product.md#deleting-a-card)**
+  the dialog says so instead, has no Delete, and lists where: the stock of Gedimino 12, the recipe of Cappuccino, order 17. What the reader may open is a link. The
+  server says it before the question is asked, so nobody learns it from a refusal. After Delete the catalogue opens. Decided 2027-01-02, was: Delete in place of Hide on a card that looked unused
 
 ## The recipe
 

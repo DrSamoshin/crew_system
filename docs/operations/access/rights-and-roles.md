@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, access, rights, roles, permissions]
 sources: []
 related: [../catalog/product-fields.md, ../staff/pay-taxes.md, _index.md, claude.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md, ../stock/_index.md, ../transfers/_index.md, ../catalog/_index.md, ../transfers/requests.md, ../../web/catalogue.md, ../../web/stock.md, ../stock/conversion.md, ../supply/restocking.md, ../selling/order.md, ../../web/sales.md, ../../web/economics.md]
-updated: 2027-01-01
+updated: 2027-01-02
 stable: false
 ---
 
@@ -111,7 +111,8 @@ and `edit` except `audit` and `claude`, which have `view` only. Decided 2026-12-
 | Point | `point.staff`, `point.shifts`, `point.payroll`, `point.costs`, `point.claude` |
 
 A `point.*` right in an organisation role reaches every point of the organisation, so there is no
-`org.shifts`. **A new right appears only with the documentation of the feature that needs it.**
+`org.shifts`. **A new right appears only with the documentation of the feature that needs it.** What it is called and
+what it says of itself in the role editor is in [organisation](../../web/organisation.md#what-a-right-says-of-itself).
 
 **The task that adds a right also gives it to those who hold every right**: a migration writes it to the
 platform Administrator and to the Owner of every existing organisation, or nobody could grant it. Roles an

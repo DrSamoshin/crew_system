@@ -83,7 +83,7 @@ func RefundSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 		if o.Status != OrderCompleted {
 			return ErrOrderNotCompleted
 		}
-		lines, err := q.GuestOrderLines(ctx, orderID)
+		lines, err := q.GuestOrderLines(ctx, []pgtype.UUID{orderID})
 		if err != nil {
 			return fmt.Errorf("stock: read the lines: %w", err)
 		}

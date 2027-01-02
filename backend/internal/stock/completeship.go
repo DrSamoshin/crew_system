@@ -53,7 +53,7 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 	if toGuest != (payment != "") || toGuest && !paymentMethods[payment] {
 		return nil, ErrRequestPaymentMethod
 	}
-	lines, err := q.OrderLines(ctx, orderID)
+	lines, err := q.OrderLines(ctx, []pgtype.UUID{orderID})
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the lines: %w", err)
 	}

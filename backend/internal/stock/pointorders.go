@@ -89,13 +89,19 @@ type ShippedLine struct {
 	Came      string
 }
 
-// shippedOf answers what a shipment carries.
-func shippedOf(ctx context.Context, q *db.Queries, shipmentID pgtype.UUID) ([]ShippedLine, error) {
-	rows, err := q.ShipmentLines(ctx, []pgtype.UUID{shipmentID})
-	if err != nil {
-		return nil, fmt.Errorf("stock: read the shipment's lines: %w", err)
+// shippedOf answers what each shipment carries.
+func shippedOf(ctx context.Context, q *db.Queries, ids []pgtype.UUID) (map[pgtype.UUID][]ShippedLine, error) {
+	out := make(map[pgtype.UUID][]ShippedLine, len(ids))
+	if len(ids) == 0 {
+		return out, nil
 	}
-	out := make([]ShippedLine, 0, len(rows))
+	for _, id := range ids {
+		out[id] = []ShippedLine{}
+	}
+	rows, err := q.ShipmentLines(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the shipments' lines: %w", err)
+	}
 	for _, r := range rows {
 		sent, err := parseDec(r.Quantity)
 		if err != nil {
@@ -109,21 +115,7 @@ func shippedOf(ctx context.Context, q *db.Queries, shipmentID pgtype.UUID) ([]Sh
 			}
 			line.Came = came.StringFixed(4)
 		}
-		out = append(out, line)
-	}
-	return out, nil
-}
-
-// readPointOrders reads the orders to ship given, in their order.
-func readPointOrders(ctx context.Context, q *db.Queries, s *access.Subject, pointID pgtype.UUID, ids []pgtype.UUID,
-	today time.Time) ([]Order, error) {
-	out := make([]Order, 0, len(ids))
-	for _, id := range ids {
-		o, err := readShipmentOrder(ctx, q, s, pointID, id, today)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, o)
+		out[r.ShipmentID] = append(out[r.ShipmentID], line)
 	}
 	return out, nil
 }
@@ -141,7 +133,7 @@ func PointOrdersInProgress(ctx context.Context, conn db.DBTX, s *access.Subject,
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the orders for other points: %w", err)
 	}
-	return readPointOrders(ctx, q, s, pointID, ids, today)
+	return readShipmentOrders(ctx, q, s, pointID, ids, today)
 }
 
 // pointOrdersOfDay answers the orders for other points completed on the day, and those cancelled while open on it, the
@@ -153,7 +145,7 @@ func pointOrdersOfDay(ctx context.Context, q *db.Queries, s *access.Subject, poi
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the day's orders for other points: %w", err)
 	}
-	return readPointOrders(ctx, q, s, pointID, ids, today)
+	return readShipmentOrders(ctx, q, s, pointID, ids, today)
 }
 
 // ForPointProduct is a product an order for another point may hold: one kept in stock, with its category and how much

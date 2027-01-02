@@ -437,7 +437,7 @@ func ChangeOrderLines(ctx context.Context, conn audit.Beginner, s *access.Subjec
 		if err := checkCounted(ctx, q, pointID, o.OccurredOn.Time, products); err != nil {
 			return err
 		}
-		before, err := q.OrderLines(ctx, orderID)
+		before, err := q.OrderLines(ctx, []pgtype.UUID{orderID})
 		if err != nil {
 			return fmt.Errorf("stock: read the lines: %w", err)
 		}
@@ -584,7 +584,7 @@ func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype
 		}
 		o := OrderSummary{ID: r.ID, Number: r.Number, Day: r.OccurredOn.Time, Status: r.Status,
 			CreatedByName: r.CreatedByName, Lines: []OrderLine{}}
-		lines, err := q.OrderLines(ctx, r.ID)
+		lines, err := q.OrderLines(ctx, []pgtype.UUID{r.ID})
 		if err != nil {
 			return nil, fmt.Errorf("stock: read the lines: %w", err)
 		}
@@ -666,12 +666,9 @@ func ReadOrder(ctx context.Context, conn db.DBTX, s *access.Subject, pointID, or
 		return Order{}, err
 	}
 	if shipments {
-		head, err := q.GetOrder(ctx, db.GetOrderParams{ID: orderID, PointID: pointID, Types: orderTypes(true)})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Order{}, access.ErrNotFound
-		}
+		head, err := findOrder(ctx, q, pointID, orderID)
 		if err != nil {
-			return Order{}, fmt.Errorf("stock: find the order: %w", err)
+			return Order{}, err
 		}
 		if !views.sees(head.Type) {
 			return Order{}, access.ErrNotFound
@@ -724,7 +721,7 @@ func readOrder(ctx context.Context, q *db.Queries, s *access.Subject, pointID, o
 		at := o.CompletedAt.Time
 		out.CompletedAt = &at
 	}
-	lines, err := q.OrderLines(ctx, orderID)
+	lines, err := q.OrderLines(ctx, []pgtype.UUID{orderID})
 	if err != nil {
 		return Order{}, fmt.Errorf("stock: read the lines: %w", err)
 	}

@@ -401,33 +401,153 @@ func orderTypes(shipments bool) []string {
 	return []string{OrderTypeToStock}
 }
 
-// readShipmentOrder answers an order to ship: for whom, the day needed, the comment and per line what was
+// findOrder answers the head of an order of the point, to stock or to ship.
+func findOrder(ctx context.Context, q *db.Queries, pointID, orderID pgtype.UUID) (db.GetOrdersRow, error) {
+	rows, err := q.GetOrders(ctx, db.GetOrdersParams{Ids: []pgtype.UUID{orderID}, PointID: pointID, Types: orderTypes(true)})
+	if err != nil {
+		return db.GetOrdersRow{}, fmt.Errorf("stock: find the order: %w", err)
+	}
+	if len(rows) == 0 {
+		return db.GetOrdersRow{}, access.ErrNotFound
+	}
+	return rows[0], nil
+}
+
+// shipOrdersRead is what orders to ship are put together from, read for all of them at once (#1395): by order its
+// lines, latest shipment, refund rows and what its goods cost; by request what was asked; by shipment what it
+// carries; and what the open orders of the point take ready. prices says whether the subject holds point.prices.view.
+type shipOrdersRead struct {
+	prices    bool
+	lines     map[pgtype.UUID][]db.OrderLinesRow
+	asked     map[pgtype.UUID]map[pgtype.UUID]decimal.Decimal
+	shares    map[shareKey]decimal.Decimal
+	shipments map[pgtype.UUID]db.ShipmentsOfOrdersRow
+	shipped   map[pgtype.UUID][]ShippedLine
+	costs     map[pgtype.UUID]string
+	refunds   map[pgtype.UUID][]db.OrderRefundsRow
+}
+
+// readShipmentOrder answers an order to ship of the point: a list of one.
+func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, pointID, orderID pgtype.UUID,
+	day time.Time) (Order, error) {
+	out, err := readShipmentOrders(ctx, q, s, pointID, []pgtype.UUID{orderID}, day)
+	if err != nil {
+		return Order{}, err
+	}
+	return out[0], nil
+}
+
+// readShipmentOrders answers the orders to ship of the point given, in their order, each as shipmentOrder puts it
+// together. What is stored of them is read for all at once (#1395); only what an open one is estimated to take and
+// bring is counted order by order. One that is not there is not found.
+func readShipmentOrders(ctx context.Context, q *db.Queries, s *access.Subject, pointID pgtype.UUID, ids []pgtype.UUID,
+	day time.Time) ([]Order, error) {
+	out := make([]Order, 0, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	heads, err := q.GetOrders(ctx, db.GetOrdersParams{Ids: ids, PointID: pointID, Types: []string{OrderTypeShipment}})
+	if err != nil {
+		return nil, fmt.Errorf("stock: find the orders: %w", err)
+	}
+	byID := make(map[pgtype.UUID]db.GetOrdersRow, len(heads))
+	var requests, closed, completed []pgtype.UUID
+	reserves := false
+	for _, o := range heads {
+		byID[o.ID] = o
+		requests = append(requests, o.RequestID)
+		switch {
+		case o.Status != OrderOpen:
+			closed = append(closed, o.ID)
+			if o.Status == OrderCompleted {
+				completed = append(completed, o.ID)
+			}
+		case o.Customer != CustomerGuest:
+			reserves = true
+		}
+	}
+	for _, id := range ids {
+		if _, ok := byID[id]; !ok {
+			return nil, access.ErrNotFound
+		}
+	}
+	var read shipOrdersRead
+	if read.prices, err = holds(s, access.PointPricesView, pointID); err != nil {
+		return nil, err
+	}
+	lines, err := q.OrderLines(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the lines: %w", err)
+	}
+	read.lines = byOrder(lines, func(r db.OrderLinesRow) pgtype.UUID { return r.OrderID })
+	if read.asked, err = askedOf(ctx, q, requests); err != nil {
+		return nil, err
+	}
+	if reserves {
+		if _, read.shares, err = orderReservations(ctx, q, pointID, pgtype.UUID{}); err != nil {
+			return nil, err
+		}
+	}
+	if len(closed) > 0 {
+		if read.shipments, err = latestShipments(ctx, q, closed); err != nil {
+			return nil, err
+		}
+		carried := make([]pgtype.UUID, 0, len(read.shipments))
+		for _, sh := range read.shipments {
+			carried = append(carried, sh.ID)
+		}
+		if read.shipped, err = shippedOf(ctx, q, carried); err != nil {
+			return nil, err
+		}
+		refunds, err := q.OrderRefunds(ctx, closed)
+		if err != nil {
+			return nil, fmt.Errorf("stock: read the refunds: %w", err)
+		}
+		read.refunds = byOrder(refunds, func(r db.OrderRefundsRow) pgtype.UUID { return r.OrderID })
+	}
+	if read.prices {
+		if read.costs, err = leftStockOf(ctx, q, completed); err != nil {
+			return nil, err
+		}
+	}
+	for _, id := range ids {
+		o, err := shipmentOrder(ctx, q, s, pointID, byID[id], read, day)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+// leftStockOf answers what the goods of each completed order cost as they left stock, zero when nothing left.
+func leftStockOf(ctx context.Context, q *db.Queries, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
+	out := make(map[pgtype.UUID]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	for _, id := range ids {
+		out[id] = "0.00"
+	}
+	rows, err := q.OrdersLeftStock(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read what the orders' goods cost: %w", err)
+	}
+	for _, r := range rows {
+		out[r.OrderID] = fixed2(r.Cost)
+	}
+	return out, nil
+}
+
+// shipmentOrder puts together an order to ship: for whom, the day needed, the comment and per line what was
 // asked when it came from a request, the quantity and, while it is open, what is missing; what leaves stock to
 // make what is not ready, short ones first, for an open one; and what it brings: a guest's sum to pay, and a
 // point's sum at internal prices only with point.prices.view. What it cost is known once it is completed.
-func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, pointID, orderID pgtype.UUID,
-	day time.Time) (Order, error) {
-	o, err := q.GetOrder(ctx, db.GetOrderParams{ID: orderID, PointID: pointID, Types: []string{OrderTypeShipment}})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Order{}, access.ErrNotFound
-	}
-	if err != nil {
-		return Order{}, fmt.Errorf("stock: find the order: %w", err)
-	}
-	prices, err := holds(s, access.PointPricesView, pointID)
-	if err != nil {
-		return Order{}, err
-	}
+func shipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, pointID pgtype.UUID, o db.GetOrdersRow,
+	read shipOrdersRead, day time.Time) (Order, error) {
+	prices, lines, asked := read.prices, read.lines[o.ID], read.asked[o.RequestID]
 	out := orderHead(o)
 	out.PointID = pointID
-	lines, err := q.OrderLines(ctx, orderID)
-	if err != nil {
-		return Order{}, fmt.Errorf("stock: read the lines: %w", err)
-	}
-	asked, err := askedOf(ctx, q, o.RequestID)
-	if err != nil {
-		return Order{}, err
-	}
 	missing := map[pgtype.UUID]decimal.Decimal{}
 	var ready map[pgtype.UUID]decimal.Decimal
 	if o.Status == OrderOpen {
@@ -441,9 +561,7 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 			return Order{}, err
 		}
 		if o.Customer != CustomerGuest {
-			if ready, err = readyOf(ctx, q, pointID, orderID); err != nil {
-				return Order{}, err
-			}
+			ready = readyIn(read.shares, o.ID)
 		}
 		toMake := map[pgtype.UUID]decimal.Decimal{}
 		for _, l := range lines {
@@ -503,28 +621,18 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 	}
 	if o.Status != OrderOpen {
 		// Completed (#926): its shipment and status, and with prices.view what its goods cost as they left.
-		sh, err := q.ShipmentOfOrder(ctx, orderID)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return Order{}, fmt.Errorf("stock: read the order's shipment: %w", err)
-		}
-		if err == nil {
-			out.ShipmentID, out.ShipmentStatus = sh.ID, sh.Status
-			if out.Shipped, err = shippedOf(ctx, q, sh.ID); err != nil {
-				return Order{}, err
-			}
+		if sh, ok := read.shipments[o.ID]; ok {
+			out.ShipmentID, out.ShipmentStatus, out.Shipped = sh.ID, sh.Status, read.shipped[sh.ID]
 		}
 		if prices && o.Status == OrderCompleted {
-			cost, err := q.OrderLeftStock(ctx, orderID)
-			if err != nil {
-				return Order{}, fmt.Errorf("stock: read what the order's goods cost: %w", err)
-			}
-			out.Cost = fixed2(cost)
+			out.Cost = read.costs[o.ID]
 		}
 		if o.Total != "" && (o.Customer == CustomerGuest || prices) {
 			out.Brings = fixed2(o.Total)
 		}
 		// Its refunds (#927): both totals, and how far it is refunded.
-		refunded, rows, err := refundedOf(ctx, q, orderID)
+		rows := read.refunds[o.ID]
+		refunded, err := refundedBy(rows)
 		if err != nil {
 			return Order{}, err
 		}
@@ -571,8 +679,8 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 	return out, nil
 }
 
-// orderHead is an order's head as GetOrder reads it.
-func orderHead(o db.GetOrderRow) Order {
+// orderHead is an order's head as GetOrders reads it.
+func orderHead(o db.GetOrdersRow) Order {
 	out := Order{ID: o.ID, Number: o.Number, Day: o.OccurredOn.Time, Status: o.Status, Type: o.Type,
 		Customer: o.Customer, CreatedByName: o.CreatedByName, Lines: []OrderLine{}, Ingredients: []OrderIngredient{},
 		Unpriced: []catalogue.Named{}, CustomerPointID: o.CustomerPointID, CustomerPointName: o.CustomerPointName,
@@ -599,18 +707,26 @@ func orderHead(o db.GetOrderRow) Order {
 	return out
 }
 
-// askedOf answers what a request asked for, by product; nothing without a request.
-func askedOf(ctx context.Context, q *db.Queries, requestID pgtype.UUID) (map[pgtype.UUID]decimal.Decimal, error) {
-	out := map[pgtype.UUID]decimal.Decimal{}
-	if !requestID.Valid {
+// askedOf answers what each request asked for, by product; the ids of orders without a request are empty and ask for
+// nothing.
+func askedOf(ctx context.Context, q *db.Queries, requests []pgtype.UUID) (map[pgtype.UUID]map[pgtype.UUID]decimal.Decimal, error) {
+	out := map[pgtype.UUID]map[pgtype.UUID]decimal.Decimal{}
+	var ids []pgtype.UUID
+	for _, id := range requests {
+		if id.Valid {
+			ids = append(ids, id)
+			out[id] = map[pgtype.UUID]decimal.Decimal{}
+		}
+	}
+	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := q.RequestLineQuantities(ctx, requestID)
+	rows, err := q.RequestLineQuantities(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("stock: read what was asked: %w", err)
 	}
 	for _, r := range rows {
-		if out[r.ProductID], err = parseDec(r.Quantity); err != nil {
+		if out[r.RequestID][r.ProductID], err = parseDec(r.Quantity); err != nil {
 			return nil, err
 		}
 	}
@@ -758,10 +874,11 @@ func shipmentSummary(ctx context.Context, q *db.Queries, o OrderSummary, r db.Po
 		d := r.NeededOn.Time
 		o.NeededOn = &d
 	}
-	asked, err := askedOf(ctx, q, r.RequestID)
+	requested, err := askedOf(ctx, q, []pgtype.UUID{r.RequestID})
 	if err != nil {
 		return OrderSummary{}, err
 	}
+	asked := requested[r.RequestID]
 	for _, l := range lines {
 		quantity, err := parseDec(l.Quantity)
 		if err != nil {
@@ -784,11 +901,11 @@ func shipmentSummary(ctx context.Context, q *db.Queries, o OrderSummary, r db.Po
 		}
 		// With prices.view the material cost of a completed one: what its goods cost as they left.
 		if prices && r.Status == OrderCompleted {
-			cost, err := q.OrderLeftStock(ctx, r.ID)
+			costs, err := leftStockOf(ctx, q, []pgtype.UUID{r.ID})
 			if err != nil {
-				return OrderSummary{}, fmt.Errorf("stock: read what the order's goods cost: %w", err)
+				return OrderSummary{}, err
 			}
-			o.MaterialCost = fixed2(cost)
+			o.MaterialCost = costs[r.ID]
 		}
 		// How far it is refunded, read from its refund rows (#927).
 		if r.Status == OrderCompleted {

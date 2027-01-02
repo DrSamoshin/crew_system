@@ -30,10 +30,10 @@ WHERE o.id = @id AND o.point_id = @point_id AND o.type = 'to_stock'
 FOR UPDATE OF o;
 
 -- name: OrderLines :many
--- The lines of an order in their order, with each product's name and unit; refund rows left out. Of an
+-- The lines of orders, of each in their order, with each product's name and unit; refund rows left out. Of an
 -- order to ship for a guest the price and total (#938), and as from_stock what it takes of the product itself,
 -- as GuestOrderLines says.
-SELECT l.id, l.position, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
+SELECT l.order_id, l.id, l.position, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.made_quantity::text, '')::text AS made_quantity,
        (l.quantity * (CASE WHEN o.status = 'completed'
             THEN EXISTS (SELECT 1 FROM stock_movements m
@@ -44,8 +44,8 @@ SELECT l.id, l.position, l.product_id, p.name, p.base_unit, l.quantity::text AS 
 FROM order_lines l
 JOIN orders o ON o.id = l.order_id
 JOIN products p ON p.id = l.product_id
-WHERE l.order_id = $1 AND NOT l.is_refund
-ORDER BY l.position;
+WHERE l.order_id = ANY(@ids::uuid[]) AND NOT l.is_refund
+ORDER BY l.order_id, l.position;
 
 -- name: SetOrderStatus :exec
 UPDATE orders SET status = @status, updated_at = @now WHERE id = @id;
@@ -64,9 +64,10 @@ WHERE o.point_id = @point_id AND o.type = ANY(@types::text[])
   AND (sqlc.narg(status)::text IS NULL OR o.status = sqlc.narg(status)::text)
 ORDER BY o.occurred_on DESC, o.number DESC;
 
--- name: GetOrder :one
--- An order of the point of any of the types given, with who opened it and for whom (#938); who wrote the request it
--- came from and, of one cancelled while it was open, when: nothing changes a cancelled order after that (#1367).
+-- name: GetOrders :many
+-- Orders of the point, those of the ids and of any of the types given, with who opened each and for whom (#938);
+-- who wrote the request it came from and, of one cancelled while it was open, when: nothing changes a cancelled
+-- order after that (#1367).
 SELECT o.id, o.number, o.occurred_on, o.type, o.customer, o.status,
        COALESCE(u.display_name, '')::text AS created_by_name, o.completed_at, o.customer_point_id,
        COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(o.guest_name, '')::text AS guest_name,
@@ -81,7 +82,7 @@ LEFT JOIN order_transactions t ON t.order_id = o.id AND t.type = 'payment'
 LEFT JOIN points cp ON cp.id = o.customer_point_id
 LEFT JOIN requests r ON r.id = o.request_id
 LEFT JOIN users ru ON ru.id = r.created_by
-WHERE o.id = @id AND o.point_id = @point_id AND o.type = ANY(@types::text[]);
+WHERE o.id = ANY(@ids::uuid[]) AND o.point_id = @point_id AND o.type = ANY(@types::text[]);
 
 -- name: InsertShipmentOrder :one
 -- An order to ship, open, its number taken inside the insert as InsertOrder takes it (#938).
@@ -103,8 +104,8 @@ VALUES (gen_random_uuid(), @order_id, @position, @product_id, @quantity::numeric
 RETURNING id;
 
 -- name: RequestLineQuantities :many
--- What a request asked for, by product: what an order from it shows as asked (#938).
-SELECT product_id, quantity::text AS quantity FROM request_lines WHERE request_id = $1;
+-- What requests asked for, by product: what an order from one shows as asked (#938).
+SELECT request_id, product_id, quantity::text AS quantity FROM request_lines WHERE request_id = ANY(@ids::uuid[]);
 
 -- name: OrderMovements :many
 -- What an order's movements moved, by product and type, its cancellations left out: the ingredients it
@@ -223,16 +224,18 @@ INSERT INTO shipment_lines (id, shipment_id, product_id, quantity, created_at, u
 VALUES (gen_random_uuid(), @shipment_id, @product_id, @quantity::numeric, @now, @now)
 RETURNING id;
 
--- name: ShipmentOfOrder :one
--- The latest shipment of an order, with its status (#926); of two made at once the open one, as an order has at
+-- name: ShipmentsOfOrders :many
+-- The latest shipment of each order, with its status (#926); of two made at once the open one, as an order has at
 -- most one open (#927).
-SELECT id, status FROM shipments WHERE order_id = $1
-ORDER BY created_at DESC, (status IN ('ready', 'on_the_way')) DESC, id DESC LIMIT 1;
+SELECT DISTINCT ON (order_id) order_id, id, status FROM shipments WHERE order_id = ANY(@ids::uuid[])
+ORDER BY order_id, created_at DESC, (status IN ('ready', 'on_the_way')) DESC, id DESC;
 
--- name: OrderLeftStock :one
--- What a completed order's goods cost as they left stock: its transfer_out and sale movements (#926).
-SELECT COALESCE(-sum(amount), 0)::text AS cost FROM stock_movements
-WHERE order_id = $1 AND type IN ('transfer_out', 'sale') AND cancels_id IS NULL;
+-- name: OrdersLeftStock :many
+-- What the goods of completed orders cost as they left stock: their transfer_out and sale movements (#926); none for
+-- an order that has no such movement.
+SELECT order_id, COALESCE(-sum(amount), 0)::text AS cost FROM stock_movements
+WHERE order_id = ANY(@ids::uuid[]) AND type IN ('transfer_out', 'sale') AND cancels_id IS NULL
+GROUP BY order_id;
 
 -- name: InsertRefundLine :one
 -- A refund row of an order line (#939): it copies the line's position, product and price and points back at it,
@@ -265,10 +268,10 @@ WHERE o.point_id = @point_id AND o.status IN ('open', 'assembled') AND o.type <>
 ORDER BY p.name, p.id, o.created_at, o.number, o.id, l.position;
 
 -- name: OrderRefunds :many
--- The refund rows of an order (#927), the system's included, in the order they were made: what of which line
+-- The refund rows of orders (#927), the system's included, of each in the order they were made: what of which line
 -- was given back, at what sum, whether the goods came back into stock, and the day; the reason, when and who made each,
 -- as SaleOrderRefunds reads it, nobody for the system's (#1367).
-SELECT l.id, l.original_line_id, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
+SELECT l.order_id, l.id, l.original_line_id, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.total::text, '')::text AS total, COALESCE(l.returned_to_stock, false)::boolean AS returned_to_stock,
        l.refunded_on, COALESCE(l.discount_amount::text, '')::text AS discount_amount,
        COALESCE(l.refund_reason, '')::text AS reason, l.created_at, COALESCE(w.name, '')::text AS refunded_by_name
@@ -281,11 +284,11 @@ LEFT JOIN LATERAL (
     WHERE r.target_id = l.order_id AND r.payload -> 'after' ? ('order_lines/' || l.id::text)
     ORDER BY r.occurred_at LIMIT 1
 ) w ON true
-WHERE l.order_id = $1 AND l.is_refund
-ORDER BY l.created_at, l.id;
+WHERE l.order_id = ANY(@ids::uuid[]) AND l.is_refund
+ORDER BY l.order_id, l.created_at, l.id;
 
 -- name: OrderShipmentStatuses :many
--- The statuses of every shipment of an order, the latest first, as ShipmentOfOrder orders them (#927).
+-- The statuses of every shipment of an order, the latest first, as ShipmentsOfOrders orders them (#927).
 SELECT status FROM shipments WHERE order_id = $1
 ORDER BY created_at DESC, (status IN ('ready', 'on_the_way')) DESC, id DESC;
 
@@ -341,9 +344,9 @@ VALUES (gen_random_uuid(), @order_id, @position, @product_id, @quantity::numeric
         sqlc.narg(discount_amount)::numeric, @total::numeric, sqlc.narg(vat_rate)::numeric, @now)
 RETURNING id;
 
--- name: GuestOrder :one
--- A guest's order of the point, on site, to go or delivered, with who wrote it (#1117); a delivery's guest, day
--- needed and delivery price (#1124); how and when it was paid is its payment's (#1364).
+-- name: GuestOrders :many
+-- Guests' orders of the point, those of the ids, on site, to go or delivered, with who wrote each (#1117); a
+-- delivery's guest, day needed and delivery price (#1124); how and when it was paid is its payment's (#1364).
 SELECT o.id, o.number, o.occurred_on, o.type, o.status, t.method AS payment_method,
        t.occurred_on AS paid_on, t.created_at AS paid_at, COALESCE(o.total::text, '')::text AS total, COALESCE(u.display_name, '')::text AS created_by_name,
        o.created_at, COALESCE(o.comment, '')::text AS comment, o.completed_at, o.completed_on,
@@ -353,13 +356,13 @@ SELECT o.id, o.number, o.occurred_on, o.type, o.status, t.method AS payment_meth
 FROM orders o
 JOIN order_transactions t ON t.order_id = o.id AND t.type = 'payment'
 LEFT JOIN users u ON u.id = o.created_by
-WHERE o.id = @id AND o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway', 'shipment');
+WHERE o.id = ANY(@ids::uuid[]) AND o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway', 'shipment');
 
 -- name: GuestOrderLines :many
--- The lines of a guest's order in their order, as they were snapshotted; refund rows left out (#1117).
+-- The lines of guests' orders, of each in their order, as they were snapshotted; refund rows left out (#1117).
 -- from_stock is what the line takes of the product itself: all of it when the product is kept in stock, else
 -- nothing; of a completed order what really left, by its sale movements. No column keeps it (#1370).
-SELECT l.id, l.position, l.product_id, COALESCE(l.name, '')::text AS name,
+SELECT l.order_id, l.id, l.position, l.product_id, COALESCE(l.name, '')::text AS name,
        COALESCE(l.category_name, '')::text AS category_name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total,
        l.discount_id, COALESCE(l.discount_name, '')::text AS discount_name,
@@ -371,8 +374,8 @@ SELECT l.id, l.position, l.product_id, COALESCE(l.name, '')::text AS name,
 FROM order_lines l
 JOIN orders o ON o.id = l.order_id
 JOIN products p ON p.id = l.product_id
-WHERE l.order_id = $1 AND NOT l.is_refund
-ORDER BY l.position;
+WHERE l.order_id = ANY(@ids::uuid[]) AND NOT l.is_refund
+ORDER BY l.order_id, l.position;
 
 -- name: SaleDiscounts :many
 -- The organisation's shown discounts, by name in any letter case: what the till chooses from (#1118). See
@@ -398,12 +401,12 @@ SELECT id, name FROM tags WHERE org_id = $1 AND is_active ORDER BY LOWER(name), 
 SELECT id, name, is_active FROM tags WHERE org_id = @org_id AND id = @id;
 
 -- name: OrderTagsOf :many
--- The tags an order carries, by name in any letter case, as they are named now (#1119).
-SELECT t.id, t.name
+-- The tags orders carry, of each by name in any letter case, as they are named now (#1119).
+SELECT ot.order_id, t.id, t.name
 FROM order_tags ot
 JOIN tags t ON t.id = ot.tag_id
-WHERE ot.order_id = $1
-ORDER BY LOWER(t.name), t.id;
+WHERE ot.order_id = ANY(@ids::uuid[])
+ORDER BY ot.order_id, LOWER(t.name), t.id;
 
 -- name: InsertOrderTag :exec
 INSERT INTO order_tags (order_id, tag_id) VALUES (@order_id, @tag_id);
@@ -459,11 +462,11 @@ WHERE o.point_id = @point_id AND o.type = 'shipment' AND o.customer = 'point'
 ORDER BY COALESCE(o.completed_at, o.updated_at) DESC, o.number DESC, o.id DESC;
 
 -- name: SaleOrderRefunds :many
--- The refund rows of a guest's order in the order they were made, with the reason, when and who made each: the
+-- The refund rows of guests' orders, of each in the order they were made, with the reason, when and who made each: the
 -- user the audit log records for the write that created the row (#1121); and the method the money was given back by, empty
 -- when nothing was (#1364): of the transaction written with the row, at the same time, or, for a row older than the
 -- transactions, of the one of its day. See docs/web/sales.md#an-order.
-SELECT l.id, l.original_line_id, l.product_id, COALESCE(l.name, p.name)::text AS name, p.base_unit,
+SELECT l.order_id, l.id, l.original_line_id, l.product_id, COALESCE(l.name, p.name)::text AS name, p.base_unit,
        l.quantity::text AS quantity, COALESCE(l.total::text, '')::text AS total,
        COALESCE(l.returned_to_stock, false)::boolean AS returned_to_stock, l.refunded_on,
        COALESCE(l.refund_reason, '')::text AS reason, l.created_at, COALESCE(w.name, '')::text AS refunded_by_name,
@@ -484,8 +487,8 @@ LEFT JOIN LATERAL (
       AND (t.created_at = l.created_at OR l.total > 0)
     ORDER BY (t.created_at = l.created_at) DESC, t.created_at, t.id LIMIT 1
 ) m ON true
-WHERE l.order_id = $1 AND l.is_refund
-ORDER BY l.created_at, l.id;
+WHERE l.order_id = ANY(@ids::uuid[]) AND l.is_refund
+ORDER BY l.order_id, l.created_at, l.id;
 
 -- name: SalePointsOf :many
 -- The organisation's points with their closing date, the order types a guest's order is written with and their time

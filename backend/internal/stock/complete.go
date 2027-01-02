@@ -2,7 +2,6 @@ package stock
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -32,7 +31,7 @@ const ActionCompleteOrder = "completeOrder"
 func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change, pointID pgtype.UUID,
 	o db.LockOrderRow, made map[pgtype.UUID]decimal.Decimal, fresh bool, today time.Time,
 	now time.Time) ([]catalogue.Named, error) {
-	lines, err := q.OrderLines(ctx, o.ID)
+	lines, err := q.OrderLines(ctx, []pgtype.UUID{o.ID})
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the lines: %w", err)
 	}
@@ -270,12 +269,9 @@ func CompleteOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
 		if shipments {
-			head, err := q.GetOrder(ctx, db.GetOrderParams{ID: orderID, PointID: pointID, Types: orderTypes(true)})
-			if errors.Is(err, pgx.ErrNoRows) {
-				return access.ErrNotFound
-			}
+			head, err := findOrder(ctx, q, pointID, orderID)
 			if err != nil {
-				return fmt.Errorf("stock: find the order: %w", err)
+				return err
 			}
 			if err := rights.allowOrder(ctx, change, head.Type); err != nil {
 				return err

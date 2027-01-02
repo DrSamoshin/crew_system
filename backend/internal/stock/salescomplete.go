@@ -64,7 +64,7 @@ func completeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, ch
 	if o.Status != OrderOpen {
 		return ErrSaleOrderNotOpen
 	}
-	lines, err := q.GuestOrderLines(ctx, orderID)
+	lines, err := q.GuestOrderLines(ctx, []pgtype.UUID{orderID})
 	if err != nil {
 		return fmt.Errorf("stock: read the lines: %w", err)
 	}

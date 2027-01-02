@@ -104,19 +104,25 @@ type OrderRefund struct {
 // refundedOf answers what was given back of each line of an order, and its refund rows.
 func refundedOf(ctx context.Context, q *db.Queries, orderID pgtype.UUID) (map[pgtype.UUID]decimal.Decimal,
 	[]db.OrderRefundsRow, error) {
-	rows, err := q.OrderRefunds(ctx, orderID)
+	rows, err := q.OrderRefunds(ctx, []pgtype.UUID{orderID})
 	if err != nil {
 		return nil, nil, fmt.Errorf("stock: read the refunds: %w", err)
 	}
+	out, err := refundedBy(rows)
+	return out, rows, err
+}
+
+// refundedBy sums an order's refund rows by the line they give back.
+func refundedBy(rows []db.OrderRefundsRow) (map[pgtype.UUID]decimal.Decimal, error) {
 	out := map[pgtype.UUID]decimal.Decimal{}
 	for _, r := range rows {
 		quantity, err := parseDec(r.Quantity)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		out[r.OriginalLineID] = out[r.OriginalLineID].Add(quantity)
 	}
-	return out, rows, nil
+	return out, nil
 }
 
 // refundState says how far an order is refunded: whole when every line was given back in full, in part when
@@ -246,7 +252,7 @@ func shipAgain(ctx context.Context, q *db.Queries, s *access.Subject, change *au
 	if len(statuses) == 0 || statuses[0] != ShipmentCancelled && statuses[0] != ShipmentNotAccepted {
 		return ErrOrderNotShippedAgain
 	}
-	lines, err := q.OrderLines(ctx, orderID)
+	lines, err := q.OrderLines(ctx, []pgtype.UUID{orderID})
 	if err != nil {
 		return fmt.Errorf("stock: read the lines: %w", err)
 	}
@@ -362,7 +368,7 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 				}
 			}
 		}
-		lines, err := q.OrderLines(ctx, orderID)
+		lines, err := q.OrderLines(ctx, []pgtype.UUID{orderID})
 		if err != nil {
 			return fmt.Errorf("stock: read the lines: %w", err)
 		}

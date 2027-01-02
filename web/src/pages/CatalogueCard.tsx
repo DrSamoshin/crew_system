@@ -286,7 +286,7 @@ export function CatalogueCard({
   const inside =
     packContents && p.ingredient && p.base_unit === "pcs"
       ? p.content_quantity !== undefined && p.content_unit !== undefined
-        ? amountOf(p.content_quantity, p.content_unit, t, locale)
+        ? quantityOf(p.content_quantity, p.content_unit, t, locale)
         : "—"
       : undefined;
   const recipe = data.recipe;

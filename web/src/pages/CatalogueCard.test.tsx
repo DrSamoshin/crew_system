@@ -1431,6 +1431,35 @@ test("Edit changes what is inside one piece while the unit is locked; Hide keeps
   );
 });
 
+test("pieces inside one piece are shown, and Edit offers them while the unit is locked", async () => {
+  stub({
+    ...packed,
+    product: {
+      ...packed.product,
+      content_quantity: "20.0000",
+      content_unit: "pcs",
+    },
+  });
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true, packContents: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  const [label] = screen.getAllByText("Inside one piece");
+  expect(label?.nextElementSibling?.textContent).toBe("20 pcs");
+  const [edit] = screen.getAllByRole("button", { name: "Edit" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Change the card" });
+  expect(
+    within(dialog).getByLabelText<HTMLInputElement>("Inside one piece").value,
+  ).toBe("20");
+  const units = within(dialog).getByRole("radiogroup", {
+    name: "Unit of what is inside one piece",
+  });
+  const pieces = within(units).getByRole("radio", {
+    name: "Pieces",
+    checked: true,
+  }) as HTMLButtonElement;
+  expect(pieces.disabled).toBe(false);
+});
+
 test("emptied, what is inside one piece is not sent", async () => {
   stubPacked();
   const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({

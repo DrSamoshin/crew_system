@@ -26,7 +26,7 @@ One table for everything a business handles — flour, milk, a cup, a croissant,
 | `recipe_yield` | `NUMERIC(14,4)` | How much the recipe makes, in the base unit; null without a recipe |
 | `recipe_minutes` | `NUMERIC(8,2)` | Minutes from start to end for the whole `recipe_yield`; null — not said |
 | `content_quantity` | `NUMERIC(14,4)` | What is inside one piece, in `content_unit`; null — not said |
-| `content_unit` | `VARCHAR(8)` | `g` or `ml`; set exactly when `content_quantity` is |
+| `content_unit` | `VARCHAR(8)` | `g`, `ml` or `pcs`; set exactly when `content_quantity` is |
 | `is_active` | `BOOLEAN NOT NULL DEFAULT true` | False — hidden |
 | `deleted_at` | `TIMESTAMPTZ` | Null while the card exists; set on a used card that was [deleted](product.md#deleting-a-card) |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |

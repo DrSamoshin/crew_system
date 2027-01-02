@@ -598,14 +598,14 @@ export function CardDialog({
       setConsumable(false);
     }
   };
-  // What is inside one piece: a quantity, empty for none, in grams or millilitres. It is asked of an
+  // What is inside one piece: a quantity, empty for none, in grams, millilitres or pieces. It is asked of an
   // ingredient in pieces only, whether its unit is locked or not.
   const [contentQuantity, setContentQuantity] = useState(
     from?.content_quantity === undefined
       ? ""
       : String(Number(from.content_quantity)),
   );
-  const [contentUnit, setContentUnit] = useState<"g" | "ml">(
+  const [contentUnit, setContentUnit] = useState<Unit>(
     from?.content_unit ?? "g",
   );
   // Only an ingredient is opened into another one (docs/web/catalogue.md#the-list).
@@ -841,10 +841,11 @@ export function CardDialog({
                   add.reset();
                 }}
               />
-              <div className="*:w-full *:*:flex-1">
+              {/* Half of a phone holds the three labels with less room around them, as on the mock-up. */}
+              <div className="*:w-full *:*:flex-1 max-md:*:*:px-2">
                 <Segmented
                   label={t.catalogue.insideOneUnit}
-                  options={(["g", "ml"] as const).map((u) => ({
+                  options={(["g", "ml", "pcs"] as const).map((u) => ({
                     value: u,
                     label: t.catalogue.unitChoice[u],
                   }))}

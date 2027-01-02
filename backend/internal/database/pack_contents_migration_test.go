@@ -14,18 +14,18 @@ import (
 // content_unit. See docs/operations/catalog/products.md and units.md#what-is-inside-a-pack.
 
 // The database refuses a quantity of zero or below, one column without the other, and a unit other
-// than g or ml.
+// than g, ml or pcs (#1402).
 func TestPackContentsChecks(t *testing.T) {
 	p := cataloguePool(t)
 	const set = `UPDATE products SET content_quantity = $2, content_unit = $3 WHERE id = $1`
 	assertAccepted(t, p, true, "1000 g", set, catalogueBreadID, "1000", "g")
 	assertAccepted(t, p, true, "330 ml", set, catalogueBreadID, "330", "ml")
+	assertAccepted(t, p, true, "20 pieces", set, catalogueBreadID, "20", "pcs")
 	assertAccepted(t, p, true, "not said", set, catalogueBreadID, nil, nil)
 	assertAccepted(t, p, false, "a quantity of zero", set, catalogueBreadID, "0", "g")
 	assertAccepted(t, p, false, "a quantity below zero", set, catalogueBreadID, "-1", "g")
 	assertAccepted(t, p, false, "a quantity without a unit", set, catalogueBreadID, "1000", nil)
 	assertAccepted(t, p, false, "a unit without a quantity", set, catalogueBreadID, nil, "g")
-	assertAccepted(t, p, false, "pieces as the unit", set, catalogueBreadID, "6", "pcs")
 	assertAccepted(t, p, false, "kilograms as the unit", set, catalogueBreadID, "1", "kg")
 }
 

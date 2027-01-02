@@ -413,6 +413,52 @@ test("with pack_contents Add a card in pieces asks what is inside one, which may
   );
 });
 
+test("a box holds pieces: what is inside one is said in pieces too", async () => {
+  stub();
+  const post = vi.spyOn(client, "POST").mockImplementation((async () => ({
+    data: { ...cards[3], id: "p9" },
+    error: undefined,
+    response: new Response(null, { status: 201 }),
+  })) as never);
+  renderAt("/orgs/o1/catalogue?category=k4", {
+    catalogue: true,
+    packContents: true,
+  });
+  const [add] = await screen.findAllByRole("button", { name: "Add a card" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "New card" });
+  fireEvent.change(within(dialog).getByLabelText("Name"), {
+    target: { value: "Green tea, box of 20 bags" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Inside one piece"), {
+    target: { value: "20" },
+  });
+  const units = within(dialog).getByRole("radiogroup", {
+    name: "Unit of what is inside one piece",
+  });
+  expect(
+    within(units)
+      .getAllByRole("radio")
+      .map((r) => r.textContent),
+  ).toEqual(["Grams", "ml", "Pieces"]);
+  fireEvent.click(within(units).getByRole("radio", { name: "Pieces" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/products", {
+      params: { path: { org_id: "o1" } },
+      body: {
+        name: "Green tea, box of 20 bags",
+        category_id: "k4",
+        base_unit: "pcs",
+        ingredient: true,
+        product: false,
+        content_quantity: "20",
+        content_unit: "pcs",
+      },
+    }),
+  );
+});
+
 test("what is inside one is asked only of an ingredient in pieces, and not without pack_contents", async () => {
   stub();
   renderAt("/orgs/o1/catalogue", { catalogue: true, packContents: true });

@@ -56,8 +56,8 @@ func deletedCardsUpAndDown(t *testing.T, change string, fails bool) {
 	if err != nil {
 		t.Fatalf("provider: %v", err)
 	}
-	if _, err := provider.UpTo(ctx, 49); err != nil {
-		t.Fatalf("UpTo(49): %v", err)
+	if _, err := provider.UpTo(ctx, 50); err != nil {
+		t.Fatalf("UpTo(50): %v", err)
 	}
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -76,8 +76,8 @@ func deletedCardsUpAndDown(t *testing.T, change string, fails bool) {
 	exec(`INSERT INTO inventories (id, point_id, category_id, counted_on, created_by, applied_at, created_at, updated_at)
 		VALUES (gen_random_uuid(), $1, $2, '2026-12-27', $3, now(), now(), now())`, peoplePointID, catalogueCategoryID,
 		peopleUserID)
-	if _, err := provider.UpTo(ctx, 50); err != nil {
-		t.Fatalf("UpTo(50): %v", err)
+	if _, err := provider.UpTo(ctx, 51); err != nil {
+		t.Fatalf("UpTo(51): %v", err)
 	}
 	if n := rows(t, pool, `SELECT count(*) FROM products p, inventories i WHERE p.deleted_at IS NULL
 		AND p.category_id = i.category_id AND i.category_name IS NULL`); n != 1 {
@@ -86,9 +86,9 @@ func deletedCardsUpAndDown(t *testing.T, change string, fails bool) {
 	if change != "" {
 		exec(change)
 	}
-	_, err = provider.DownTo(ctx, 49)
+	_, err = provider.DownTo(ctx, 50)
 	if (err != nil) != fails {
-		t.Fatalf("DownTo(49): error %v, want one %v", err, fails)
+		t.Fatalf("DownTo(50): error %v, want one %v", err, fails)
 	}
 	if fails {
 		if n := rows(t, pool, `SELECT (SELECT count(*) FROM products WHERE deleted_at IS NOT NULL)
@@ -105,8 +105,8 @@ func deletedCardsUpAndDown(t *testing.T, change string, fails bool) {
 		catalogueCategoryID); err == nil {
 		t.Error("after Down a name is taken twice")
 	}
-	if _, err := provider.UpTo(ctx, 50); err != nil {
-		t.Fatalf("UpTo(50) again: %v", err)
+	if _, err := provider.UpTo(ctx, 51); err != nil {
+		t.Fatalf("UpTo(51) again: %v", err)
 	}
 }
 

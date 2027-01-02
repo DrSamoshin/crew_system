@@ -501,7 +501,7 @@ const sentences: Sentences = {
   product_unit_fixed:
     "This card has already been used, so its unit cannot change.",
   product_contents:
-    "What is inside one is a quantity above zero, up to four decimals, in grams or millilitres, and only for a card in pieces.",
+    "What is inside one is a quantity above zero, up to four decimals, in grams, millilitres or pieces, and only for a card in pieces.",
   product_ingredient_in_stock:
     "A point still has this card in stock, so it stays an ingredient.",
   product_ingredient_shipped:

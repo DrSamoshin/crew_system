@@ -410,7 +410,7 @@ func TestPackContentsOverHTTP(t *testing.T) {
 		for _, c := range []struct{ what, body string }{
 			{"a card in grams", card("Flour", "g", `,"content_quantity":"1000","content_unit":"g"`)},
 			{"zero", card("Can", "pcs", `,"content_quantity":"0","content_unit":"ml"`)},
-			{"pieces", card("Can", "pcs", `,"content_quantity":"6","content_unit":"pcs"`)},
+			{"kilograms", card("Can", "pcs", `,"content_quantity":"6","content_unit":"kg"`)},
 			{"no unit", card("Can", "pcs", `,"content_quantity":"330"`)},
 		} {
 			rec := do(http.MethodPost, "/products", c.body)
@@ -421,6 +421,12 @@ func TestPackContentsOverHTTP(t *testing.T) {
 			if rec.Code != http.StatusBadRequest || body.Code != "product_contents" {
 				t.Errorf("on: %s: %d %s, want 400 product_contents", c.what, rec.Code, rec.Body)
 			}
+		}
+		// Pieces inside a piece (#1402).
+		rec = do(http.MethodPost, "/products", card("Box of tea", "pcs", `,"content_quantity":"20","content_unit":"pcs"`))
+		if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"content_quantity":"20.0000"`) ||
+			!strings.Contains(rec.Body.String(), `"content_unit":"pcs"`) {
+			t.Errorf("on: a box of 20 pieces: %d %s", rec.Code, rec.Body)
 		}
 		// A change that leaves them out clears them.
 		rec = do(http.MethodPut, "/products/"+id, strings.TrimSuffix(card("Milk pack", "pcs", ""), "}")+`,"hidden":false}`)

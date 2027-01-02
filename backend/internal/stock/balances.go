@@ -248,7 +248,7 @@ type ProductStock struct {
 	Balance
 	// PaysVAT is as in Balances.
 	PaysVAT *bool
-	// ContentQuantity is what is inside one piece of the card, four decimals, in ContentUnit (g or ml);
+	// ContentQuantity is what is inside one piece of the card, four decimals, in ContentUnit (g, ml or pcs);
 	// both empty when not said (#989).
 	ContentQuantity string
 	ContentUnit     string

@@ -68,6 +68,7 @@ const asked: Record<string, unknown[]> = {
 function stub(
   fields: unknown = filledIn,
   rights = ["org.catalog.edit", "org.catalog.view"],
+  says: Partial<typeof huila> = {},
 ) {
   vi.mocked(token).mockResolvedValue("t1");
   const answers: Record<string, unknown> = {
@@ -96,7 +97,7 @@ function stub(
     const data =
       path === "/v1/orgs/{org_id}/products/{product_id}"
         ? {
-            product: { ...huila, id: ids.product_id },
+            product: { ...huila, ...says, id: ids.product_id },
             on_hand: "4.0000",
             on_hand_points: 1,
             goes_into: [],
@@ -314,6 +315,26 @@ test("a similar card is filled in, waits for another name and opens when added",
       { field_id: "f2", option_ids: ["v3"] },
       { field_id: "f3", number: "1900" },
     ],
+  });
+});
+
+test("a similar card of a box of pieces is filled in with pieces", async () => {
+  stub(filledIn, undefined, {
+    content_quantity: "20.0000",
+    content_unit: "pcs",
+  });
+  const post = writes("POST");
+  renderAt("/orgs/o1/catalogue/p1", flags);
+  await screen.findByRole("heading", { name: "Huila 250 g" });
+  press("Create a similar one");
+  const dialog = await screen.findByRole("dialog", { name: "New card" });
+  type(within(dialog).getByLabelText("Name"), "Tea, box of 20 bags");
+  await waitFor(() => expect(save(dialog, "Add").disabled).toBe(false));
+  fireEvent.click(save(dialog, "Add"));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect(bodyOf(post)).toMatchObject({
+    content_quantity: "20",
+    content_unit: "pcs",
   });
 });
 

@@ -3325,7 +3325,7 @@ paths:
             `product_consumable_alone` — Consumable with Ingredient or Product;
             `product_contents` — with
             the pack_contents feature, what is inside one is not a quantity
-            above zero with up to four decimals in g or ml, one is given
+            above zero with up to four decimals in g, ml or pcs, one is given
             without the other, or the card is not in pcs; with the
             category_fields feature `product_field_value` — what is given in a
             field does not fit its kind — and `product_field_option_name`; with
@@ -7460,7 +7460,7 @@ paths:
         Nothing is written. What is available of what is taken; given how much
         is taken and what it becomes, how much comes out — for a card in pcs
         that says what is inside one, converted into a card in that unit, the
-        quantity times what is inside; for two cards with one unit the same
+        quantity times what is inside; else for two cards with one unit the same
         quantity; otherwise none, and it is typed. With point.prices.view, given
         how much is taken, the sum that would move by the batches walked, oldest
         first, and the price per kilogram, litre or piece it comes to for what
@@ -12908,7 +12908,7 @@ components:
           example: "250.0000"
         content_unit:
           type: string
-          enum: [g, ml]
+          enum: [g, ml, pcs]
         on_hand:
           type: string
           description: >-
@@ -13102,7 +13102,7 @@ components:
           example: "1000.0000"
         content_unit:
           type: string
-          enum: [g, ml]
+          enum: [g, ml, pcs]
           description: With the pack_contents feature, the unit of content_quantity; set exactly when content_quantity is
         vat_rate:
           type: string
@@ -13440,7 +13440,7 @@ components:
           example: "330"
         content_unit:
           type: string
-          enum: [g, ml]
+          enum: [g, ml, pcs]
           description: With the pack_contents feature, the unit of content_quantity; given exactly when content_quantity is
         vat_rate:
           type: string
@@ -13495,7 +13495,7 @@ components:
           example: "330"
         content_unit:
           type: string
-          enum: [g, ml]
+          enum: [g, ml, pcs]
           description: With the pack_contents feature, the unit of content_quantity; given exactly when content_quantity is
         vat_rate:
           type: string
@@ -13939,7 +13939,7 @@ components:
           example: "1000.0000"
         content_unit:
           type: string
-          enum: [g, ml]
+          enum: [g, ml, pcs]
           description: With the pack_contents feature, the unit of content_quantity; set exactly when content_quantity is
         counted_on:
           type: string

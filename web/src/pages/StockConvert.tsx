@@ -167,25 +167,34 @@ export function ConvertDialog({
     outQuantity !== undefined &&
     outQuantity > 0 &&
     !tooMuch;
-  // What is inside one pack, said under how much comes out when the suggestion is from it.
-  const inside =
+  // What is inside one pack, said under how much comes out when the suggestion is from it. Two cards in
+  // pieces with the same quantity on both sides say nothing of a pack.
+  const perPack =
     from?.base_unit === "pcs" &&
-    to !== undefined &&
-    to.base_unit !== "pcs" &&
     p?.comes_out !== undefined &&
-    q !== undefined &&
     taken !== undefined &&
     taken > 0
-      ? fill(t.stock.convert.inside, {
-          // In grams or millilitres as the card says it, 1000 g, as the mock-ups show.
-          quantity: fill(t.stock.quantity[to.base_unit === "ml" ? "ml" : "g"], {
-            n: new Intl.NumberFormat(locale, {
-              maximumFractionDigits: 4,
-              useGrouping: false,
-            }).format(Number(p.comes_out) / taken),
-          }),
-        })
+      ? Number((Number(p.comes_out) / taken).toFixed(4))
       : undefined;
+  const inside =
+    to === undefined ||
+    perPack === undefined ||
+    (to.base_unit === "pcs" && perPack === 1)
+      ? undefined
+      : fill(t.stock.convert.inside, {
+          // In the unit the card says it in, 1000 g, as the mock-ups show.
+          quantity: fill(
+            to.base_unit === "pcs"
+              ? t.catalogue.card.pieces
+              : t.stock.quantity[to.base_unit],
+            {
+              n: new Intl.NumberFormat(locale, {
+                maximumFractionDigits: 4,
+                useGrouping: false,
+              }).format(perPack),
+            },
+          ),
+        });
   const toBalance = balances.find((b) => b.product_id === to?.id);
 
   const save = useMutation({

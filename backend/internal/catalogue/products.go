@@ -73,9 +73,9 @@ var (
 	// or on the way — carries the card (#812).
 	ErrIngredientShipped = errors.New("catalogue: an open shipment carries the card")
 	// ErrContents is returned for what is inside one piece that is not a quantity above zero with up to
-	// four decimals in g or ml, one of the two given without the other, or given on a card not in pcs
+	// four decimals in g, ml or pcs, one of the two given without the other, or given on a card not in pcs
 	// (#989). See docs/operations/catalog/products.md#rules.
-	ErrContents = errors.New("catalogue: what is inside one is a quantity above zero in g or ml, on a card in pcs")
+	ErrContents = errors.New("catalogue: what is inside one is a quantity above zero in g, ml or pcs, on a card in pcs")
 )
 
 // NamedCard is a card named in a refusal: its id and name.
@@ -153,7 +153,7 @@ type Product struct {
 	Hidden      bool
 	// PointsSold is at how many points an external price is in force today.
 	PointsSold int64
-	// ContentQuantity is what is inside one piece, four decimals, in ContentUnit (g or ml); both empty
+	// ContentQuantity is what is inside one piece, four decimals, in ContentUnit (g, ml or pcs); both empty
 	// when not said (#989). See docs/operations/catalog/units.md#what-is-inside-a-pack.
 	ContentQuantity string
 	ContentUnit     string
@@ -277,14 +277,15 @@ func check(d *Draft) error {
 }
 
 // checkContents validates what is inside one piece: none, or a quantity above zero with up to four
-// decimals in g or ml, on a card in pcs. The quantity is kept with four decimals.
+// decimals in g, ml or pcs, on a card in pcs. The quantity is kept with four decimals.
 // See docs/operations/catalog/products.md#rules.
 func checkContents(d *Draft) error {
 	d.ContentQuantity, d.ContentUnit = strings.TrimSpace(d.ContentQuantity), strings.TrimSpace(d.ContentUnit)
 	if d.ContentQuantity == "" && d.ContentUnit == "" {
 		return nil
 	}
-	if d.BaseUnit != UnitPiece || (d.ContentUnit != UnitGram && d.ContentUnit != UnitMillilitre) {
+	if d.BaseUnit != UnitPiece ||
+		(d.ContentUnit != UnitGram && d.ContentUnit != UnitMillilitre && d.ContentUnit != UnitPiece) {
 		return ErrContents
 	}
 	q, ok := amount(d.ContentQuantity, 4, 10, true)

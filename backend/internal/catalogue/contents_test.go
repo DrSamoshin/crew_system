@@ -68,7 +68,8 @@ func TestACardInPiecesSaysWhatIsInsideOne(t *testing.T) {
 		{"an exponent", UnitPiece, "1e3", UnitGram},
 		{"too large", UnitPiece, "10000000000", UnitGram},
 		{"kilograms", UnitPiece, "1", "kg"},
-		{"pieces", UnitPiece, "6", UnitPiece},
+		{"pieces in a card in millilitres", UnitMillilitre, "6", UnitPiece},
+		{"zero pieces", UnitPiece, "0", UnitPiece},
 		{"a quantity without a unit", UnitPiece, "330", ""},
 		{"a unit without a quantity", UnitPiece, "", UnitMillilitre},
 	} {
@@ -86,6 +87,14 @@ func TestACardInPiecesSaysWhatIsInsideOne(t *testing.T) {
 		Sold: true, Contents: true}, now)
 	if err != nil || can.ContentQuantity != "" || contents(can.ID) != "|" {
 		t.Errorf("a card that says nothing: %+v, %v", can, err)
+	}
+
+	// Pieces inside a piece: a box of tea holds 20 tea bags (#1402).
+	tea, err := CreateProduct(ctx, pool, s, Draft{Name: "Box of tea", CategoryID: dairy.ID, BaseUnit: UnitPiece,
+		Ingredient: true, Contents: true, ContentQuantity: "20", ContentUnit: UnitPiece}, now)
+	if err != nil || tea.ContentQuantity != "20.0000" || tea.ContentUnit != UnitPiece ||
+		contents(tea.ID) != "20.0000|pcs" {
+		t.Errorf("a box of 20 pieces: %+v, %v", tea, err)
 	}
 
 	// The card is used, so its unit is fixed; what is inside one still changes and is cleared.

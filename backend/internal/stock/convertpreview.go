@@ -32,7 +32,7 @@ type PreviewDraft struct {
 
 // ConversionPreview answers a conversion being typed, every quantity in the card's base unit with four
 // decimals and empty when not known: what is available of what is taken; how much would come out — for
-// a pack from what is inside one, for two cards with one unit the same quantity, otherwise none; and, only
+// a pack from what is inside one, else for two cards with one unit the same quantity, otherwise none; and, only
 // with point.prices.view, the sum that would move by the batches walked and the price per kilogram, litre
 // or piece of what comes out that it comes to, both four decimals.
 type ConversionPreview struct {
@@ -45,8 +45,8 @@ type ConversionPreview struct {
 }
 
 // suggested is how much comes out of a quantity taken: for a card in pieces that says what is inside one,
-// converted into a card in that unit, the quantity times what is inside; for two cards with one unit, the
-// same quantity; otherwise none (false).
+// converted into a card in that unit, the quantity times what is inside — 2 boxes of 20 tea bags are 40
+// bags; else, for two cards with one unit, the same quantity; otherwise none (false).
 func suggested(from, to db.StockProductCardRow, taken decimal.Decimal) (decimal.Decimal, bool, error) {
 	if from.BaseUnit == "pcs" && from.ContentQuantity != "" && from.ContentUnit == to.BaseUnit {
 		inside, err := parseDec(from.ContentQuantity)

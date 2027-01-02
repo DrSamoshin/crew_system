@@ -330,9 +330,6 @@ func TestAValueRenamedToOneThatExistsBecomesIt(t *testing.T) {
 	if _, err := CreateFieldOption(ctx, w.pool, w.s, country.ID, " ", now); !errors.Is(err, ErrOptionName) {
 		t.Errorf("an empty value: %v", err)
 	}
-	if _, err := DeleteFieldOption(ctx, w.pool, w.s, country.ID, ethiopia); !errors.Is(err, ErrOptionUsed) {
-		t.Errorf("a value in use deleted: %v", err)
-	}
 	rwanda := w.option(country, "Rwanda")
 	if d, err := DeleteFieldOption(ctx, w.pool, w.s, country.ID, rwanda); err != nil || optionLine(d) != "ethiopia:3" {
 		t.Errorf("deleted = %s, %v", optionLine(d), err)
@@ -346,6 +343,57 @@ func TestAValueRenamedToOneThatExistsBecomesIt(t *testing.T) {
 	}
 	if _, err := RenameFieldOption(ctx, w.pool, w.s, height.ID, ethiopia, "x", false, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("a value of another field: %v", err)
+	}
+}
+
+func TestAValueDeletedIsTakenOffEveryCard(t *testing.T) {
+	w := fieldsFixture(t)
+	ctx := context.Background()
+	country, roast := w.field("Country", FieldMany, "", w.beans), w.field("Roast", FieldOne, "", w.beans)
+	brazil, kenya := w.option(country, "Brazil"), w.option(country, "Kenya")
+	filter := w.option(roast, "Filter")
+	blend, hidden, unseen := w.product("Blend", w.beans), w.product("Hidden", w.beans), w.product("Unseen", w.drip)
+	w.gives(blend, country, brazil)
+	w.gives(blend, country, kenya)
+	w.gives(blend, roast, filter)
+	w.gives(hidden, country, brazil)
+	w.hide(hidden, w.beans)
+	// The category of this card has not the field: the value is kept unseen.
+	w.gives(unseen, country, brazil)
+
+	d, err := DeleteFieldOption(ctx, w.pool, w.s, country.ID, brazil)
+	if err != nil || optionLine(d) != "Kenya:1" || d.Products != 1 {
+		t.Fatalf("deleted = %s, %d cards, %v", optionLine(d), d.Products, err)
+	}
+	if n := count(t, w.pool, `SELECT count(*) FROM product_field_values`); n != 2 {
+		t.Errorf("%d values are left, want Kenya and Filter of the blend", n)
+	}
+	if got := filledLine(w.card(w.beans).Products[0]); got != "Kenya · Filter" {
+		t.Errorf("the blend = %s", got)
+	}
+	if n := count(t, w.pool, `SELECT count(*) FROM audit_records WHERE action = $1`, ActionDeleteFieldOption); n != 1 {
+		t.Errorf("%d records of the deleted value, want 1", n)
+	}
+	for _, p := range []Product{blend, hidden, unseen} {
+		if n := count(t, w.pool, `SELECT count(*) FROM audit_records, jsonb_each(payload->'before') e
+			WHERE action = $1 AND e.key LIKE 'product_field_values%' AND e.value->>'product_id' = $2::uuid::text
+			AND e.value->>'option_id' = $3::uuid::text`, ActionDeleteFieldOption, p.ID, brazil); n != 1 {
+			t.Errorf("%s is not in the record of the deleted value", p.Name)
+		}
+	}
+
+	// The only value of a field leaves it empty, and the field can go then.
+	if _, err := DeleteFieldOption(ctx, w.pool, w.s, roast.ID, filter); err != nil {
+		t.Fatal(err)
+	}
+	if got := filledLine(w.card(w.beans).Products[0]); got != "Kenya" {
+		t.Errorf("the blend without its roast = %s", got)
+	}
+	if err := DeleteField(ctx, w.pool, w.s, country.ID); !errors.Is(err, ErrFieldHasValues) {
+		t.Errorf("a field with a value deleted: %v", err)
+	}
+	if err := DeleteField(ctx, w.pool, w.s, roast.ID); err != nil {
+		t.Errorf("a field left without values: %v", err)
 	}
 }
 

@@ -181,6 +181,11 @@ ORDER BY v.id;
 -- name: ReplaceProductFieldValue :exec
 UPDATE product_field_values SET option_id = @option_id::uuid, updated_at = @now WHERE id = @id;
 
+-- name: TakeOffProductFieldOption :many
+-- Takes a value off every card that has it, hidden cards and values not seen among them.
+DELETE FROM product_field_values WHERE option_id = @option_id::uuid
+RETURNING id, product_id;
+
 -- name: DeleteProductFieldValue :exec
 DELETE FROM product_field_values WHERE id = $1;
 

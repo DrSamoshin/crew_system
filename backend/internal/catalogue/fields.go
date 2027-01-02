@@ -64,8 +64,6 @@ var (
 	ErrOptionName = errors.New("catalogue: a value has 1 to 100 characters")
 	// ErrOptionExists stands for OptionExistsError: the field has the value, in any letter case.
 	ErrOptionExists = errors.New("catalogue: the field has the value")
-	// ErrOptionUsed is returned for deleting a value a card has.
-	ErrOptionUsed = errors.New("catalogue: a card has the value")
 	// ErrFieldsOrder is returned for an order that does not name every field of the category once.
 	ErrFieldsOrder = errors.New("catalogue: the order does not name every field of the category once")
 )
@@ -804,7 +802,8 @@ func deleteOption(ctx context.Context, q *db.Queries, change *audit.Change, fiel
 	return nil
 }
 
-// DeleteFieldOption deletes a value no card has. It needs org.catalog.edit and is recorded.
+// DeleteFieldOption deletes a value and takes it off every card that has it, hidden cards and values not seen
+// among them; the other values of a card stay. It needs org.catalog.edit and is recorded with the cards.
 func DeleteFieldOption(ctx context.Context, conn audit.Beginner, s *access.Subject, fieldID, id pgtype.UUID) (FieldDetail, error) {
 	op, err := editOperation(s, ActionDeleteFieldOption)
 	if err != nil {
@@ -820,10 +819,15 @@ func DeleteFieldOption(ctx context.Context, conn audit.Beginner, s *access.Subje
 		if err != nil {
 			return err
 		}
-		if before.Products > 0 {
-			return ErrOptionUsed
-		}
 		change.Target("product_field_options", id)
+		values, err := q.TakeOffProductFieldOption(ctx, id)
+		if err != nil {
+			return fmt.Errorf("catalogue: take the value off the cards: %w", err)
+		}
+		for _, v := range values {
+			change.Deleted("product_field_values", v.ID, audit.Fields{"product_id": v.ProductID, "field_id": fieldID,
+				"option_id": id, "number": nil})
+		}
 		if err := deleteOption(ctx, q, change, fieldID, before); err != nil {
 			return err
 		}

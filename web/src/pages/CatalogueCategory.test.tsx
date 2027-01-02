@@ -388,8 +388,8 @@ test("a field: its values with how many products have each, one entered and one 
       .getAllByRole("listitem")
       .map((li) => li.textContent),
   ).toEqual([
-    "Brazil2 productsRename",
-    "Kenya1 productRename",
+    "Brazil2 productsDeleteRename",
+    "Kenya1 productDeleteRename",
     "RwandaNobody has itDeleteRename",
   ]);
   // Three products have a value, so the field itself is only taken off.
@@ -409,16 +409,124 @@ test("a field: its values with how many products have each, one entered and one 
   const del = writes("DELETE", [{ status: 200 }]);
   const gone = within(dialog).getByRole("button", { name: "Delete Rwanda" });
   await waitFor(() => expect(gone).toHaveProperty("disabled", false));
+  // Nobody has it: no question.
   fireEvent.click(gone);
-  fireEvent.click(
-    within(screen.getByRole("dialog", { name: "Delete Rwanda?" })).getByRole(
-      "button",
-      { name: "Delete" },
-    ),
-  );
   await waitFor(() => expect(del).toHaveBeenCalledTimes(1));
   expect(pathOf(del).product_field_option_id).toBe("v3");
+  expect(screen.queryByRole("dialog", { name: "Delete Rwanda?" })).toBeNull();
 });
+
+/** Presses Delete of a value and answers the question it opens. */
+async function askDelete(dialog: HTMLElement, name: string, word = "Delete") {
+  const press = within(dialog).getByRole("button", { name: `${word} ${name}` });
+  await waitFor(() => expect(press).toHaveProperty("disabled", false));
+  fireEvent.click(press);
+  return screen.findByRole("dialog", { name: `${word} ${name}?` });
+}
+
+test("a value that products have is deleted after saying from how many it is taken off", async () => {
+  const dialog = await openField();
+  const del = writes("DELETE", [{ status: 200 }]);
+  within(await askDelete(dialog, "Kenya")).getByText(
+    "Kenya is taken off 1 product. The other values stay.",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  const ask = await askDelete(dialog, "Brazil");
+  within(ask).getByText(
+    "Brazil is taken off 2 products. The other values stay.",
+  );
+  const yes = within(ask).getByRole("button", { name: "Delete" });
+  await waitFor(() => expect(yes).toHaveProperty("disabled", false));
+  expect(del).not.toHaveBeenCalled();
+  const get = vi.mocked(client.GET);
+  const reads = get.mock.calls.length;
+  fireEvent.click(yes);
+  await waitFor(() => expect(del).toHaveBeenCalledTimes(1));
+  expect(pathOf(del).product_field_option_id).toBe("v1");
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Delete Brazil?" })).toBeNull(),
+  );
+  // The window and the card of the category are read again.
+  await waitFor(() => {
+    const again = (get.mock.calls as unknown[][])
+      .slice(reads)
+      .map(([path]) => String(path));
+    expect(again).toContain(
+      "/v1/orgs/{org_id}/product-fields/{product_field_id}",
+    );
+    expect(again).toContain(
+      "/v1/orgs/{org_id}/product-categories/{product_category_id}",
+    );
+  });
+});
+
+test("a value given to a product while the window is open is asked about", async () => {
+  const dialog = await openField();
+  const del = writes("DELETE", [{ status: 200 }]);
+  stub({
+    "/v1/orgs/{org_id}/product-fields/{product_field_id}": {
+      ...countryDetail,
+      options: [{ id: "v3", name: "Rwanda", products: 1 }],
+    },
+  });
+  within(await askDelete(dialog, "Rwanda")).getByText(
+    "Rwanda is taken off 1 product. The other values stay.",
+  );
+  expect(del).not.toHaveBeenCalled();
+});
+
+test("a value of a field of one value leaves the field of its products empty", async () => {
+  await open({
+    "/v1/orgs/{org_id}/product-fields/{product_field_id}": {
+      ...countryDetail,
+      field: { ...countryDetail.field, kind: "one" },
+    },
+  });
+  fireEvent.click(within(tables()[0]).getByText("Country"));
+  const dialog = await screen.findByRole("dialog");
+  await within(dialog).findByText("One value · Beans, Drip");
+  within(await askDelete(dialog, "Brazil")).getByText(
+    "Brazil is taken off 2 products. Their Country is left empty.",
+  );
+});
+
+test.each([
+  [
+    1,
+    "one",
+    "«Brazil» убирается у 1 продукта. Поле «Country» останется пустым.",
+  ],
+  [
+    2,
+    "many",
+    "«Brazil» убирается у 2 продуктов. Остальные значения сохранятся.",
+  ],
+  [
+    5,
+    "one",
+    "«Brazil» убирается у 5 продуктов. Поле «Country» останется пустым.",
+  ],
+  [
+    21,
+    "many",
+    "«Brazil» убирается у 21 продукта. Остальные значения сохранятся.",
+  ],
+])(
+  "deleting a value of %i products in Russian, %s",
+  async (products, kind, text) => {
+    window.localStorage.setItem("crew.language", "ru");
+    await open({
+      "/v1/orgs/{org_id}/product-fields/{product_field_id}": {
+        field: { ...countryDetail.field, kind },
+        options: [{ id: "v1", name: "Brazil", products }],
+      },
+    });
+    fireEvent.click(within(tables()[0]).getByText("Country"));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("Brazil");
+    within(await askDelete(dialog, "Brazil", "Удалить")).getByText(text);
+  },
+);
 
 test("a value renamed to one that exists says how many products change before it becomes it", async () => {
   const dialog = await openField();

@@ -1,5 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   screen,
@@ -80,7 +81,7 @@ const yesterday = {
 const staff = { id: "d2", name: "Staff", kind: "percent", value: "50.00" };
 const ownCup = { id: "d3", name: "Own cup", kind: "amount", value: "1.00" };
 
-function stub(point: unknown = gedimino) {
+function stub(point: unknown = gedimino, more: Record<string, unknown> = {}) {
   vi.mocked(token).mockResolvedValue("t1");
   return stubGet({
     "/v1/me/organisations": { platform: false, organisations: [coffee] },
@@ -111,6 +112,7 @@ function stub(point: unknown = gedimino) {
         { id: "t2", name: "No sugar" },
       ],
     },
+    ...more,
   });
 }
 
@@ -733,6 +735,50 @@ test("empty it closes at once, by the cross and by Escape; a press beside it doe
   await screen.findByText("Cappuccino");
   fireEvent.keyDown(document, { key: "Escape" });
   await waitFor(() => expect(till()).toBeNull());
+});
+
+test.each([
+  ["Requests", "/requests", "No new requests"],
+  ["In progress", "", "Nothing is in progress"],
+  ["Shipments", "/shipments", "Nothing waits to leave or is on the way"],
+  ["Completed", "/completed", "Nothing was completed this day"],
+])(
+  "opened and closed twice over %s, it leaves what the tab shows there once (#1384)",
+  async (_, tab, shown) => {
+    const at = "/v1/orgs/{org_id}/sales/points/{point_id}";
+    stub(
+      { ...gedimino, shipment: true },
+      {
+        [`${at}/requests`]: { requests: [] },
+        [`${at}/shipments`]: { timezone: "UTC", shipments: [] },
+        [`${at}/completed`]: day,
+      },
+    );
+    renderAt(`/orgs/o1/points/m1/sales${tab}`, { sales: true });
+    await screen.findByText(shown);
+    for (let time = 0; time < 2; time++) {
+      fireEvent.click(screen.getByRole("button", { name: "New order" }));
+      await screen.findByText("Cappuccino");
+      fireEvent.click(cross());
+      await waitFor(() => expect(till()).toBeNull());
+      expect(screen.getAllByText(shown)).toHaveLength(1);
+    }
+  },
+);
+
+test("at another point the window starts afresh (#1384)", async () => {
+  const pilies = { ...gedimino, id: "m2", name: "Pilies 4" };
+  stub(gedimino, {
+    "/v1/orgs/{org_id}/sales/points": { points: [gedimino, pilies] },
+  });
+  const router = renderAt("/orgs/o1/points/m1/sales?new=1", { sales: true });
+  await screen.findByText("Cappuccino");
+  fireEvent.click(tile("Cappuccino"));
+  within(tile("Cappuccino")).getByText("× 1");
+  await act(() => router.navigate("/orgs/o1/points/m2/sales?new=1"));
+  await screen.findByRole("dialog", { name: "New order Pilies 4" });
+  await screen.findByText("Cappuccino");
+  expect(within(tile("Cappuccino")).queryByText("× 1")).toBeNull();
 });
 
 test("with products in it the cross and Escape ask whether to drop the order", async () => {

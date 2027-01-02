@@ -36,12 +36,13 @@ func amount(s string) (*decimal.Decimal, error) {
 func EmployeeMonth(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype.UUID, year int,
 	month time.Month) (Month, error) {
 	first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
-	rows, shifts, absences, err := read(ctx, db.New(conn), orgID, employeeID,
+	all, err := read(ctx, db.New(conn), orgID, []pgtype.UUID{employeeID},
 		Period{First: first, Last: first.AddDate(0, 1, -1)})
 	if err != nil {
 		return Month{}, err
 	}
-	return Calculate(year, month, rows, shifts, absences), nil
+	e := all[employeeID]
+	return Calculate(year, month, e.rows, e.shifts, e.absences), nil
 }
 
 // SuggestVacation reads what a paid vacation of the employee from starts to ends is averaged over
@@ -67,86 +68,125 @@ func SuggestVacation(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype
 	if !ok {
 		return Suggest(starts, ends, firstRoleDay, nil, nil, nil), nil
 	}
-	rows, shifts, all, err := read(ctx, q, orgID, employeeID, p)
+	all, err := read(ctx, q, orgID, []pgtype.UUID{employeeID}, p)
 	if err != nil {
 		return Suggestion{}, err
 	}
-	absences := all[:0]
-	for _, a := range all {
+	e := all[employeeID]
+	var absences []Absence
+	for _, a := range e.absences {
 		if a.ID != except {
 			absences = append(absences, a)
 		}
 	}
-	return Suggest(starts, ends, firstRoleDay, rows, shifts, absences), nil
+	return Suggest(starts, ends, firstRoleDay, e.rows, e.shifts, absences), nil
 }
 
-// read reads the employee's rows, shifts and absences in the organisation touching the period.
-func read(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, p Period) ([]Row,
-	[]Shift, []Absence, error) {
-	span := struct{ first, last pgtype.Date }{pgtype.Date{Time: date(p.First), Valid: true},
-		pgtype.Date{Time: date(p.Last), Valid: true}}
+// records are an employee's rows, shifts and absences in the organisation touching a period.
+type records struct {
+	rows     []Row
+	shifts   []Shift
+	absences []Absence
+}
 
-	rowRows, err := q.PayrollRows(ctx, db.PayrollRowsParams{OrgID: orgID, EmployeeID: employeeID,
-		First: span.first, Last: span.last})
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("payroll: read the roles: %w", err)
+// touching are the records touching the period, which lies inside the one they were read for: what
+// read gives for it.
+func (r records) touching(p Period) records {
+	first, last := date(p.First), date(p.Last)
+	overlaps := func(from time.Time, to *time.Time) bool {
+		return !date(from).After(last) && (to == nil || !date(*to).Before(first))
 	}
-	ids := make([]pgtype.UUID, 0, len(rowRows))
-	rows := make([]Row, 0, len(rowRows))
-	index := map[pgtype.UUID]int{}
-	for i, r := range rowRows {
-		row := Row{ID: id(r.ID), RoleID: id(r.RoleID), StartsOn: r.StartsOn.Time}
+	var out records
+	for _, x := range r.rows {
+		if overlaps(x.StartsOn, x.EndsOn) {
+			out.rows = append(out.rows, x)
+		}
+	}
+	for _, x := range r.shifts {
+		if overlaps(x.Date, &x.Date) {
+			out.shifts = append(out.shifts, x)
+		}
+	}
+	for _, x := range r.absences {
+		if overlaps(x.StartsOn, &x.EndsOn) {
+			out.absences = append(out.absences, x)
+		}
+	}
+	return out
+}
+
+// read reads the records of the employees in the organisation touching the period, by employee, in
+// a number of queries that does not depend on how many they are. An employee with none is absent.
+func read(ctx context.Context, q *db.Queries, orgID pgtype.UUID, employees []pgtype.UUID,
+	p Period) (map[pgtype.UUID]records, error) {
+	first, last := pgtype.Date{Time: date(p.First), Valid: true}, pgtype.Date{Time: date(p.Last), Valid: true}
+	out := make(map[pgtype.UUID]records, len(employees))
+
+	rows, err := q.PayrollRows(ctx, db.PayrollRowsParams{OrgID: orgID, EmployeeIds: employees,
+		First: first, Last: last})
+	if err != nil {
+		return nil, fmt.Errorf("payroll: read the roles: %w", err)
+	}
+	ids := make([]pgtype.UUID, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	pointRows, err := q.PayrollRowPoints(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("payroll: read the roles' points: %w", err)
+	}
+	points := map[pgtype.UUID][]string{}
+	for _, x := range pointRows {
+		points[x.EmployeeRoleID] = append(points[x.EmployeeRoleID], id(x.PointID))
+	}
+	for _, r := range rows {
+		row := Row{ID: id(r.ID), RoleID: id(r.RoleID), StartsOn: r.StartsOn.Time, Points: points[r.ID]}
 		if r.EndsOn.Valid {
 			e := r.EndsOn.Time
 			row.EndsOn = &e
 		}
 		if row.Salary, err = amount(r.Salary); err != nil {
-			return nil, nil, nil, err
+			return nil, err
 		}
 		if row.HourlyRate, err = amount(r.HourlyRate); err != nil {
-			return nil, nil, nil, err
+			return nil, err
 		}
 		if row.ShiftRate, err = amount(r.ShiftRate); err != nil {
-			return nil, nil, nil, err
+			return nil, err
 		}
-		ids = append(ids, r.ID)
-		index[r.ID] = i
-		rows = append(rows, row)
-	}
-	points, err := q.PayrollRowPoints(ctx, ids)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("payroll: read the roles' points: %w", err)
-	}
-	for _, p := range points {
-		rows[index[p.EmployeeRoleID]].Points = append(rows[index[p.EmployeeRoleID]].Points, id(p.PointID))
+		e := out[r.EmployeeID]
+		e.rows = append(e.rows, row)
+		out[r.EmployeeID] = e
 	}
 
-	shiftRows, err := q.PayrollShifts(ctx, db.PayrollShiftsParams{OrgID: orgID, EmployeeID: employeeID,
-		First: span.first, Last: span.last})
+	shifts, err := q.PayrollShifts(ctx, db.PayrollShiftsParams{OrgID: orgID, EmployeeIds: employees,
+		First: first, Last: last})
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("payroll: read the shifts: %w", err)
+		return nil, fmt.Errorf("payroll: read the shifts: %w", err)
 	}
-	shifts := make([]Shift, 0, len(shiftRows))
-	for _, s := range shiftRows {
-		shifts = append(shifts, Shift{Date: s.Date.Time, PointID: id(s.PointID), RoleID: id(s.RoleID),
+	for _, s := range shifts {
+		e := out[s.EmployeeID]
+		e.shifts = append(e.shifts, Shift{Date: s.Date.Time, PointID: id(s.PointID), RoleID: id(s.RoleID),
 			Seconds: s.Seconds, Missed: s.Missed})
+		out[s.EmployeeID] = e
 	}
 
-	absenceRows, err := q.PayrollAbsences(ctx, db.PayrollAbsencesParams{OrgID: orgID, EmployeeID: employeeID,
-		First: span.first, Last: span.last})
+	absences, err := q.PayrollAbsences(ctx, db.PayrollAbsencesParams{OrgID: orgID, EmployeeIds: employees,
+		First: first, Last: last})
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("payroll: read the absences: %w", err)
+		return nil, fmt.Errorf("payroll: read the absences: %w", err)
 	}
-	absences := make([]Absence, 0, len(absenceRows))
-	for _, a := range absenceRows {
+	for _, a := range absences {
 		x := Absence{ID: id(a.ID), StartsOn: a.StartsOn.Time, EndsOn: a.EndsOn.Time, Kind: a.Kind}
 		if x.Calculated, err = amount(a.CalculatedAmount); err != nil {
-			return nil, nil, nil, err
+			return nil, err
 		}
 		if x.Amount, err = amount(a.Amount); err != nil {
-			return nil, nil, nil, err
+			return nil, err
 		}
-		absences = append(absences, x)
+		e := out[a.EmployeeID]
+		e.absences = append(e.absences, x)
+		out[a.EmployeeID] = e
 	}
-	return rows, shifts, absences, nil
+	return out, nil
 }

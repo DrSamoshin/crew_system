@@ -10,7 +10,7 @@ external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/architecture.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/standards/_index.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/ui/web/tech-stack.md
-updated: 2026-12-31
+updated: 2027-01-02
 stable: false
 ---
 
@@ -73,9 +73,11 @@ of ours is embedded anywhere, so there are no exceptions. Decided 2026-12-26.
 - **The contract is `api/openapi.yaml`.** The backend implements the generated interfaces, the web
   uses the generated types; neither describes the API on its own
 - **The organisation is in the path**: `/v1/orgs/{org_id}/points/{point_id}/shifts`. Decided
-  2026-12-13. It is visible in every request, log line and audit record, and two organisations can be
+  2026-12-13. It is visible in every request and audit record, and two organisations can be
   open in two browser tabs at once — an administrator's case and that of a person working for two
   businesses. A point in the path that does not belong to the organisation in the path answers 404
+- **The log of requests holds no identifier**: a line names the route, `/v1/orgs/{org_id}/points`, and not whose request it was. It tells how
+  each route behaves; who did what is in the audit log. Decided 2027-01-02
 - **Health probes are not part of the contract**: `/health/live` and `/health/ready` live outside
   `/v1` — see [deployment](deployment.md#health-probes)
 - **Errors are codes, not text.** A refusal or an error answers a code and its parameters — for

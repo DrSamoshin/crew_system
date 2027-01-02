@@ -3,8 +3,8 @@ title: Refunds
 type: page
 tags: [crew_system, operations, selling, refunds, stock]
 sources: []
-related: [_index.md, order.md, statuses.md, ../stock/balances.md, ../stock/inventory.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../_todo.md, orders.md, order-transactions.md]
-updated: 2027-01-01
+related: [_index.md, order.md, statuses.md, ../stock/balances.md, ../stock/inventory.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../_todo.md, orders.md, order-transactions.md, ../supply/restocking.md]
+updated: 2027-01-02
 stable: false
 ---
 
@@ -38,7 +38,8 @@ refunded. Its ingredients are written off even if nothing was poured, and the ne
 ### An order with a shipment
 
 - **While its shipment is open the order is not refunded**: the shipment ends first, received, cancelled or not accepted
-- **Shipped again, it holds what was not refunded.** One refunded whole is not shipped again
+- **Shipped again, it holds what was not refunded.** One refunded whole is not shipped again. When it was made for a
+  [restocking](../supply/restocking.md#deciding) and nothing of it was received, the lines of the restocking wait for another decision. Decided 2027-01-02
 - **What another point has received is not refunded by hand**: the goods are in its stock, and come back by an order the other
   way — see [goods going back](../transfers/shipment-and-receipt.md#goods-going-back)
 

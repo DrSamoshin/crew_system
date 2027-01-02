@@ -119,79 +119,112 @@ func span(year int, month time.Month) Period {
 
 // weights are what an absence is charged by: the employee's earnings at each point over the
 // absence's averaging period — a partial period too, before a full month has passed — and the
-// points of their roles valid on its first day, for when there are no earnings. See docs/operations/staff/absence.md#which-point-carries-it.
-func weights(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, a Absence,
-	firstRoleDay time.Time, points []WorkingPoint) (AbsenceWeights, error) {
+// points of their roles valid on its first day, for when there are no earnings. all are the
+// employee's records covering both. See docs/operations/staff/absence.md#which-point-carries-it.
+func weights(all records, a Absence, firstRoleDay time.Time, points []WorkingPoint) AbsenceWeights {
 	var w AbsenceWeights
-	rows, _, _, err := read(ctx, q, orgID, employeeID, Period{First: a.StartsOn, Last: a.StartsOn})
-	if err != nil {
-		return w, err
-	}
-	w.FirstDayPoints = PointsOn(rows, a.StartsOn)
+	w.FirstDayPoints = PointsOn(all.touching(Period{First: a.StartsOn, Last: a.StartsOn}).rows, a.StartsOn)
 	p, _ := AveragingPeriod(a.StartsOn, firstRoleDay)
 	if p.First.After(p.Last) {
-		return w, nil
+		return w
 	}
-	rows, shifts, absences, err := read(ctx, q, orgID, employeeID, p)
-	if err != nil {
-		return w, err
-	}
+	e := all.touching(p)
 	var months []Month
 	var openings []Opening
 	for m := time.Date(p.First.Year(), p.First.Month(), 1, 0, 0, 0, 0, time.UTC); !m.After(p.Last); m = m.AddDate(0, 1, 0) {
-		months = append(months, Calculate(m.Year(), m.Month(), rows, shifts, absences))
+		months = append(months, Calculate(m.Year(), m.Month(), e.rows, e.shifts, e.absences))
 		openings = append(openings, OpeningOf(points, m.Year(), m.Month()))
 	}
-	w.Earned = Earned(months, rows, ids(points), openings)
-	return w, nil
+	w.Earned = Earned(months, e.rows, ids(points), openings)
+	return w
 }
 
-// calculate is an employee's month charged to points; points are the organisation's, first created
-// first.
-func calculate(ctx context.Context, q *db.Queries, orgID pgtype.UUID, employee db.PayrollEmployeesRow,
-	year int, month time.Month, points []WorkingPoint) (Calculation, error) {
-	c := Calculation{EmployeeID: id(employee.ID), Name: employee.DisplayName}
-	rows, shifts, absences, err := read(ctx, q, orgID, employee.ID, span(year, month))
-	if err != nil {
-		return c, err
+// averaged reads what the absences of the month are charged by, for every employee with one
+// together: the day each first held a role, and their records from the earliest averaging period to
+// the last absence's first day. inMonth are the employees' records of the month.
+func averaged(ctx context.Context, q *db.Queries, orgID pgtype.UUID,
+	inMonth map[pgtype.UUID]records) (map[pgtype.UUID]time.Time, map[pgtype.UUID]records, error) {
+	var away []pgtype.UUID
+	for e, r := range inMonth {
+		if len(r.absences) > 0 {
+			away = append(away, e)
+		}
 	}
-	c.Month = Calculate(year, month, rows, shifts, absences)
-	c.Rows, c.Absences = rows, absences
+	if len(away) == 0 {
+		return nil, nil, nil
+	}
+	days, err := q.PayrollFirstRoleDays(ctx, away)
+	if err != nil {
+		return nil, nil, fmt.Errorf("payroll: read the first days with a role: %w", err)
+	}
+	firstRoleDays := make(map[pgtype.UUID]time.Time, len(days))
+	for _, d := range days {
+		firstRoleDays[d.EmployeeID] = d.StartsOn.Time
+	}
+	var all Period
+	for _, e := range away {
+		for _, a := range inMonth[e].absences {
+			first, last := date(a.StartsOn), date(a.StartsOn)
+			if p, _ := AveragingPeriod(a.StartsOn, firstRoleDays[e]); p.First.Before(first) {
+				first = p.First
+			}
+			if all.First.IsZero() || first.Before(all.First) {
+				all.First = first
+			}
+			if last.After(all.Last) {
+				all.Last = last
+			}
+		}
+	}
+	r, err := read(ctx, q, orgID, away, all)
+	return firstRoleDays, r, err
+}
+
+// calculate are the employees' months charged to points, in the employees' order; points are the
+// organisation's, first created first. The number of queries does not depend on the number of
+// employees.
+func calculate(ctx context.Context, q *db.Queries, orgID pgtype.UUID, employees []db.PayrollEmployeesRow,
+	year int, month time.Month, points []WorkingPoint) ([]Calculation, error) {
+	all := make([]pgtype.UUID, len(employees))
+	for i, e := range employees {
+		all[i] = e.ID
+	}
+	inMonth, err := read(ctx, q, orgID, all, span(year, month))
+	if err != nil {
+		return nil, err
+	}
+	firstRoleDays, before, err := averaged(ctx, q, orgID, inMonth)
+	if err != nil {
+		return nil, err
+	}
 	byCreation := ids(points)
 	opening := OpeningOf(points, year, month)
 
-	byID := make(map[string]Row, len(rows))
-	for _, r := range rows {
-		byID[r.ID] = r
-	}
-	for _, l := range c.Month.Salaries {
-		c.SalaryCharges = append(c.SalaryCharges, ChargeSalary(l, byID[l.RowID], byCreation, opening))
-	}
-	for _, l := range c.Month.Shifts {
-		c.ShiftsCharges = append(c.ShiftsCharges, ChargeShifts(l))
-	}
-	if len(c.Absences) > 0 {
-		periods, err := q.EmployeeRolePeriods(ctx, employee.ID)
-		if err != nil {
-			return c, fmt.Errorf("payroll: read the roles' periods: %w", err)
+	out := make([]Calculation, 0, len(employees))
+	for _, employee := range employees {
+		e := inMonth[employee.ID]
+		c := Calculation{EmployeeID: id(employee.ID), Name: employee.DisplayName, Rows: e.rows, Absences: e.absences,
+			Month: Calculate(year, month, e.rows, e.shifts, e.absences),
+			Parts: shiftsParts(year, month, e.rows, e.shifts)}
+		byID := make(map[string]Row, len(e.rows))
+		for _, r := range e.rows {
+			byID[r.ID] = r
 		}
-		var firstRoleDay time.Time
-		if len(periods) > 0 {
-			firstRoleDay = periods[0].StartsOn.Time
+		for _, l := range c.Month.Salaries {
+			c.SalaryCharges = append(c.SalaryCharges, ChargeSalary(l, byID[l.RowID], byCreation, opening))
+		}
+		for _, l := range c.Month.Shifts {
+			c.ShiftsCharges = append(c.ShiftsCharges, ChargeShifts(l))
 		}
 		for _, l := range c.Month.Absences {
 			a, _ := c.AbsenceOf(l.AbsenceID)
-			w, err := weights(ctx, q, orgID, employee.ID, a, firstRoleDay, points)
-			if err != nil {
-				return c, err
-			}
+			w := weights(before[employee.ID], a, firstRoleDays[employee.ID], points)
 			c.AbsenceCharges = append(c.AbsenceCharges, ChargeAbsence(l, w.Earned, w.FirstDayPoints, byCreation,
 				opening))
 		}
+		out = append(out, c)
 	}
-
-	c.Parts = shiftsParts(year, month, rows, shifts)
-	return c, nil
+	return out, nil
 }
 
 // shiftsParts are the shifts lines' formulas of the month: time by point, role and rate, and
@@ -491,11 +524,11 @@ func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, mo
 		}
 	}
 	totals := OrgTotals{}
-	for _, e := range employees {
-		c, err := calculate(ctx, q, s.OrgID, e, year, month, points)
-		if err != nil {
-			return Report{}, err
-		}
+	calculations, err := calculate(ctx, q, s.OrgID, employees, year, month, points)
+	if err != nil {
+		return Report{}, err
+	}
+	for _, c := range calculations {
 		c = c.WithTaxes(rates, byCreation)
 		ef := EmployeeFigures{ID: c.EmployeeID, Name: c.Name}
 		shown := org
@@ -630,10 +663,12 @@ func EmployeeCalculation(ctx context.Context, conn db.DBTX, s *access.Subject, e
 	if err != nil {
 		return Calculation{}, Names{}, err
 	}
-	c, err := calculate(ctx, q, s.OrgID, db.PayrollEmployeesRow(e), year, month, points)
+	calculations, err := calculate(ctx, q, s.OrgID, []db.PayrollEmployeesRow{db.PayrollEmployeesRow(e)}, year,
+		month, points)
 	if err != nil {
 		return Calculation{}, Names{}, err
 	}
+	c := calculations[0]
 	if taxes {
 		rates, err := paytaxes.InForce(ctx, conn, s.OrgID, year, month)
 		if err != nil {

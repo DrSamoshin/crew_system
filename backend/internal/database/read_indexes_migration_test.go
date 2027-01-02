@@ -188,11 +188,11 @@ func TestReadsUseTheIndexes(t *testing.T) {
 		indexes []string
 	}{
 		{"GuestOrderLines", func(q *db.Queries) error {
-			_, err := q.GuestOrderLines(ctx, id("order15042"))
+			_, err := q.GuestOrderLines(ctx, []pgtype.UUID{id("order15042")})
 			return err
 		}, []string{"order_lines_order_idx", "stock_movements_order_idx"}},
 		{"SaleOrderRefunds", func(q *db.Queries) error {
-			_, err := q.SaleOrderRefunds(ctx, id("order15042"))
+			_, err := q.SaleOrderRefunds(ctx, []pgtype.UUID{id("order15042")})
 			return err
 		}, []string{"order_lines_order_idx", "audit_records_target_idx"}},
 		{"LatestArrival", func(q *db.Queries) error {

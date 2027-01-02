@@ -107,6 +107,7 @@ In a local chat session, discuss with the owner in the chat first; anything that
 - `/cycle` — the nightly safety net: runs `/plan-tasks`, releases claims older than 3 hours, starts again what no event started. It writes no code. The nightly cloud task runs only this.
 - `/plan-tasks` — task planner: reviews the `type:docs-change` issue, keeps the clarification issue current, plans when everything is clear. A cloud task of its own runs it as soon as that issue is opened or gets `docs-updated`; the nightly cycle is the fallback. Only the planner closes a `type:docs-change` issue. The rules for stories and tasks live in this skill.
 - `/review` — the owner's session: approves releases and other drafts (`status:ready`) and answers `needs-owner` questions. Local only; only the owner starts it (`disable-model-invocation`).
+- `/architect` — the owner's check of the whole system: queries, tables, architecture. Writes its findings as `status:draft` tasks and changes nothing. Local only; only the owner starts it (`disable-model-invocation`).
 - `/develop` — developer: one run, one task; takes the reviewer's notes, puts the task in the queue and ends; opens the next pull request of the queue; repairs one that CI could not merge.
 
 ## Subagents
